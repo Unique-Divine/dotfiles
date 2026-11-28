@@ -5,6 +5,19 @@ source zsh/bashlib.sh
 failed=0
 manifest_path="$PWD/zsh/managed-links.txt"
 
+if [[ "$(uname -s)" == Linux ]]; then
+  if ! login_account="$(getent passwd "$EUID")"; then
+    log_error "could not look up the login shell for UID $EUID"
+    failed=1
+  else
+    login_shell="${login_account##*:}"
+    if [[ "$login_shell" != */zsh ]]; then
+      log_error "login shell is ${login_shell:-unset}; run: chsh -s \"\$(command -v zsh)\""
+      failed=1
+    fi
+  fi
+fi
+
 bash_files=(
   symlinks.sh
   zsh/zshenv

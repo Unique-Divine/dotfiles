@@ -141,6 +141,21 @@ nvim --headless "+Lazy! restore" +qa
 just nvim-mason-restore
 ```
 
+Choose zsh as the login shell once packages are installed. Run `chsh` from
+an interactive terminal if the account requires a password.
+
+```bash
+chsh -s "$(command -v zsh)"
+```
+
+Open a fresh login session, return to the dotfiles checkout, and run
+`just health`.
+
+On systems running systemd, enable the shared SSH agent once with
+`systemctl --user enable --now ssh-agent.service`. The first interactive
+terminal after a reboot prompts to unlock the SSH keys. Run `ssh_setup` in
+that terminal to retry.
+
 
 ## Symlink Philosophy
 
