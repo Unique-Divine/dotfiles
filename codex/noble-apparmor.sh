@@ -6,6 +6,7 @@ profile_name=bwrap-userns-restrict
 profile_dir=/etc/apparmor.d
 packaged_profile="/usr/share/apparmor/extra-profiles/$profile_name"
 enabled_profile="$profile_dir/$profile_name"
+pending_profile="$profile_dir/.dotfiles-bwrap-pending"
 override_stamp="${XDG_CACHE_HOME:-$HOME/.cache}/dotfiles/noble-bwrap-override"
 boot_id_file=/proc/sys/kernel/random/boot_id
 local_profiles=()
@@ -27,52 +28,80 @@ needs_profile() {
 
   local path
   for path in "${local_profiles[@]}"; do
+    if [[ "$path" == "$enabled_profile" && ! -L "$pending_profile" &&
+      ! -L "$path" && "$pending_profile" -ef "$path" ]]; then
+      continue
+    fi
     [[ ! -e "$path" && ! -L "$path" ]] || return 1
   done
+  [[ "$pending_profile" -ef "$enabled_profile" ]] && return 0
   [[ ! -f "$override_stamp" || "$(<"$override_stamp")" != "$(<"$boot_id_file")" ]]
 }
 
 activate_profile() {
-  sudo bash -s -- "$packaged_profile" "$enabled_profile" \
+  sudo bash -s -- "$packaged_profile" "$enabled_profile" "$pending_profile" \
     "${local_profiles[@]}" <<'INSTALL_PROFILE'
 set -Eeuo pipefail
 packaged_profile="$1"
 enabled_profile="$2"
-shift 2
+pending_profile="$3"
+shift 3
 
 exec 9>/run/dotfiles-noble-apparmor.lock
 flock 9
 for profile in "$@"; do
+  if [[ "$profile" == "$enabled_profile" && ! -L "$pending_profile" &&
+    ! -L "$profile" && "$pending_profile" -ef "$profile" ]]; then
+    continue
+  fi
   if [[ -e "$profile" || -L "$profile" ]]; then
     exit 0
   fi
 done
 
 loaded_profiles="$(cat /sys/kernel/security/apparmor/profiles)"
+local_policy_loaded=false
 if grep -Eq '^(bwrap|unpriv_bwrap|usr\.bin\.bwrap|/usr/bin/bwrap) \(' \
   <<<"$loaded_profiles"; then
-  # The caller caches this decision for one boot.
+  local_policy_loaded=true
+fi
+
+# A hidden hard link identifies the file as ours until activation finishes.
+# This lets a concurrent or interrupted sync retry under the same lock.
+[[ ! -L "$pending_profile" ]]
+if [[ "$pending_profile" -ef "$enabled_profile" ]]; then
+  if grep -Fxq 'bwrap (enforce)' <<<"$loaded_profiles" &&
+    grep -Fxq 'unpriv_bwrap (enforce)' <<<"$loaded_profiles"; then
+    unlink -- "$pending_profile"
+    exit 0
+  fi
+else
+  if "$local_policy_loaded"; then
+    exit 3
+  fi
+  install -m 0644 -- "$packaged_profile" "$pending_profile"
+  if ! ln -T -- "$pending_profile" "$enabled_profile"; then
+    unlink -- "$pending_profile"
+    [[ -e "$enabled_profile" || -L "$enabled_profile" ]]
+    exit
+  fi
+fi
+
+discard_pending() {
+  if [[ ! -L "$enabled_profile" && "$pending_profile" -ef "$enabled_profile" ]]; then
+    unlink -- "$enabled_profile"
+  fi
+  unlink -- "$pending_profile"
+}
+if "$local_policy_loaded"; then
+  discard_pending
   exit 3
 fi
-
-staged_profile="$(mktemp "${enabled_profile%/*}/.dotfiles-bwrap.XXXXXX")"
-loaded=false
-cleanup() {
-  if "$loaded" && [[ ! "$staged_profile" -ef "$enabled_profile" ]]; then
-    apparmor_parser --remove -- "$staged_profile" || true
-  fi
-  rm -f -- "$staged_profile"
-}
-trap cleanup EXIT
-install -m 0644 -- "$packaged_profile" "$staged_profile"
-
-# Activate before publishing so a failed load leaves sync free to retry.
-apparmor_parser --add -- "$staged_profile" || exit 1
-loaded=true
-if ! ln -T -- "$staged_profile" "$enabled_profile"; then
-  [[ -e "$enabled_profile" || -L "$enabled_profile" ]]
-  exit
+if ! apparmor_parser --add -- "$enabled_profile"; then
+  discard_pending
+  exit 1
 fi
+unlink -- "$pending_profile"
 printf 'i-bash: enabled Ubuntu AppArmor profile %s\n' "$enabled_profile"
 INSTALL_PROFILE
 }
