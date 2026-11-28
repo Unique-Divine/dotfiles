@@ -121,7 +121,7 @@ gh-rev-install:
   cargo install --path "$gh_rev_dir" --locked --root "$HOME/.local"
   "$HOME/.local/bin/gh-rev" --help >/dev/null
 
-# Install source or a release with --ver VERSION; cache with --get VERSION.
+# Install Herdr source or a release, or check the managed release with --check.
 herdr-install *ARGS:
   bun run herdr-release/install.ts {{ARGS}}
 
@@ -146,22 +146,10 @@ herdr-install-source:
   fi
   herdr_zig="${ZIG:-}"
   if [[ -z "$herdr_zig" ]]; then
-    herdr_machine="$(uname -m)"
-    for herdr_candidate in \
-      "$HOME/.local/share/zig/zig-${herdr_machine}-linux-0.16.0/zig" \
-      /home/linuxbrew/.linuxbrew/opt/zig/bin/zig \
-      /opt/homebrew/opt/zig/bin/zig \
-      /usr/local/opt/zig/bin/zig \
-      "$(command -v zig || true)"; do
-      if [[ -x "$herdr_candidate" ]] && \
-        [[ "$("$herdr_candidate" version)" == 0.16.0 ]]; then
-        herdr_zig="$herdr_candidate"
-        break
-      fi
-    done
+    herdr_zig="$("$HOME/.local/bin/mise" which zig 2>/dev/null || true)"
   fi
   if [[ -z "$herdr_zig" ]] || [[ "$("$herdr_zig" version)" != 0.16.0 ]]; then
-    echo "Zig 0.16.0 is required; run brew install zig@0.16 or set ZIG" >&2
+    echo "Zig 0.16.0 is required; run just mise-install or set ZIG" >&2
     exit 1
   fi
   ZIG="$herdr_zig" cargo install --path herdr --locked --root "$HOME/.local" --force
@@ -235,11 +223,7 @@ sync:
   runlog_step claude-install just claude-install
   runlog_step grok-install just grok-install
   runlog_step ud-install just ud-install
-  if ! command -v herdr >/dev/null 2>&1; then
-    runlog_step herdr-install just herdr-install
-  else
-    runlog_event step name=herdr-install msg=skipped
-  fi
+  runlog_step herdr-install just herdr-install --sync
   runlog_step herdr-tmux-register just herdr-tmux-register
   runlog_step i-zinit just i-zinit
   runlog_step gh-rev-install just gh-rev-install
