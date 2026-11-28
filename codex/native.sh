@@ -10,15 +10,23 @@ install_url="${CODEX_INSTALL_URL:-https://chatgpt.com/codex/install.sh}"
 local_bin="$HOME/.local/bin/codex"
 
 codex_ok() {
-  local bin package_bin manifest
+  local bin package_bin package_dir manifest
   bin="$(type -P codex || true)"
   [[ -n "$bin" ]] || bin="$local_bin"
   [[ -x "$bin" ]] && "$bin" --version >/dev/null 2>&1 || return 1
   package_bin="$(readlink -f -- "$bin")" || return 1
   package_bin="${package_bin%/*}"
   [[ -x "$package_bin/codex-code-mode-host" ]] || return 1
-  manifest="$package_bin/../codex-package.json"
-  if [[ -f "$manifest" ]] && grep -Eq '"execServer"[[:space:]]*:' "$manifest"; then
+  package_dir="${package_bin%/*}"
+  manifest="$package_dir/codex-package.json"
+  if [[ ! -f "$manifest" && "$package_bin" != */packages/standalone/*/bin ]]; then
+    return 0
+  fi
+  [[ -r "$manifest" && -x "$package_dir/codex-path/rg" ]] || return 1
+  if [[ "$(uname -s)" == Linux && ! -x "$package_dir/codex-resources/bwrap" ]]; then
+    return 1
+  fi
+  if grep -Eq '"execServer"[[:space:]]*:' "$manifest"; then
     [[ -x "$package_bin/codex-exec-server" ]] || return 1
   fi
 }

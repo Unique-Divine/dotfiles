@@ -26,11 +26,12 @@ async function fixture(installer: string) {
 // Mirrors the standalone install's command symlink and companion layout.
 const workingInstaller = `
 package="$HOME/.codex/packages/standalone/current"
-mkdir -p "$package/bin"
+mkdir -p "$package/bin" "$package/codex-path" "$package/codex-resources"
 printf '#!/bin/sh\\necho "codex-cli 9.9.9"\\n' > "$package/bin/codex"
 touch "$package/bin/codex-code-mode-host" "$package/bin/codex-exec-server"
+touch "$package/codex-path/rg" "$package/codex-resources/bwrap"
 printf '{"execServer":"bin/codex-exec-server"}\\n' > "$package/codex-package.json"
-chmod +x "$package/bin/"*
+chmod +x "$package/bin/"* "$package/codex-path/rg" "$package/codex-resources/bwrap"
 ln -sfn "$package/bin/codex" "$HOME/.local/bin/codex"
 echo "noninteractive=$CODEX_NON_INTERACTIVE" > "$HOME/installer.log"
 `
@@ -88,6 +89,18 @@ test("--check requires the package's declared exec server", async () => {
   expect((await run(f, "--check")).code).toBe(1)
   await symlink("codex-code-mode-host", join(bin, "codex-exec-server"))
   expect(await run(f, "--check")).toEqual({ code: 0, stderr: "" })
+})
+
+test("--check requires the standalone manifest and bundled tools", async () => {
+  const f = await fixture(workingInstaller)
+  const packageDir = join(f.home, ".codex/packages/standalone/current")
+  const files = ["codex-package.json", "codex-path/rg"]
+  if (process.platform === "linux") files.push("codex-resources/bwrap")
+  for (const file of files) {
+    expect((await run(f, "--run")).code).toBe(0)
+    await rm(join(packageDir, file))
+    expect((await run(f, "--check")).code).toBe(1)
+  }
 })
 
 test("--check reports a missing codex without installing", async () => {
