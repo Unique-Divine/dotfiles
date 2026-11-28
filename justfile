@@ -121,7 +121,7 @@ gh-rev-install:
   cargo install --path "$gh_rev_dir" --locked --root "$HOME/.local"
   "$HOME/.local/bin/gh-rev" --help >/dev/null
 
-# Install source or a release with --ver VERSION; cache with --get VERSION.
+# Install Herdr source or a release, or check the managed release with --check.
 herdr-install *ARGS:
   bun run herdr-release/install.ts {{ARGS}}
 
@@ -223,11 +223,7 @@ sync:
   runlog_step claude-install just claude-install
   runlog_step grok-install just grok-install
   runlog_step ud-install just ud-install
-  if ! command -v herdr >/dev/null 2>&1; then
-    runlog_step herdr-install just herdr-install
-  else
-    runlog_event step name=herdr-install msg=skipped
-  fi
+  runlog_step herdr-install just herdr-install --sync
   runlog_step herdr-tmux-register just herdr-tmux-register
   runlog_step i-zinit just i-zinit
   runlog_step gh-rev-install just gh-rev-install
