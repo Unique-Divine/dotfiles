@@ -654,6 +654,11 @@ i-bash:
     echo "i-bash: installing ${missing[*]}"
     sudo apt install -y "${missing[@]}"
   fi
+  if [[ ! -x /usr/bin/bwrap ]]; then
+    echo "i-bash: repairing the Bubblewrap executable"
+    sudo apt-get install -y --reinstall bubblewrap
+    test -x /usr/bin/bwrap
+  fi
   if ! command -v tailscale >/dev/null 2>&1; then
     curl -fsSL https://tailscale.com/install.sh | sh
   fi
