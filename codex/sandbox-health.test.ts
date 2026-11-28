@@ -22,7 +22,7 @@ test.skipIf(!ubuntu)("health distinguishes missing bwrap from a failed sandbox",
 
     let result = run()
     expect(result.exitCode).toBe(1)
-    expect(result.stderr.toString()).toContain("Bubblewrap is missing")
+    expect(result.stderr.toString()).toContain("install Bubblewrap")
 
     await writeFile(join(path, "bwrap"), "#!/bin/sh\nexit 0\n", { mode: 0o755 })
     const probe = join(path, "codex")
