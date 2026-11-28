@@ -227,10 +227,11 @@ If the namespace probe fails on that release, check the host policy from a
 login shell. The [workstation setup decision](https://github.com/Unique-Divine/dotfiles/issues/211)
 records the proposed scoped Bubblewrap profile and the reboot test it needs.
 
-`just sync` also merges `origin/main` into whatever branch Jiyuu is on, using
-[`git_mf main`](bin/git_mf). Uncommitted changes, a conflict, or a
-`main` that has diverged from `origin` leave Jiyuu untouched with a warning, and
-the rest of the sync still runs. A failed fetch from `origin` stops the sync.
+`just sync` initializes Jiyuu at the commit pinned by Boku and leaves a clean
+detached checkout at that pin. For other checkouts, sync runs
+[`git_mf main`](bin/git_mf). Uncommitted changes, a conflict, or a `main` branch
+that diverged from `origin` leave Jiyuu untouched with a warning. A failed
+fetch from `origin` stops the sync.
 
 ### Merging From main
 

@@ -614,7 +614,7 @@ grok *ARGS:
 i-zinit:
   bash zsh/zinit-install.sh
 
-# Initialize Jiyuu and refresh it to the latest published main branch.
+# Initialize the pinned Jiyuu submodule and refresh local branches.
 [private]
 i-jiyuu:
   bash zsh/sync-jiyuu.sh
