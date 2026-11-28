@@ -179,12 +179,16 @@ or `A`. From inside a local Herdr pane, press Ctrl+B twice before the
 shortcut. The outer Herdr uses the first press to enter prefix mode and
 passes the second press to the SSH terminal.
 
-For Herdr's native SSH client, use the endpoint's keymap to pick up its
-custom shortcuts and plugin actions.
+The current fork's native SSH client uses the endpoint's keymap by default,
+including its tab numbering and custom shortcuts.
 
 ```bash
-herdr --remote googlebox --session googlebox --remote-keybindings server
+herdr --remote googlebox --session googlebox
 ```
+
+Use `--remote-keybindings local` to keep your client shortcuts. Use
+`--remote-keybindings server` explicitly when attaching from a release that
+defaults to local keybindings.
 
 If `Ctrl-b a` appears to do nothing even from a standalone terminal, run these
 commands on the endpoint. The action list should include
