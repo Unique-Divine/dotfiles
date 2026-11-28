@@ -204,7 +204,8 @@ sync:
   i_bash_stamp="${XDG_CACHE_HOME:-$HOME/.cache}/dotfiles/i-bash.stamp"
   i_bash_max_age_seconds=$((24 * 60 * 60))
   if [[ ! -f "$i_bash_stamp" || ! -x /usr/bin/bwrap ]] || (( $(date +%s) \
-    - $(stat --format='%Y' "$i_bash_stamp") >= i_bash_max_age_seconds )); then
+    - $(stat --format='%Y' "$i_bash_stamp") >= i_bash_max_age_seconds )) ||
+    bash codex/noble-apparmor.sh --needed; then
     runlog_step i-bash just i-bash
   else
     runlog_event step name=i-bash msg=skipped
@@ -639,6 +640,9 @@ i-bash:
   if is_wsl >/dev/null; then
     apt_packages+=(wslu)
   fi
+  if bash codex/noble-apparmor.sh --needed; then
+    apt_packages+=(apparmor-profiles)
+  fi
   missing=()
   for pkg in "${apt_packages[@]}"; do
     # db:Status-Status is "installed" whatever the selection (install,
@@ -658,6 +662,7 @@ i-bash:
     sudo apt-get install -y --reinstall bubblewrap
     test -x /usr/bin/bwrap
   fi
+  bash codex/noble-apparmor.sh --apply
   if ! command -v tailscale >/dev/null 2>&1; then
     curl -fsSL https://tailscale.com/install.sh | sh
   fi

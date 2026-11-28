@@ -222,10 +222,11 @@ standalone CLI with OpenAI's installer when it's missing
 ([`codex/native.sh`](codex/native.sh)).
 
 Ubuntu's `just i-bash` installs the system Bubblewrap package for Codex.
-Ubuntu 24.04 can also restrict unprivileged user namespaces through AppArmor.
-If the namespace probe fails on that release, check the host policy from a
-login shell. The [workstation setup decision](https://github.com/Unique-Divine/dotfiles/issues/211)
-records the proposed scoped Bubblewrap profile and the reboot test it needs.
+On Ubuntu 24.04 with AppArmor active and the stock user namespace restriction
+enabled, `just sync` enables Ubuntu's scoped Bubblewrap profile if the host has
+no Bubblewrap policy of its own. AppArmor loads the profile again on reboot.
+Sync leaves the user namespace sysctl and local profile overrides in place.
+Run `just health` from a login shell to check the sandbox.
 
 `just sync` initializes Jiyuu at the commit pinned by Boku and leaves a clean
 detached checkout at that pin. For other checkouts, sync runs
