@@ -203,7 +203,7 @@ sync:
   runlog_trap_signals
   i_bash_stamp="${XDG_CACHE_HOME:-$HOME/.cache}/dotfiles/i-bash.stamp"
   i_bash_max_age_seconds=$((24 * 60 * 60))
-  if [[ ! -f "$i_bash_stamp" ]] || (( $(date +%s) \
+  if [[ ! -f "$i_bash_stamp" || ! -x /usr/bin/bwrap ]] || (( $(date +%s) \
     - $(stat --format='%Y' "$i_bash_stamp") >= i_bash_max_age_seconds )); then
     runlog_step i-bash just i-bash
   else
@@ -640,7 +640,7 @@ i-bash:
   # Ask for sudo only when a package is missing, so a set-up machine syncs
   # without a password prompt (and over SSH without a terminal).
   apt_packages=(build-essential wslu openssh-server ca-certificates gnupg \
-    curl trash-cli clang-format sqlite3 pass unzip)
+    curl trash-cli clang-format sqlite3 pass unzip bubblewrap)
   missing=()
   for pkg in "${apt_packages[@]}"; do
     # db:Status-Status is "installed" whatever the selection (install,

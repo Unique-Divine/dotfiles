@@ -193,6 +193,12 @@ Codex works the same way: `just sync` and `just codex-install` install the
 standalone CLI with OpenAI's installer when it's missing
 ([`codex/native.sh`](codex/native.sh)).
 
+Ubuntu's `just i-bash` installs the system Bubblewrap package for Codex.
+Ubuntu 24.04 can also restrict unprivileged user namespaces through AppArmor.
+If the namespace probe fails on that release, check the host policy from a
+login shell. The [workstation setup decision](https://github.com/Unique-Divine/dotfiles/issues/211)
+records the proposed scoped Bubblewrap profile and the reboot test it needs.
+
 `just sync` also merges `origin/main` into whatever branch Jiyuu is on, using
 [`git_mf main`](bin/git_mf). Uncommitted changes, a conflict, or a
 `main` that has diverged from `origin` leave Jiyuu untouched with a warning, and
