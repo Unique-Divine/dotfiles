@@ -146,6 +146,10 @@ if ! bash codex/native.sh --check; then
   failed=1
 fi
 
+if ! bash codex/sandbox-health.sh; then
+  failed=1
+fi
+
 if ! bun run codex/config.ts --check; then
   failed=1
 fi
@@ -175,7 +179,7 @@ if ! bun run claude/config.ts --check; then
 fi
 
 
-if which_ok herdr; then
+if bun run herdr-release/install.ts --check; then
   herdr_config="$PWD/herdr-cfg/config.toml"
   runtime_herdr_config="$HOME/.config/herdr/config.toml"
 

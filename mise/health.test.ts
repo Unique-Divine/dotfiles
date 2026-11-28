@@ -15,11 +15,13 @@ describe("toolProblems", () => {
       gh: [{ version: "2.103.3", requested_version: "2.103.3", installed: false }],
       just: [{ version: "1.50.0", requested_version: "1.59.0", installed: true }],
       jq: [],
+      zig: [{ version: "0.16.0", requested_version: "0.16.0", installed: false }],
     }
     expect(toolProblems(ls)).toEqual([
       "gh@2.103.3: not installed",
       "just: installed 1.50.0, pinned 1.59.0",
       "jq: no version configured",
+      "zig@0.16.0: not installed",
     ])
   })
 })
