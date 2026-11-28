@@ -656,8 +656,10 @@ i-bash:
   # mise (just mise-install).
   # Ask for sudo only when a package is missing, so a set-up machine syncs
   # without a password prompt (and over SSH without a terminal).
+  # bubblewrap: Codex's sandbox; its AppArmor profile lets it run on Ubuntu
+  # 24.04, which blocks unprivileged user namespaces by default.
   apt_packages=(build-essential wslu openssh-server ca-certificates gnupg \
-    curl trash-cli clang-format sqlite3 pass unzip)
+    curl trash-cli clang-format sqlite3 pass unzip bubblewrap)
   missing=()
   for pkg in "${apt_packages[@]}"; do
     # db:Status-Status is "installed" whatever the selection (install,
