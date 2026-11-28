@@ -129,6 +129,10 @@ if ! bash claude/native.sh --check; then
   failed=1
 fi
 
+if ! bash codex/native.sh --check; then
+  failed=1
+fi
+
 if ! bun run codex/config.ts --check; then
   failed=1
 fi

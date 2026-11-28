@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Install or verify the standalone Codex CLI.
-#   --check  report whether codex runs (default)
-#   --run    install it with OpenAI's installer when it's missing
+#   --check  verify Codex and its companion executables (default)
+#   --run    install or repair it with OpenAI's installer
 # Installer: https://learn.chatgpt.com/docs/codex/cli
 set -Eeuo pipefail
 
@@ -10,10 +10,17 @@ install_url="${CODEX_INSTALL_URL:-https://chatgpt.com/codex/install.sh}"
 local_bin="$HOME/.local/bin/codex"
 
 codex_ok() {
-  local bin
-  bin="$(command -v codex || true)"
+  local bin package_bin manifest
+  bin="$(type -P codex || true)"
   [[ -n "$bin" ]] || bin="$local_bin"
-  [[ -x "$bin" ]] && "$bin" --version >/dev/null 2>&1
+  [[ -x "$bin" ]] && "$bin" --version >/dev/null 2>&1 || return 1
+  package_bin="$(readlink -f -- "$bin")" || return 1
+  package_bin="${package_bin%/*}"
+  [[ -x "$package_bin/codex-code-mode-host" ]] || return 1
+  manifest="$package_bin/../codex-package.json"
+  if [[ -f "$manifest" ]] && grep -Eq '"execServer"[[:space:]]*:' "$manifest"; then
+    [[ -x "$package_bin/codex-exec-server" ]] || return 1
+  fi
 }
 
 case "$mode" in
@@ -27,6 +34,6 @@ case "$mode" in
 esac
 
 if ! codex_ok; then
-  echo "Codex is missing or broken (repair: just codex-install)." >&2
+  echo "Codex or a companion executable is missing or broken (repair: just codex-install)." >&2
   exit 1
 fi
