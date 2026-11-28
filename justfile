@@ -639,8 +639,12 @@ i-bash:
   # mise (just mise-install).
   # Ask for sudo only when a package is missing, so a set-up machine syncs
   # without a password prompt (and over SSH without a terminal).
-  apt_packages=(build-essential wslu openssh-server ca-certificates gnupg \
-    curl trash-cli clang-format sqlite3 pass unzip bubblewrap)
+  apt_packages=(build-essential openssh-server ca-certificates gnupg \
+    curl trash-cli clang-format sqlite3 pass unzip bubblewrap rsync zsh)
+  source zsh/bashlib.sh
+  if is_wsl >/dev/null; then
+    apt_packages+=(wslu)
+  fi
   missing=()
   for pkg in "${apt_packages[@]}"; do
     # db:Status-Status is "installed" whatever the selection (install,
@@ -652,7 +656,8 @@ i-bash:
   done
   if (( ${#missing[@]} > 0 )); then
     echo "i-bash: installing ${missing[*]}"
-    sudo apt install -y "${missing[@]}"
+    sudo apt-get update
+    sudo apt-get install -y "${missing[@]}"
   fi
   if [[ ! -x /usr/bin/bwrap ]]; then
     echo "i-bash: repairing the Bubblewrap executable"

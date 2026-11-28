@@ -78,39 +78,45 @@ for native build and publishing rules.
 
 ## Quick Setup
 
+Run this in the first Bash session on Ubuntu 24.04. The account needs access
+to the private Boku repository and its submodules. An unattended SSH setup
+needs non-interactive sudo for the system package and Homebrew installs.
+
 ```bash
+sudo apt-get update
+sudo apt-get install -y ca-certificates curl git
+
 # Clone the Boku workspace and its required submodules.
 git clone --recurse-submodules git@github.com:Unique-Divine/boku.git "$HOME/boku"
 cd "$HOME/boku/dotfiles"
 
-# Install system packages used by the shell.
-# - build-essential: Used in almost everything
-# - wslu: Provides `wslview` (Example: gh pr view --web). This fixes the error,
-#   > exec: "xdg-open,x-www-browser,www-browser,wslview": executable file not found in $PATH
-sudo apt install build-essential wslu
-
-# Install mise and the CLI tools pinned in mise/mise.lock: gh, ripgrep, jq,
-# just, bat, sd, tree-sitter (for nvim-treesitter's `main` branch), buf,
-# lychee, gmailctl, fzf, eza, Neovim and Mori (codebase-memory-mcp). See
-# mise/README.md.
+# Install Just, Neovim, and the other CLI tools pinned in mise/mise.lock.
 curl -fsSL https://mise.run | MISE_VERSION=v2026.11.5 sh
-mkdir -p ~/.config && ln -sfn "$PWD/mise" ~/.config/mise
-~/.local/bin/mise install --locked
+mkdir -p "$HOME/.config"
+ln -sfn "$PWD/mise" "$HOME/.config/mise"
+export PATH="$HOME/.local/share/mise/shims:$HOME/.local/bin:$HOME/.bun/bin:$PATH"
+mise trust "$PWD/mise/config.toml"
+mise install --locked
 
-# Rust toolchain for the dotfiles' own crates. The command comes from
-# https://rustup.rs/
-curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
+# Install the remaining Ubuntu packages and Bun.
+just i-bash
 
-# Homebrew/Linuxbrew must be on PATH, then install formulas from Brewfile.
+# Install Rust for the dotfiles' own crates and activate Cargo in Bash.
+curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y
+. "$HOME/.cargo/env"
+
+# Install Homebrew and the formulas in Brewfile, including Go for Mason.
+if ! command -v brew >/dev/null; then
+  NONINTERACTIVE=1 bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
+  eval "$(/home/linuxbrew/.linuxbrew/bin/brew shellenv)"
+fi
 just i-brew
 
-# Install development tools
-bun install
+# Install the Cursor CLI before Herdr configures its integrations.
+curl -fsSL https://cursor.com/install | bash
 
-# Create and repair configuration links. Command `just sync` merges Jiyuu's
-# `origin/main` into its current branch before building `gh-rev`.
+# Install and reconcile the workstation tools and settings.
 just sync
-just list
 ```
 
 - [ ] Make the `kubectl` installation reproducible in dotfiles.
