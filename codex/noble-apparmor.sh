@@ -29,7 +29,8 @@ needs_profile() {
   local path
   for path in "${local_profiles[@]}"; do
     if [[ "$path" == "$enabled_profile" && ! -L "$pending_profile" &&
-      ! -L "$path" && "$pending_profile" -ef "$path" ]]; then
+      ! -L "$path" && "$pending_profile" -ef "$path" ]] &&
+      cmp -s -- "$packaged_profile" "$pending_profile"; then
       continue
     fi
     [[ ! -e "$path" && ! -L "$path" ]] || return 1
@@ -51,7 +52,8 @@ exec 9>/run/dotfiles-noble-apparmor.lock
 flock 9
 for profile in "$@"; do
   if [[ "$profile" == "$enabled_profile" && ! -L "$pending_profile" &&
-    ! -L "$profile" && "$pending_profile" -ef "$profile" ]]; then
+    ! -L "$profile" && "$pending_profile" -ef "$profile" ]] &&
+    cmp -s -- "$packaged_profile" "$pending_profile"; then
     continue
   fi
   if [[ -e "$profile" || -L "$profile" ]]; then
@@ -88,7 +90,8 @@ else
 fi
 
 discard_pending() {
-  if [[ ! -L "$enabled_profile" && "$pending_profile" -ef "$enabled_profile" ]]; then
+  if [[ ! -L "$enabled_profile" && "$pending_profile" -ef "$enabled_profile" ]] &&
+    cmp -s -- "$packaged_profile" "$pending_profile"; then
     unlink -- "$enabled_profile"
   fi
   unlink -- "$pending_profile"
