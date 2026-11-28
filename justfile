@@ -539,20 +539,14 @@ grok-install:
 nvim-mason-restore:
   #!/usr/bin/env bash
   set -Eeuo pipefail
-  export NVM_DIR="${NVM_DIR:-$HOME/.nvm}"
-  if [[ ! -s "$NVM_DIR/nvm.sh" ]]; then
-    printf 'NVM is not installed at %s\n' "$NVM_DIR/nvm.sh" >&2
-    exit 1
-  fi
-  source "$NVM_DIR/nvm.sh"
-  nvm install --lts=krypton
-  nvm alias default lts/krypton
-  nvm use --silent lts/krypton
   if ! command -v go >/dev/null 2>&1; then
-    printf 'Go is not installed or is missing from PATH\n' >&2
+    printf 'Mason needs Go for Delve and gopls. Install Go with just i-brew.\n' >&2
     exit 1
   fi
-  go_root="$(env -u GOROOT go env GOROOT)"
+  if ! go_root="$(env -u GOROOT go env GOROOT)"; then
+    printf 'Could not read GOROOT from go env GOROOT.\n' >&2
+    exit 1
+  fi
   if [[ ! -d "$go_root" ]]; then
     printf 'Go installation root is missing: %s\n' "$go_root" >&2
     exit 1
