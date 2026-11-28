@@ -524,13 +524,13 @@ class WindowsHost:
             raise RuntimeError("Windows OpenSSH did not become reachable. Ubuntu is still running.")
 
         herdr = Path(os.environ["USERPROFILE"]) / ".local" / "bin" / "herdr.exe"
-        args = (herdr, "--session", "main-ud-win")
+        args = (herdr, "--session", "userbox-win")
         deadline = time.monotonic() + 25
         started = False
         while time.monotonic() < deadline:
             try:
                 if "status: running" in self.command(*args, "status", "server", timeout=5):
-                    journal("windows-access-ready", windows_sshd=ssh_pid, herdr="main-ud-win")
+                    journal("windows-access-ready", windows_sshd=ssh_pid, herdr="userbox-win")
                     return
             except (RuntimeError, subprocess.TimeoutExpired):
                 pass
@@ -542,7 +542,7 @@ class WindowsHost:
                     )
                 started = True
             time.sleep(1)
-        raise RuntimeError("Windows Herdr session main-ud-win did not become ready.")
+        raise RuntimeError("Windows Herdr session userbox-win did not become ready.")
 
     def start_windows_services(self, target: Target) -> None:
         try:

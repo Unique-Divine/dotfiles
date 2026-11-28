@@ -36,7 +36,7 @@ readings from the last 24 hours. Refresh takes another sample. Windows
 stores job state in `jobs.sqlite3` and each compaction timeline in
 `maintenance\<job-id>.jsonl`.
 
-From a native Windows shell, including the `main-ud-win` Herdr session,
+From a native Windows shell, including the `userbox-win` Herdr session,
 read the latest snapshot without opening the panel.
 
 ```powershell
