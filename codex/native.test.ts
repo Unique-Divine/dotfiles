@@ -100,6 +100,9 @@ test("--check requires the standalone manifest and bundled tools", async () => {
     expect((await run(f, "--run")).code).toBe(0)
     await rm(join(packageDir, file))
     expect((await run(f, "--check")).code).toBe(1)
+    await mkdir(join(packageDir, file))
+    expect((await run(f, "--check")).code).toBe(1)
+    await rm(join(packageDir, file), { recursive: true })
   }
 })
 

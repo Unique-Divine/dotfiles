@@ -9,25 +9,31 @@ mode="${1:---check}"
 install_url="${CODEX_INSTALL_URL:-https://chatgpt.com/codex/install.sh}"
 local_bin="$HOME/.local/bin/codex"
 
+executable_file() {
+  [[ -f "$1" && -x "$1" ]]
+}
+
 codex_ok() {
   local bin package_bin package_dir manifest
   bin="$(type -P codex || true)"
   [[ -n "$bin" ]] || bin="$local_bin"
-  [[ -x "$bin" ]] && "$bin" --version >/dev/null 2>&1 || return 1
+  executable_file "$bin" && "$bin" --version >/dev/null 2>&1 || return 1
   package_bin="$(readlink -f -- "$bin")" || return 1
   package_bin="${package_bin%/*}"
-  [[ -x "$package_bin/codex-code-mode-host" ]] || return 1
+  executable_file "$package_bin/codex-code-mode-host" || return 1
   package_dir="${package_bin%/*}"
   manifest="$package_dir/codex-package.json"
   if [[ ! -f "$manifest" && "$package_bin" != */packages/standalone/*/bin ]]; then
     return 0
   fi
-  [[ -r "$manifest" && -x "$package_dir/codex-path/rg" ]] || return 1
-  if [[ "$(uname -s)" == Linux && ! -x "$package_dir/codex-resources/bwrap" ]]; then
+  [[ -f "$manifest" && -r "$manifest" ]] || return 1
+  executable_file "$package_dir/codex-path/rg" || return 1
+  if [[ "$(uname -s)" == Linux ]] &&
+    ! executable_file "$package_dir/codex-resources/bwrap"; then
     return 1
   fi
   if grep -Eq '"execServer"[[:space:]]*:' "$manifest"; then
-    [[ -x "$package_bin/codex-exec-server" ]] || return 1
+    executable_file "$package_bin/codex-exec-server" || return 1
   fi
 }
 
