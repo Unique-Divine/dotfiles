@@ -146,22 +146,10 @@ herdr-install-source:
   fi
   herdr_zig="${ZIG:-}"
   if [[ -z "$herdr_zig" ]]; then
-    herdr_machine="$(uname -m)"
-    for herdr_candidate in \
-      "$HOME/.local/share/zig/zig-${herdr_machine}-linux-0.16.0/zig" \
-      /home/linuxbrew/.linuxbrew/opt/zig/bin/zig \
-      /opt/homebrew/opt/zig/bin/zig \
-      /usr/local/opt/zig/bin/zig \
-      "$(command -v zig || true)"; do
-      if [[ -x "$herdr_candidate" ]] && \
-        [[ "$("$herdr_candidate" version)" == 0.16.0 ]]; then
-        herdr_zig="$herdr_candidate"
-        break
-      fi
-    done
+    herdr_zig="$("$HOME/.local/bin/mise" which zig 2>/dev/null || true)"
   fi
   if [[ -z "$herdr_zig" ]] || [[ "$("$herdr_zig" version)" != 0.16.0 ]]; then
-    echo "Zig 0.16.0 is required; run brew install zig@0.16 or set ZIG" >&2
+    echo "Zig 0.16.0 is required; run just mise-install or set ZIG" >&2
     exit 1
   fi
   ZIG="$herdr_zig" cargo install --path herdr --locked --root "$HOME/.local" --force

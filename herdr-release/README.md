@@ -28,8 +28,8 @@ Bun and dependencies from `bun install`. Configured GitHub CLI authentication
 is used when available. Public releases also support downloads without login.
 Private repository access requires GitHub CLI and `gh auth login`. Cargo and
 Zig are unnecessary for downloads.
-Source installation requires Cargo and Zig 0.16.0. Set environment variable
-`ZIG` to its executable if discovery cannot find that version.
+Source installation requires Cargo and Zig 0.16.0. Run `just mise-install`
+to install Zig, or set `ZIG` to a Zig 0.16.0 executable.
 No arguments selects source installation, including calls from `just sync`.
 
 Downloads support Linux, WSL, and macOS on x86_64 and ARM64. Cached releases
