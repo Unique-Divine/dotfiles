@@ -183,21 +183,7 @@ env_vars_ok() {
 #   - `/proc/version` is a Linux kernel version string. On WSL it commonly
 #     contains text like "microsoft-standard-WSL2", so it is a useful fallback
 #     when the environment variable is absent or not inherited.
-#   - `rg --ignore-case --max-count 1 --only-matching \
-#       'microsoft[^[:space:]]*' /proc/version 2>/dev/null` breaks down as:
-#       rg          Search text for a pattern using ripgrep.
-#       --ignore-case
-#                   Match microsoft/Microsoft/MICROSOFT.
-#       --max-count 1
-#                   Stop after the first matching line in each searched file.
-#       --only-matching
-#                   Print only the matching text, not the whole line.
-#       'microsoft[^[:space:]]*'
-#                   Match "microsoft" and the rest of that non-space token,
-#                   e.g. "microsoft-standard-WSL2".
-#       /proc/version
-#                   File containing the Linux kernel version string.
-#       2>/dev/null Hide errors, e.g. on macOS where /proc/version is absent.
+#   - Use system grep so the check works before mise installs ripgrep.
 is_wsl() {
   if [[ -n "${WSL_DISTRO_NAME:-}" ]]; then
     printf 'WSL_DISTRO_NAME=%s\n' "$WSL_DISTRO_NAME"
@@ -206,12 +192,8 @@ is_wsl() {
 
   local proc_version="${PROC_VERSION:-/proc/version}"
   local proc_version_match
-  proc_version_match="$(rg \
-    --ignore-case \
-    --max-count 1 \
-    --only-matching \
-    'microsoft[^[:space:]]*' \
-    "$proc_version" 2>/dev/null)"
+  proc_version_match="$(command grep -E -i -m 1 -o 'microsoft[^[:space:]]*' \
+    "$proc_version" 2>/dev/null || true)"
   if [[ -n "$proc_version_match" ]]; then
     printf '%s WSL marker=%s\n' "$proc_version" "$proc_version_match"
     return 0

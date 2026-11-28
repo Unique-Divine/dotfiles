@@ -47,20 +47,25 @@ if [[ ! -e "$jiyuu_dir/.git" ]] || ! git -C "$jiyuu_dir" rev-parse --is-inside-w
   fail "Jiyuu is not a Git checkout at $jiyuu_dir"
 fi
 
-# Merge origin/main into whatever branch Jiyuu is on. Uncommitted work,
-# conflicts, and stray detached commits are left alone with a warning so the
-# rest of the sync still runs; gh-rev then builds from the current checkout.
-merge_status=0
-(cd "$jiyuu_dir" && runlog_step git_mf "$dotfiles_dir/bin/git_mf" main) \
-  || merge_status=$?
-case "$merge_status" in
-  0) ;;
-  2|3|4|5)
-    echo "sync-jiyuu: left Jiyuu as it is (see above); continuing" >&2
-    runlog_event warn code=jiyuu-left-as-is msg="git_mf exited $merge_status"
-    ;;
-  *) fail "merging origin/main into Jiyuu failed (exit $merge_status)" ;;
-esac
+# Submodule update uses Boku's index. Skip a clean detached checkout at that
+# pin on the first sync and every subsequent sync.
+if ! git -C "$jiyuu_dir" symbolic-ref -q HEAD >/dev/null &&
+  git -C "$boku_dir" rev-parse --verify :jiyuu >/dev/null 2>&1 &&
+  git -C "$boku_dir" diff --quiet --ignore-submodules=none -- jiyuu; then
+  runlog_event step name=git_mf msg="skipped: Jiyuu is at the Boku pin"
+else
+  merge_status=0
+  (cd "$jiyuu_dir" && runlog_step git_mf "$dotfiles_dir/bin/git_mf" main) \
+    || merge_status=$?
+  case "$merge_status" in
+    0) ;;
+    2|3|4|5)
+      echo "sync-jiyuu: left Jiyuu as it is (see above); continuing" >&2
+      runlog_event warn code=jiyuu-left-as-is msg="git_mf exited $merge_status"
+      ;;
+    *) fail "merging origin/main into Jiyuu failed (exit $merge_status)" ;;
+  esac
+fi
 
 if [[ ! -f "$jiyuu_dir/gh-rev/Cargo.toml" ]]; then
   fail "Jiyuu does not contain gh-rev/Cargo.toml"
