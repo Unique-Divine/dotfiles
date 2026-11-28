@@ -148,6 +148,13 @@ an interactive terminal if the account requires a password.
 chsh -s "$(command -v zsh)"
 ```
 
+For an unattended SSH setup with passwordless sudo, set the login shell for
+the current account explicitly.
+
+```bash
+sudo -n chsh -s "$(command -v zsh)" "$(id -un)"
+```
+
 Open a fresh login session, return to the dotfiles checkout, and run
 `just health`.
 
