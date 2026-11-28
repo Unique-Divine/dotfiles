@@ -750,7 +750,7 @@ const syncRuntimeLink = async (
 
   await mkdir(dirname(runtimeDir), { recursive: true })
   await symlink(cfg.unionSkillsDir, runtimeDir, "dir")
-  return false
+  return true
 }
 
 const isWithin = (path: string, dir: string): boolean => {
@@ -780,8 +780,10 @@ const syncRuntimeEntryLinks = async (
       )
     }
   } else {
-    console.log(`Missing runtime skills directory: ${runtimeDir}`)
-    if (!apply) return false
+    if (!apply) {
+      console.log(`Missing runtime skills directory: ${runtimeDir}`)
+      return false
+    }
     await mkdir(runtimeDir, { recursive: true })
   }
 
@@ -803,9 +805,12 @@ const syncRuntimeEntryLinks = async (
       continue
     }
 
-    healthy = false
-    console.log(`Missing runtime skill link: ${linkPath}`)
-    if (apply) await symlink(target, linkPath, "dir")
+    if (apply) {
+      await symlink(target, linkPath, "dir")
+    } else {
+      healthy = false
+      console.log(`Missing runtime skill link: ${linkPath}`)
+    }
   }
 
   const entries = await readdir(runtimeDir, { withFileTypes: true })
@@ -823,9 +828,12 @@ const syncRuntimeEntryLinks = async (
       continue
     }
 
-    healthy = false
-    console.log(`Stale runtime skill link: ${linkPath}`)
-    if (apply) await rm(linkPath)
+    if (apply) {
+      await rm(linkPath)
+    } else {
+      healthy = false
+      console.log(`Stale runtime skill link: ${linkPath}`)
+    }
   }
 
   return healthy
@@ -926,11 +934,16 @@ const runSkillsSync = async (options: SkillsSyncOptions): Promise<void> => {
     return
   }
 
+  const linkedRuntimes = [
+    cursorHealthy ? "Cursor" : "",
+    codexHealthy ? "Codex" : "",
+    claudeHealthy ? "Claude Code" : "",
+  ].filter(Boolean)
+  const runtimeSummary = new Intl.ListFormat("en").format(linkedRuntimes)
   console.log(
     "💚 " +
       paint("Skills synced:", "success", stdoutColor()) +
-      ` ${names.size} skills linked into Cursor, Codex, ` +
-      "and Claude Code" +
+      ` ${names.size} skills linked into ${runtimeSummary}` +
       exportSummary +
       ".",
   )
