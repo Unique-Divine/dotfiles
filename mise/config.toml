@@ -16,6 +16,7 @@ auto_install = false
 not_found_auto_install = false
 
 [tools]
+zig = "0.16.0"
 gh = "2.103.3"
 ripgrep = "15.2.0"
 jq = "1.8.2"
