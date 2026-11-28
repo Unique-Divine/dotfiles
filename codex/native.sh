@@ -13,7 +13,10 @@ codex_ok() {
   local bin
   bin="$(command -v codex || true)"
   [[ -n "$bin" ]] || bin="$local_bin"
-  [[ -x "$bin" ]] && "$bin" --version >/dev/null 2>&1
+  [[ -x "$bin" ]] && "$bin" --version >/dev/null 2>&1 || return 1
+  # A bare copied binary passes --version but can't run tools; the official
+  # package ships codex-code-mode-host beside the real codex.
+  [[ -x "$(dirname "$(readlink -f "$bin")")/codex-code-mode-host" ]]
 }
 
 case "$mode" in
