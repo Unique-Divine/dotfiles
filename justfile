@@ -172,6 +172,15 @@ sync:
   # Covers the shell bootstrap, global Cargo config, portable Codex, Cursor
   # CLI, Claude Code, and Grok config, and the managed AI skills.
   set -Eeuo pipefail
+  dotfiles_dir={{quote(justfile_directory())}}
+  export DOTFILES="${DOTFILES:-$dotfiles_dir}"
+  repo_default="$HOME"
+  if [[ "${DOTFILES%/}" == */boku/dotfiles ]]; then
+    repo_default="${DOTFILES%/}"
+    repo_default="${repo_default%/boku/dotfiles}"
+  fi
+  export REPO="${REPO:-${repo_default:-/}}"
+  export BOKU="${BOKU:-${REPO%/}/boku}"
   export BUN_INSTALL="${BUN_INSTALL:-$HOME/.bun}"
   export PATH="$BUN_INSTALL/bin:$HOME/.local/bin:$PATH"
   # Each step goes to the Boku run log (ud boku runs show last --tree).
@@ -194,7 +203,7 @@ sync:
   runlog_trap_signals
   i_bash_stamp="${XDG_CACHE_HOME:-$HOME/.cache}/dotfiles/i-bash.stamp"
   i_bash_max_age_seconds=$((24 * 60 * 60))
-  if [[ ! -f "$i_bash_stamp" ]] || (( $(date +%s) \
+  if [[ ! -f "$i_bash_stamp" || ! -x /usr/bin/bwrap ]] || (( $(date +%s) \
     - $(stat --format='%Y' "$i_bash_stamp") >= i_bash_max_age_seconds )); then
     runlog_step i-bash just i-bash
   else
@@ -530,20 +539,14 @@ grok-install:
 nvim-mason-restore:
   #!/usr/bin/env bash
   set -Eeuo pipefail
-  export NVM_DIR="${NVM_DIR:-$HOME/.nvm}"
-  if [[ ! -s "$NVM_DIR/nvm.sh" ]]; then
-    printf 'NVM is not installed at %s\n' "$NVM_DIR/nvm.sh" >&2
-    exit 1
-  fi
-  source "$NVM_DIR/nvm.sh"
-  nvm install --lts=krypton
-  nvm alias default lts/krypton
-  nvm use --silent lts/krypton
   if ! command -v go >/dev/null 2>&1; then
-    printf 'Go is not installed or is missing from PATH\n' >&2
+    printf 'Mason needs Go for Delve and gopls. Install Go with just i-brew.\n' >&2
     exit 1
   fi
-  go_root="$(env -u GOROOT go env GOROOT)"
+  if ! go_root="$(env -u GOROOT go env GOROOT)"; then
+    printf 'Could not read GOROOT from go env GOROOT.\n' >&2
+    exit 1
+  fi
   if [[ ! -d "$go_root" ]]; then
     printf 'Go installation root is missing: %s\n' "$go_root" >&2
     exit 1
@@ -611,7 +614,7 @@ grok *ARGS:
 i-zinit:
   bash zsh/zinit-install.sh
 
-# Initialize Jiyuu and refresh it to the latest published main branch.
+# Initialize the pinned Jiyuu submodule and refresh local branches.
 [private]
 i-jiyuu:
   bash zsh/sync-jiyuu.sh
@@ -630,8 +633,12 @@ i-bash:
   # mise (just mise-install).
   # Ask for sudo only when a package is missing, so a set-up machine syncs
   # without a password prompt (and over SSH without a terminal).
-  apt_packages=(build-essential wslu openssh-server ca-certificates gnupg \
-    curl trash-cli clang-format sqlite3 pass unzip)
+  apt_packages=(build-essential openssh-server ca-certificates gnupg \
+    curl trash-cli clang-format sqlite3 pass unzip bubblewrap rsync zsh)
+  source zsh/bashlib.sh
+  if is_wsl >/dev/null; then
+    apt_packages+=(wslu)
+  fi
   missing=()
   for pkg in "${apt_packages[@]}"; do
     # db:Status-Status is "installed" whatever the selection (install,
@@ -643,7 +650,13 @@ i-bash:
   done
   if (( ${#missing[@]} > 0 )); then
     echo "i-bash: installing ${missing[*]}"
-    sudo apt install -y "${missing[@]}"
+    sudo apt-get update
+    sudo apt-get install -y "${missing[@]}"
+  fi
+  if [[ ! -x /usr/bin/bwrap ]]; then
+    echo "i-bash: repairing the Bubblewrap executable"
+    sudo apt-get install -y --reinstall bubblewrap
+    test -x /usr/bin/bwrap
   fi
   if ! command -v tailscale >/dev/null 2>&1; then
     curl -fsSL https://tailscale.com/install.sh | sh

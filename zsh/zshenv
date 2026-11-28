@@ -5,8 +5,14 @@
 # non-interactive commands, runs the pinned versions. zshrc re-asserts this
 # after its own PATH edits.
 export PATH="$HOME/.local/share/mise/shims:$PATH"
-export REPO="$HOME"
-export DOTFILES="$REPO/boku/dotfiles"
+if [[ -n "${BASH_VERSION:-}" ]]; then
+  # Bash can source this file from a checkout selected by just sync.
+  export REPO="${REPO:-$HOME}"
+  export DOTFILES="${DOTFILES:-$REPO/boku/dotfiles}"
+else
+  export REPO="$HOME"
+  export DOTFILES="$REPO/boku/dotfiles"
+fi
 export SKILLS="$HOME/.cursor/skills"
 export EPICS="$REPO/boku/epics"
 export PASSWORD_STORE_DIR="$REPO/boku/secrets"
@@ -58,4 +64,6 @@ source "$DOTFILES/zsh/bashlib.sh"
 source "$DOTFILES/zsh/aliases.sh"
 # For a full list of active aliases, run `alias`.
 source "$DOTFILES/zsh/quick.sh"
-source "$DOTFILES/env.sh"
+if [[ -f "$DOTFILES/env.sh" ]]; then
+  source "$DOTFILES/env.sh"
+fi
