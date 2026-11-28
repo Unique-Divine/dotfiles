@@ -172,6 +172,15 @@ sync:
   # Covers the shell bootstrap, global Cargo config, portable Codex, Cursor
   # CLI, Claude Code, and Grok config, and the managed AI skills.
   set -Eeuo pipefail
+  dotfiles_dir={{quote(justfile_directory())}}
+  export DOTFILES="${DOTFILES:-$dotfiles_dir}"
+  repo_default="$HOME"
+  if [[ "${DOTFILES%/}" == */boku/dotfiles ]]; then
+    repo_default="${DOTFILES%/}"
+    repo_default="${repo_default%/boku/dotfiles}"
+  fi
+  export REPO="${REPO:-${repo_default:-/}}"
+  export BOKU="${BOKU:-${REPO%/}/boku}"
   export BUN_INSTALL="${BUN_INSTALL:-$HOME/.bun}"
   export PATH="$BUN_INSTALL/bin:$HOME/.local/bin:$PATH"
   # Each step goes to the Boku run log (ud boku runs show last --tree).
