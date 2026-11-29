@@ -78,6 +78,9 @@ for native build and publishing rules.
 
 ## Quick Setup
 
+See [Agent CLI Onboarding](docs/agent-cli-onboarding.md) for executable
+checks, vendor updates, sign-in, and first-launch verification.
+
 Run this in the first Bash session on Ubuntu 24.04. The account needs access
 to the private Boku repository and its submodules. An unattended SSH setup
 needs non-interactive sudo for the system package and Homebrew installs.
