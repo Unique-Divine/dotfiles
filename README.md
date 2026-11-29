@@ -112,9 +112,6 @@ if ! command -v brew >/dev/null; then
 fi
 just i-brew
 
-# Install the Cursor CLI before Herdr configures its integrations.
-curl -fsSL https://cursor.com/install | bash
-
 # Install and reconcile the workstation tools and settings.
 just sync
 ```
@@ -227,6 +224,10 @@ Claude updates independently of the Bun package lock.
 Codex works the same way: `just sync` and `just codex-install` install the
 standalone CLI with OpenAI's installer when it's missing
 ([`codex/native.sh`](codex/native.sh)).
+
+`just sync` installs the Cursor CLI before configuring its integrations.
+Use `just cursor-install` to repair it and `just cursor-health` to check
+the executable without signing in. See [Cursor CLI Config](cursor/README.md).
 
 Ubuntu's `just i-bash` installs the system Bubblewrap package for Codex.
 On Ubuntu 24.04 with AppArmor active and the stock user namespace restriction
