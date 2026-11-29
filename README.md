@@ -135,11 +135,15 @@ just sync
 After installing `nvim`, restore Neovim plugins from the lazy.nvim lockfile:
 
 ```bash
-nvim --headless "+Lazy! restore" +qa
+just nvim-lazy-restore
 
 # Restore external Neovim tools from nvim/mason.lock.
 just nvim-mason-restore
 ```
+
+The plugin restore retries incomplete Git operations and verifies each
+installed commit against the checked-in lockfile. It keeps its working
+lockfile separate from the checkout.
 
 Choose zsh as the login shell once packages are installed. Run `chsh` from
 an interactive terminal if the account requires a password.
