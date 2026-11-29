@@ -15,8 +15,13 @@ _dotfiles_has_command() {
 }
 
 _dotfiles_alias() {
-  local name="$1" expansion="$2" tool current=""
-  shift 2
+  local mode="$1" name="$2" expansion="$3" tool current=""
+  shift 3
+  if [[ "$mode" == missing ]] && {
+    alias -- "$name" >/dev/null 2>&1 || typeset -f "$name" >/dev/null 2>&1
+  }; then
+    return 0
+  fi
   for tool in "$@"; do
     if ! _dotfiles_has_command "$tool"; then
       # On reload, remove a stale managed alias and leave local overrides alone.
@@ -36,10 +41,32 @@ _dotfiles_alias() {
   alias -- "$name=$expansion"
 }
 
-# eza and bat come from mise.
-_dotfiles_alias ls eza eza
-_dotfiles_alias la "ls -a" ls
-_dotfiles_alias cat bat bat
+# Called during shared startup and again after interactive PATH setup.
+_dotfiles_optional_aliases() {
+  local mode="${1:-all}"
+  # eza and bat come from mise.
+  _dotfiles_alias "$mode" ls eza eza
+  _dotfiles_alias "$mode" la "ls -a" ls
+  _dotfiles_alias "$mode" cat bat bat
+
+  _dotfiles_alias "$mode" vi nvim nvim
+  _dotfiles_alias "$mode" vim nvim nvim
+  # Piping to vv opens stdout in Neovim.
+  _dotfiles_alias "$mode" vv "nvim -" nvim
+  _dotfiles_alias "$mode" jqvv "jq | nvim -" jq nvim
+
+  _dotfiles_alias "$mode" grep "rg --color=auto" rg
+  _dotfiles_alias "$mode" diff "diff --color=auto" diff
+  _dotfiles_alias "$mode" df "df -h" df
+
+  # Example: start https://google.com
+  _dotfiles_alias "$mode" start "cmd.exe /C start" cmd.exe
+  _dotfiles_alias "$mode" ft focustime focustime
+
+  # tuicr only copies with xclip on X11. bin/xclip uses the Windows clipboard.
+  _dotfiles_alias "$mode" tuicr "XDG_SESSION_TYPE=x11 tuicr" tuicr
+}
+_dotfiles_optional_aliases
 
 _dotfiles_trash_rm() {
   if ! _dotfiles_has_command trash; then
@@ -50,27 +77,12 @@ _dotfiles_trash_rm() {
 }
 alias rm=_dotfiles_trash_rm
 
-_dotfiles_alias vi nvim nvim
-_dotfiles_alias vim nvim nvim
-
-# vv: short for "vim view". Piping to vv opens stdout in Neovim.
-_dotfiles_alias vv "nvim -" nvim
-_dotfiles_alias jqvv "jq | nvim -" jq nvim
-
-# Core Unix
-_dotfiles_alias grep "rg --color=auto" rg
-_dotfiles_alias diff "diff --color=auto" diff
-_dotfiles_alias df "df -h" df
-
 # Navigate to last directory using single dash, similar to your oil.nvim setup.
 alias -- -='cd -'
 #  Jump to prev dir with `cd -`
 #  The -- Prevents being parsed as a flag;
 
 alias ess="2>&1"
-
-_dotfiles_alias start "cmd.exe /C start" cmd.exe
-# Ex: cmd.exe /C start https://google.com
 
 # Git aliases and editor live in zsh/gitconfig.ini.
 
@@ -79,7 +91,6 @@ _dotfiles_alias start "cmd.exe /C start" cmd.exe
 # Broadcast tx and save it to "txout.json"
 # alias txout="jq -rcs '.[0].txhash' | { read txhash; sleep 3; nibiru q tx \$txhash | jq '{txhash, height, code, logs, gas_used, gas_wanted, tx}' >> txout.json}"
 
-_dotfiles_alias ft focustime focustime
 # The shared Codex daemon keeps the environment of its first pane. Use a local
 # process inside Herdr so SessionStart hooks report to the launching pane.
 unalias codex 2>/dev/null || true
@@ -110,9 +121,3 @@ _dotfiles_cursor_cli() {
   command agent "$@"
 }
 alias cursor=_dotfiles_cursor_cli
-
-# tuicr copies with `xclip` only when XDG_SESSION_TYPE=x11; bin/xclip sends
-# that to the Windows clipboard. See "xclip replacement" in README.md.
-_dotfiles_alias tuicr "XDG_SESSION_TYPE=x11 tuicr" tuicr
-
-unset -f _dotfiles_alias

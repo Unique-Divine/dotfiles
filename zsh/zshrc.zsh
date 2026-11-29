@@ -359,3 +359,9 @@ gvm() {
   }
   gvm "$@"
 }
+
+# Aliases from zshenv may need tools found only in the interactive PATH.
+# Keep definitions already provided by plugins and the local profile.
+if (( ${+functions[_dotfiles_optional_aliases]} )); then
+  _dotfiles_optional_aliases missing
+fi
