@@ -303,7 +303,7 @@ local lazyPlugins = {
       'nvim-lua/plenary.nvim',
       {
         'nvim-telescope/telescope-fzf-native.nvim',
-        build = 'make',
+        build = not vim.env.DOTFILES_NVIM_RESTORE_LOCK and 'make' or false,
         cond = function()
           return vim.fn.executable 'make' == 1
         end,
