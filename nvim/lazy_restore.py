@@ -13,6 +13,7 @@ from pathlib import Path
 LAZY_URL = "https://github.com/folke/lazy.nvim.git"
 CONFIG = Path(__file__).resolve().parent
 GIT_TIMEOUT = 90
+NVIM_TIMEOUT = 1200
 NATIVE_BUILD_TIMEOUT = 300
 NATIVE_BUILDS = (
     (
@@ -49,18 +50,53 @@ def git_head(repo: Path) -> str | None:
     return result.stdout.strip() if result.returncode == 0 else None
 
 
+def run_managed_process(
+    command: list[str],
+    *,
+    env: dict[str, str],
+    timeout: float,
+    cwd: Path | None = None,
+    capture_output: bool = False,
+    stdin: int | None = None,
+) -> subprocess.CompletedProcess[str]:
+    # Stop workers before their checkout or working lock can be reused.
+    posix = os.name == "posix"
+    output = subprocess.PIPE if capture_output else None
+    with subprocess.Popen(
+        command,
+        env=env,
+        cwd=cwd,
+        stdin=stdin,
+        stdout=output,
+        stderr=output,
+        text=True,
+        start_new_session=posix,
+    ) as process:
+        try:
+            stdout, stderr = process.communicate(timeout=timeout)
+        except (subprocess.TimeoutExpired, KeyboardInterrupt):
+            try:
+                if posix:
+                    os.killpg(process.pid, signal.SIGKILL)
+                else:
+                    process.kill()
+            except ProcessLookupError:
+                pass
+            process.wait()
+            raise
+    return subprocess.CompletedProcess(command, process.returncode, stdout, stderr)
+
+
 def retry_git(
     args: list[str], cwd: Path, *, clone_staging: Path | None = None
 ) -> None:
     for attempt in range(1, 4):
         try:
-            result = subprocess.run(
+            result = run_managed_process(
                 ["git", *args],
                 cwd=cwd,
                 capture_output=True,
-                text=True,
                 timeout=GIT_TIMEOUT,
-                check=False,
                 env={**os.environ, "GIT_TERMINAL_PROMPT": "0"},
             )
             if result.returncode == 0:
@@ -114,12 +150,11 @@ def restore(plugins: Path, original: bytes, expected: dict[str, str]) -> None:
                 DOTFILES_NVIM_RESTORE_LOCK=str(working_lock),
                 DOTFILES_NVIM_RESTORE_INSTALL="1" if install else "0",
             )
-            subprocess.run(
+            run_managed_process(
                 ["nvim", "--headless", *commands, "+qa"],
                 env=env,
-                check=True,
-                timeout=1200,
-            )
+                timeout=NVIM_TIMEOUT,
+            ).check_returncode()
 
         def missing_checkouts() -> list[str]:
             return [
@@ -204,33 +239,22 @@ def native_error(
 
 
 def build_native(repo: Path, targets: tuple[str, ...]) -> None:
-    # Isolate the build so a timeout also stops its make, Git and compiler children.
-    posix = os.name == "posix"
-    with subprocess.Popen(
-        ["make", "-B", "-j1", *targets],
-        cwd=repo,
-        env=dict(os.environ, GIT_TERMINAL_PROMPT="0"),
-        stdin=subprocess.DEVNULL,
-        start_new_session=posix,
-    ) as process:
-        try:
-            status = process.wait(timeout=NATIVE_BUILD_TIMEOUT)
-        except (subprocess.TimeoutExpired, KeyboardInterrupt) as error:
-            try:
-                if posix:
-                    os.killpg(process.pid, signal.SIGKILL)
-                else:
-                    process.kill()
-            except ProcessLookupError:
-                pass
-            process.wait()
-            if isinstance(error, KeyboardInterrupt):
-                raise
-            raise RuntimeError(
-                f"{repo.name} native build exceeded {NATIVE_BUILD_TIMEOUT} seconds"
-            ) from None
-    if status:
-        raise RuntimeError(f"{repo.name} native build failed (exit {status})")
+    try:
+        result = run_managed_process(
+            ["make", "-B", "-j1", *targets],
+            cwd=repo,
+            env=dict(os.environ, GIT_TERMINAL_PROMPT="0"),
+            stdin=subprocess.DEVNULL,
+            timeout=NATIVE_BUILD_TIMEOUT,
+        )
+    except subprocess.TimeoutExpired:
+        raise RuntimeError(
+            f"{repo.name} native build exceeded {NATIVE_BUILD_TIMEOUT} seconds"
+        ) from None
+    if result.returncode:
+        raise RuntimeError(
+            f"{repo.name} native build failed (exit {result.returncode})"
+        )
 
 
 def restore_native(plugins: Path, expected: dict[str, str]) -> None:
