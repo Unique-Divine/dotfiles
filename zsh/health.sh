@@ -29,6 +29,7 @@ bash_files=(
   zsh/ud/shell.sh
   ud/source-hash.sh
   claude/native.sh
+  cursor/native.sh
   grok/native.sh
 )
 
@@ -159,6 +160,10 @@ if ! bash grok/native.sh --check; then
 fi
 
 if ! bun run grok/config.ts --check; then
+  failed=1
+fi
+
+if ! bash cursor/native.sh --check; then
   failed=1
 fi
 

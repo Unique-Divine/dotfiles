@@ -8,6 +8,21 @@ preferences. Command `just sync` merges those values into
 `$HOME/.cursor/cli-config.json`. Command `just health` runs `--check` and
 fails if the runtime file would change.
 
+## Installation
+
+`just sync` uses `just cursor-install` to install the CLI when neither
+`agent` nor `cursor-agent` runs on PATH. The installer refuses to replace
+unexpected files or links at either of the vendor's command paths.
+In a fresh local or SSH login, run `just cursor-health` to verify the
+executable without modifying your Cursor configuration or signing in.
+The check prints the validated path. Use that executable for login and
+updates if another program named `agent` appears earlier on PATH.
+Make sure `$HOME/.local/bin` is on PATH.
+
+Use `agent update` for an explicit upgrade and `agent login` to sign in
+on the workstation that will run sessions.
+[Cursor CLI Installation](https://cursor.com/docs/cli/installation)
+
 ## Docs
 
 - [Cursor CLI configuration](https://cursor.com/docs/cli/reference/configuration.md)
