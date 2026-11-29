@@ -3,8 +3,9 @@
 # mise installs pinned CLI tools (gh, ripgrep, just, nvim, ...) from
 # mise/config.toml. Its shims go first so every shell, including agents and
 # non-interactive commands, runs the pinned versions. zshrc re-asserts this
-# after its own PATH edits.
-export PATH="$HOME/.local/share/mise/shims:$PATH"
+# after its own PATH edits. Non-interactive shells also need the user bin
+# directory and the managed Bun package commands.
+export PATH="$HOME/.local/share/mise/shims:$HOME/.local/bin:${BUN_INSTALL_BIN:-${BUN_INSTALL:-$HOME/.bun}/bin}:$PATH"
 if [[ -n "${BASH_VERSION:-}" ]]; then
   # Bash can source this file from a checkout selected by just sync.
   export REPO="${REPO:-$HOME}"

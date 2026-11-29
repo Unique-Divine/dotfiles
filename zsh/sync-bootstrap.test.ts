@@ -82,3 +82,29 @@ esac
     await rm(root, { recursive: true, force: true })
   }
 })
+
+test("a fresh noninteractive Zsh login resolves managed Bun commands", async () => {
+  const home = await mkdtemp(join(tmpdir(), "noninteractive bun path "))
+  try {
+    const zshDir = join(home, "boku", "dotfiles", "zsh")
+    const bunBin = join(home, ".bun", "bin")
+    await mkdir(zshDir, { recursive: true })
+    await mkdir(bunBin, { recursive: true })
+    for (const file of ["bashlib.sh", "aliases.sh", "quick.sh"]) {
+      await copyFile(join(import.meta.dir, file), join(zshDir, file))
+    }
+    await copyFile(join(import.meta.dir, "zshenv"), join(home, ".zshenv"))
+    await writeFile(join(bunBin, "astro-ls"), "#!/bin/sh\nexit 0\n", { mode: 0o755 })
+    const shell = Bun.spawnSync(
+      ["zsh", "-l", "-c", 'command -v astro-ls && print -rl -- "$path[1]" "$path[2]"'],
+      { env: { HOME: home, PATH: "/usr/bin:/bin" } },
+    )
+    expect(shell.exitCode).toBe(0)
+    expect(shell.stdout.toString().trim().split("\n")).toEqual([
+      join(bunBin, "astro-ls"), join(home, ".local", "share", "mise", "shims"),
+      join(home, ".local", "bin"),
+    ])
+  } finally {
+    await rm(home, { recursive: true, force: true })
+  }
+})
