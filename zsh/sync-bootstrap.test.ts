@@ -95,8 +95,9 @@ test("a fresh noninteractive Zsh login resolves managed Bun commands", async () 
     }
     await copyFile(join(import.meta.dir, "zshenv"), join(home, ".zshenv"))
     await writeFile(join(bunBin, "astro-ls"), "#!/bin/sh\nexit 0\n", { mode: 0o755 })
+    // Disable later global startup files such as macOS zprofile's path_helper.
     const shell = Bun.spawnSync(
-      ["zsh", "-l", "-c", 'command -v astro-ls && print -rl -- "$path[1]" "$path[2]"'],
+      ["zsh", "-d", "-l", "-c", 'command -v astro-ls && print -rl -- "$path[1]" "$path[2]"'],
       { env: { HOME: home, PATH: "/usr/bin:/bin" } },
     )
     expect(shell.exitCode).toBe(0)
