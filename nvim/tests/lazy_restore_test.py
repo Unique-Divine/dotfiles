@@ -132,6 +132,51 @@ def test_git_does_not_retry_permanent_failure(tmp_path, capsys):
     assert "Retrying" not in capsys.readouterr().out
 
 
+@pytest.mark.skipif(os.name != "posix", reason="uses a Unix Git transport fixture")
+def test_pin_lazy_retries_timed_out_clone(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    source = tmp_path / "source"
+    pin = make_repository(source)
+    actual_git = shutil.which("git")
+    assert actual_git is not None
+
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    git_proxy = bin_dir / "git"
+    upload_pack = bin_dir / "slow-upload-pack"
+    started = tmp_path / "clone-started"
+    git_proxy.write_text(
+        '#!/bin/sh\n'
+        'if [ "$1" = clone ] && [ ! -e "$FIXTURE_STARTED" ]; then\n'
+        '  shift\n'
+        '  exec "$FIXTURE_GIT" clone --upload-pack="$FIXTURE_UPLOAD_PACK" "$@"\n'
+        'fi\n'
+        'exec "$FIXTURE_GIT" "$@"\n'
+    )
+    upload_pack.write_text(
+        '#!/bin/sh\n'
+        'test -d lazy.nvim/.git || exit 1\n'
+        'touch "$FIXTURE_STARTED"\n'
+        'exec sleep 2\n'
+    )
+    git_proxy.chmod(0o700)
+    upload_pack.chmod(0o700)
+    monkeypatch.setenv("PATH", f"{bin_dir}{os.pathsep}{os.environ['PATH']}")
+    monkeypatch.setenv("FIXTURE_GIT", actual_git)
+    monkeypatch.setenv("FIXTURE_STARTED", str(started))
+    monkeypatch.setenv("FIXTURE_UPLOAD_PACK", str(upload_pack))
+    monkeypatch.setattr(lazy_restore, "LAZY_URL", source.as_uri())
+    monkeypatch.setattr(lazy_restore, "GIT_TIMEOUT", 0.5)
+
+    plugins = tmp_path / "plugins"
+    lazy_restore.pin_lazy(plugins, pin)
+
+    assert started.exists()
+    assert sorted(path.name for path in plugins.iterdir()) == ["lazy.nvim"]
+    assert git(plugins / "lazy.nvim", "rev-parse", "HEAD") == pin
+
+
 def native_fixture(plugins):
     for name, targets, library, symbol, extra_files in lazy_restore.NATIVE_BUILDS:
         repo = plugins / name
