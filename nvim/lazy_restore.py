@@ -3,6 +3,7 @@
 import json
 import os
 import re
+import signal
 import subprocess
 import tempfile
 import time
@@ -10,6 +11,23 @@ from pathlib import Path
 
 LAZY_URL = "https://github.com/folke/lazy.nvim.git"
 CONFIG = Path(__file__).resolve().parent
+NATIVE_BUILD_TIMEOUT = 300
+NATIVE_BUILDS = (
+    (
+        "LuaSnip",
+        ("install_jsregexp",),
+        "deps/luasnip-jsregexp.so",
+        "luaopen_jsregexp_core",
+        ("lua/luasnip-jsregexp.lua",),
+    ),
+    (
+        "telescope-fzf-native.nvim",
+        (),
+        "build/libfzf.dll" if os.name == "nt" else "build/libfzf.so",
+        "fzf_parse_pattern",
+        (),
+    ),
+)
 GIT_RECEIVE_ERROR = re.compile(
     r"failure when receiving data|recv failure|connection reset|rpc failed|"
     r"early eof|unexpected disconnect|timed out|could not resolve host",
@@ -139,6 +157,93 @@ def restore(plugins: Path, original: bytes, expected: dict[str, str]) -> None:
             raise RuntimeError(f"Incomplete Lazy checkouts: {', '.join(missing)}")
 
 
+def native_error(
+    repo: Path, library: str, symbol: str, extra_files: tuple[str, ...]
+) -> str | None:
+    for relative in (library, *extra_files):
+        path = repo / relative
+        if not path.is_file() or path.stat().st_size == 0:
+            return f"missing or empty {path}"
+    result = subprocess.run(
+        [
+            "nvim",
+            "--headless",
+            "-u",
+            "NONE",
+            "-i",
+            "NONE",
+            (
+                "+lua local load, err = package.loadlib("
+                "vim.env.DOTFILES_NATIVE_LIBRARY, vim.env.DOTFILES_NATIVE_SYMBOL); "
+                "if not load then io.stderr:write(err, '\\n'); vim.cmd.cquit() end"
+            ),
+            "+qa",
+        ],
+        env=dict(
+            os.environ,
+            DOTFILES_NATIVE_LIBRARY=str(repo / library),
+            DOTFILES_NATIVE_SYMBOL=symbol,
+        ),
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=30,
+    )
+    if result.returncode:
+        detail = result.stderr.strip()
+        return f"cannot load {repo / library}: {detail}"
+    return None
+
+
+def build_native(repo: Path, targets: tuple[str, ...]) -> None:
+    # Isolate the build so a timeout also stops its make, Git and compiler children.
+    posix = os.name == "posix"
+    with subprocess.Popen(
+        ["make", "-B", "-j1", *targets],
+        cwd=repo,
+        env=dict(os.environ, GIT_TERMINAL_PROMPT="0"),
+        stdin=subprocess.DEVNULL,
+        start_new_session=posix,
+    ) as process:
+        try:
+            status = process.wait(timeout=NATIVE_BUILD_TIMEOUT)
+        except (subprocess.TimeoutExpired, KeyboardInterrupt) as error:
+            try:
+                if posix:
+                    os.killpg(process.pid, signal.SIGKILL)
+                else:
+                    process.kill()
+            except ProcessLookupError:
+                pass
+            process.wait()
+            if isinstance(error, KeyboardInterrupt):
+                raise
+            raise RuntimeError(
+                f"{repo.name} native build exceeded {NATIVE_BUILD_TIMEOUT} seconds"
+            ) from None
+    if status:
+        raise RuntimeError(f"{repo.name} native build failed (exit {status})")
+
+
+def restore_native(plugins: Path, expected: dict[str, str]) -> None:
+    for name, targets, library, symbol, extra_files in NATIVE_BUILDS:
+        if name not in expected:
+            continue
+        revision = expected[name]
+        repo = plugins / name
+        stamp = plugins / f".dotfiles-native-{name}"
+        native_problem = native_error(repo, library, symbol, extra_files)
+        if native_problem or not stamp.is_file() or stamp.read_text() != revision:
+            reason = native_problem or "no verified build for the pinned revision"
+            print(f"Building {name} native artifact: {reason}", flush=True)
+            stamp.unlink(missing_ok=True)
+            build_native(repo, targets)
+            if problem := native_error(repo, library, symbol, extra_files):
+                raise RuntimeError(f"{name} native build did not verify: {problem}")
+            stamp.write_text(revision)
+        print(f"Verified {name} native artifact: {library}.", flush=True)
+
+
 def main() -> int:
     paths = subprocess.run(
         [
@@ -176,12 +281,16 @@ def main() -> int:
         raise RuntimeError("Missing lazy.nvim revision in lazy-lock.json")
     pin_lazy(plugins, lazy_revision)
     restore(plugins, original, expected)
-    print(f"Verified {len(expected)} Lazy revisions.")
+    print(f"Verified {len(expected)} Lazy revisions.", flush=True)
+    restore_native(plugins, expected)
     return 0
 
 
 if __name__ == "__main__":
+    signal.signal(signal.SIGTERM, signal.default_int_handler)
     try:
         raise SystemExit(main())
+    except KeyboardInterrupt:
+        raise SystemExit("Lazy restore interrupted") from None
     except (OSError, RuntimeError, ValueError, subprocess.SubprocessError) as error:
         raise SystemExit(f"Lazy restore failed: {error}") from None

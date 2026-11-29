@@ -3,6 +3,7 @@ import os
 import shutil
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -129,3 +130,80 @@ def test_git_does_not_retry_permanent_failure(tmp_path, capsys):
     with pytest.raises(RuntimeError, match="does not exist"):
         lazy_restore.retry_git(["clone", str(tmp_path / "missing")], tmp_path)
     assert "Retrying" not in capsys.readouterr().out
+
+
+def native_fixture(plugins):
+    for name, targets, library, symbol, extra_files in lazy_restore.NATIVE_BUILDS:
+        repo = plugins / name
+        repo.mkdir(parents=True)
+        output = repo / library
+        output.parent.mkdir(parents=True)
+        (repo / "native.c").write_text(f"int {symbol}(void) {{ return 0; }}\n")
+        commands = [
+            f"$(CC) -shared -fPIC native.c -o {library}",
+            *(
+                f"mkdir -p {Path(path).parent}; echo 'return {{}}' > {path}"
+                for path in extra_files
+            ),
+            "echo built >> builds.log",
+        ]
+        (repo / "Makefile").write_text(
+            f"{targets[0] if targets else 'all'}:\n"
+            + "".join(f"\t{command}\n" for command in commands)
+        )
+
+
+@pytest.mark.skipif(os.name != "posix", reason="uses a Unix C compiler fixture")
+def test_native_restore_repairs_missing_or_unloadable_artifacts(tmp_path):
+    native_fixture(tmp_path)
+    luasnip = tmp_path / "LuaSnip"
+    fzf = tmp_path / "telescope-fzf-native.nvim"
+    expected = {luasnip.name: "a" * 40, fzf.name: "b" * 40}
+    lazy_restore.restore_native(tmp_path, expected)
+    lazy_restore.restore_native(tmp_path, expected)
+    assert (luasnip / "builds.log").read_text() == "built\n"
+    assert (fzf / "builds.log").read_text() == "built\n"
+
+    (luasnip / "deps/luasnip-jsregexp.so").unlink()
+    (fzf / "build/libfzf.so").write_text("incomplete native output")
+    lazy_restore.restore_native(tmp_path, expected)
+    assert (luasnip / "builds.log").read_text() == "built\nbuilt\n"
+    assert (fzf / "builds.log").read_text() == "built\nbuilt\n"
+
+    lazy_restore.restore_native(tmp_path, expected | {fzf.name: "c" * 40})
+    assert (luasnip / "builds.log").read_text() == "built\nbuilt\n"
+    assert (fzf / "builds.log").read_text() == "built\nbuilt\nbuilt\n"
+
+
+@pytest.mark.parametrize(
+    ("command", "message"),
+    [
+        ("false", "native build failed"),
+        ("true", "native build did not verify"),
+    ],
+)
+def test_native_restore_rejects_a_failed_build_or_missing_output(
+    tmp_path, command, message
+):
+    name = "telescope-fzf-native.nvim"
+    repo = tmp_path / name
+    repo.mkdir()
+    (repo / "Makefile").write_text(f"all:\n\t{command}\n")
+    stamp = tmp_path / f".dotfiles-native-{name}"
+    stamp.write_text("a" * 40)
+    with pytest.raises(RuntimeError, match=message):
+        lazy_restore.restore_native(tmp_path, {name: "a" * 40})
+    assert not stamp.exists()
+
+
+@pytest.mark.skipif(os.name != "posix", reason="checks the Unix process group")
+def test_timeout_stops_native_build_children(tmp_path, monkeypatch):
+    (tmp_path / "Makefile").write_text(
+        "all:\n\ttouch started; sleep 1; touch escaped\n"
+    )
+    monkeypatch.setattr(lazy_restore, "NATIVE_BUILD_TIMEOUT", 0.25)
+    with pytest.raises(RuntimeError, match="native build exceeded"):
+        lazy_restore.build_native(tmp_path, ())
+    assert (tmp_path / "started").exists()
+    time.sleep(1)
+    assert not (tmp_path / "escaped").exists()

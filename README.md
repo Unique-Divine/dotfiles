@@ -143,7 +143,10 @@ just nvim-mason-restore
 
 The plugin restore retries incomplete Git operations and verifies each
 installed commit against the checked-in lockfile. It keeps its working
-lockfile separate from the checkout.
+lockfile separate from the checkout. After checking the pins, it builds and
+verifies LuaSnip's jsregexp and Telescope's FZF library. Each build has a
+five-minute deadline. Rerun the recipe to repair missing or unloadable
+artifacts.
 
 Choose zsh as the login shell once packages are installed. Run `chsh` from
 an interactive terminal if the account requires a password.
