@@ -535,7 +535,7 @@ cursor-install:
 
 # Verify the Cursor CLI without changing operator settings.
 cursor-health:
-  bash cursor/native.sh --check
+  @bash cursor/native.sh --check
 
 # Install the standalone Codex CLI when it's missing, then verify it runs.
 codex-install:

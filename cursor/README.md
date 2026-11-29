@@ -15,6 +15,8 @@ fails if the runtime file would change.
 unexpected files or links at either of the vendor's command paths.
 In a fresh local or SSH login, run `just cursor-health` to verify the
 executable without modifying your Cursor configuration or signing in.
+The check prints the validated path. Use that executable for login and
+updates if another program named `agent` appears earlier on PATH.
 Make sure `$HOME/.local/bin` is on PATH.
 
 Use `agent update` for an explicit upgrade and `agent login` to sign in

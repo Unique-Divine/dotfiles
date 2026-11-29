@@ -70,26 +70,32 @@ async function run(f: Awaited<ReturnType<typeof fixture>>, mode: string, withLoc
     },
     stdout: "pipe", stderr: "pipe",
   })
-  const [code, stderr] = await Promise.all([proc.exited, new Response(proc.stderr).text()])
-  return { code, stderr }
+  const [code, stdout, stderr] = await Promise.all([
+    proc.exited, new Response(proc.stdout).text(), new Response(proc.stderr).text(),
+  ])
+  return { code, stdout, stderr }
 }
 
 test.each(["agent", "cursor-agent"])("preserves a working %s without credentials", async (name) => {
   const f = await fixture()
   await f.installFixture(name)
-  expect(await run(f, "--check")).toEqual({ code: 0, stderr: "" })
-  expect(await run(f, "--run")).toEqual({ code: 0, stderr: "" })
+  expect(await run(f, "--check")).toEqual({
+    code: 0, stdout: join(f.bin, name) + "\n", stderr: "",
+  })
+  expect(await run(f, "--run")).toEqual({ code: 0, stdout: "", stderr: "" })
   expect(await readlink(join(f.bin, name))).toBe(f.target)
   expect(await Bun.file(join(f.home, "installed")).exists()).toBe(false)
   expect(await Bun.file(join(f.home, "probed")).exists()).toBe(false)
 })
 
-test("an unrelated agent that has a working version command is not Cursor", async () => {
+test.each(["agent", "cursor-agent"])("rejects unrelated %s with a version", async (name) => {
   const f = await fixture()
-  await writeFile(join(f.tools, "agent"), "#!/bin/sh\necho unrelated\n", { mode: 0o755 })
+  await writeFile(join(f.tools, name), "#!/bin/sh\necho unrelated\n", { mode: 0o755 })
   const result = await run(f, "--check")
   expect(result.code).toBe(1)
+  expect(result.stdout).toBe("")
   expect(result.stderr).toContain("just cursor-install")
+  expect(result.stderr).not.toContain("unrelated")
   expect(await Bun.file(join(f.home, "installed")).exists()).toBe(false)
 })
 
@@ -97,19 +103,23 @@ test("keeps a working cursor-agent when an unrelated agent is earlier on PATH", 
   const f = await fixture()
   await f.installFixture("cursor-agent")
   await writeFile(join(f.tools, "agent"), "#!/bin/sh\necho unrelated\n", { mode: 0o755 })
-  expect(await run(f, "--check")).toEqual({ code: 0, stderr: "" })
-  expect(await run(f, "--run")).toEqual({ code: 0, stderr: "" })
+  expect(await run(f, "--check")).toEqual({
+    code: 0, stdout: join(f.bin, "cursor-agent") + "\n", stderr: "",
+  })
+  expect(await run(f, "--run")).toEqual({ code: 0, stdout: "", stderr: "" })
   expect(await Bun.file(join(f.home, "installed")).exists()).toBe(false)
 })
 
 test("installs into the vendor paths and verifies the CLI", async () => {
   const f = await fixture()
-  expect(await run(f, "--run")).toEqual({ code: 0, stderr: "" })
+  expect(await run(f, "--run")).toEqual({ code: 0, stdout: "", stderr: "" })
   expect(await Bun.file(join(f.home, "installed")).exists()).toBe(true)
   expect(await Bun.file(join(f.home, "probed")).exists()).toBe(false)
   expect(await readlink(join(f.bin, "agent"))).toBe(f.target)
   expect(await readlink(join(f.bin, "cursor-agent"))).toBe(f.target)
-  expect(await run(f, "--check")).toEqual({ code: 0, stderr: "" })
+  expect(await run(f, "--check")).toEqual({
+    code: 0, stdout: join(f.bin, "agent") + "\n", stderr: "",
+  })
 })
 
 test.each(["file", "link"])("refuses to overwrite an unexpected local %s", async (kind) => {
@@ -128,7 +138,7 @@ test.each(["file", "link"])("refuses to overwrite an unexpected local %s", async
 test("repairs a broken vendor link", async () => {
   const f = await fixture()
   await symlink(f.target, join(f.bin, "cursor-agent"))
-  expect(await run(f, "--run")).toEqual({ code: 0, stderr: "" })
+  expect(await run(f, "--run")).toEqual({ code: 0, stdout: "", stderr: "" })
   expect(await Bun.file(join(f.home, "installed")).exists()).toBe(true)
 })
 
