@@ -6,6 +6,24 @@
 # after its own PATH edits. Non-interactive shells also need the user bin
 # directory and the managed Bun package commands.
 export PATH="$HOME/.local/share/mise/shims:$HOME/.local/bin:${BUN_INSTALL_BIN:-${BUN_INSTALL:-$HOME/.bun}/bin}:$PATH"
+
+# Fresh Linux Zsh logins skip zshrc, where Linuxbrew normally enters PATH.
+# Use it as a fallback after explicit Go installations and the existing PATH.
+if [[ -n "${ZSH_VERSION:-}" && "${OSTYPE:-}" == linux* && $- != *i* ]] &&
+    ! command -v go >/dev/null 2>&1; then
+  if [[ -n "${GOROOT:-}" ]]; then
+    if [[ -x "$GOROOT/bin/go" ]]; then
+      export PATH="$PATH:$GOROOT/bin"
+    fi
+  elif [[ -x "/usr/local/go/bin/go" ]]; then
+    export PATH="$PATH:/usr/local/go/bin"
+  elif [[ -x "${GOENV_ROOT:-$HOME/.goenv}/shims/go" ]]; then
+    export PATH="$PATH:${GOENV_ROOT:-$HOME/.goenv}/shims"
+  elif [[ -x "/home/linuxbrew/.linuxbrew/bin/go" ]]; then
+    export PATH="$PATH:/home/linuxbrew/.linuxbrew/bin"
+  fi
+fi
+
 if [[ -n "${BASH_VERSION:-}" ]]; then
   # Bash can source this file from a checkout selected by just sync.
   export REPO="${REPO:-$HOME}"
