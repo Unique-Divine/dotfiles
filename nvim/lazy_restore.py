@@ -3,6 +3,7 @@
 import json
 import os
 import re
+import shutil
 import signal
 import subprocess
 import tempfile
@@ -11,6 +12,8 @@ from pathlib import Path
 
 LAZY_URL = "https://github.com/folke/lazy.nvim.git"
 CONFIG = Path(__file__).resolve().parent
+GIT_TIMEOUT = 90
+NVIM_TIMEOUT = 1200
 NATIVE_BUILD_TIMEOUT = 300
 NATIVE_BUILDS = (
     (
@@ -47,16 +50,53 @@ def git_head(repo: Path) -> str | None:
     return result.stdout.strip() if result.returncode == 0 else None
 
 
-def retry_git(args: list[str], cwd: Path) -> None:
+def run_managed_process(
+    command: list[str],
+    *,
+    env: dict[str, str],
+    timeout: float,
+    cwd: Path | None = None,
+    capture_output: bool = False,
+    stdin: int | None = None,
+) -> subprocess.CompletedProcess[str]:
+    # Stop workers before their checkout or working lock can be reused.
+    posix = os.name == "posix"
+    output = subprocess.PIPE if capture_output else None
+    with subprocess.Popen(
+        command,
+        env=env,
+        cwd=cwd,
+        stdin=stdin,
+        stdout=output,
+        stderr=output,
+        text=True,
+        start_new_session=posix,
+    ) as process:
+        try:
+            stdout, stderr = process.communicate(timeout=timeout)
+        except (subprocess.TimeoutExpired, KeyboardInterrupt):
+            try:
+                if posix:
+                    os.killpg(process.pid, signal.SIGKILL)
+                else:
+                    process.kill()
+            except ProcessLookupError:
+                pass
+            process.wait()
+            raise
+    return subprocess.CompletedProcess(command, process.returncode, stdout, stderr)
+
+
+def retry_git(
+    args: list[str], cwd: Path, *, clone_staging: Path | None = None
+) -> None:
     for attempt in range(1, 4):
         try:
-            result = subprocess.run(
+            result = run_managed_process(
                 ["git", *args],
                 cwd=cwd,
                 capture_output=True,
-                text=True,
-                timeout=90,
-                check=False,
+                timeout=GIT_TIMEOUT,
                 env={**os.environ, "GIT_TERMINAL_PROMPT": "0"},
             )
             if result.returncode == 0:
@@ -64,10 +104,13 @@ def retry_git(args: list[str], cwd: Path) -> None:
             detail = result.stderr.strip()
             retryable = GIT_RECEIVE_ERROR.search(detail) is not None
         except subprocess.TimeoutExpired:
-            detail = "Git exceeded its 90-second deadline"
+            detail = f"Git exceeded its {GIT_TIMEOUT}-second deadline"
             retryable = True
         if not retryable or attempt == 3:
             raise RuntimeError(detail or f"git {args[0]} failed")
+        if clone_staging is not None and clone_staging.exists():
+            # Git may leave a partial checkout when the timeout kills it.
+            shutil.rmtree(clone_staging)
         print(f"git {args[0]} attempt {attempt} failed. Retrying. {detail}", flush=True)
         time.sleep(attempt)
 
@@ -90,6 +133,7 @@ def pin_lazy(plugins: Path, revision: str) -> None:
         retry_git(
             ["clone", "--no-checkout", "--filter=blob:none", LAZY_URL, str(staging)],
             Path(temporary),
+            clone_staging=staging,
         )
         retry_git(["checkout", "--detach", revision], staging)
         staging.rename(repo)
@@ -106,12 +150,11 @@ def restore(plugins: Path, original: bytes, expected: dict[str, str]) -> None:
                 DOTFILES_NVIM_RESTORE_LOCK=str(working_lock),
                 DOTFILES_NVIM_RESTORE_INSTALL="1" if install else "0",
             )
-            subprocess.run(
+            run_managed_process(
                 ["nvim", "--headless", *commands, "+qa"],
                 env=env,
-                check=True,
-                timeout=1200,
-            )
+                timeout=NVIM_TIMEOUT,
+            ).check_returncode()
 
         def missing_checkouts() -> list[str]:
             return [
@@ -164,6 +207,22 @@ def native_error(
         path = repo / relative
         if not path.is_file() or path.stat().st_size == 0:
             return f"missing or empty {path}"
+    probe = (
+        "assert(package.loadlib(vim.env.DOTFILES_NATIVE_LIBRARY, "
+        "vim.env.DOTFILES_NATIVE_SYMBOL)); "
+    )
+    if repo.name == "LuaSnip":
+        # LuaSnip falls back to a globally installed jsregexp on wrapper errors.
+        probe += (
+            "vim.opt.rtp:prepend(vim.env.DOTFILES_NATIVE_REPO); "
+            "package.preload.jsregexp = function() "
+            "error('global jsregexp disabled') end; "
+            "local compile = require('luasnip.util.jsregexp'); "
+            "assert(type(compile) == 'function', "
+            "'LuaSnip jsregexp wrapper did not load'); "
+            "local expression = assert(compile('^dotfiles$', '')); "
+            "assert(expression:exec('dotfiles'), 'LuaSnip jsregexp did not match'); "
+        )
     result = subprocess.run(
         [
             "nvim",
@@ -173,14 +232,15 @@ def native_error(
             "-i",
             "NONE",
             (
-                "+lua local load, err = package.loadlib("
-                "vim.env.DOTFILES_NATIVE_LIBRARY, vim.env.DOTFILES_NATIVE_SYMBOL); "
-                "if not load then io.stderr:write(err, '\\n'); vim.cmd.cquit() end"
+                f"+lua local ok, err = pcall(function() {probe}end); "
+                "if not ok then io.stderr:write(tostring(err), '\\n'); "
+                "vim.cmd.cquit() end"
             ),
             "+qa",
         ],
         env=dict(
             os.environ,
+            DOTFILES_NATIVE_REPO=str(repo),
             DOTFILES_NATIVE_LIBRARY=str(repo / library),
             DOTFILES_NATIVE_SYMBOL=symbol,
         ),
@@ -191,38 +251,27 @@ def native_error(
     )
     if result.returncode:
         detail = result.stderr.strip()
-        return f"cannot load {repo / library}: {detail}"
+        return f"cannot verify native artifact in {repo}: {detail}"
     return None
 
 
 def build_native(repo: Path, targets: tuple[str, ...]) -> None:
-    # Isolate the build so a timeout also stops its make, Git and compiler children.
-    posix = os.name == "posix"
-    with subprocess.Popen(
-        ["make", "-B", "-j1", *targets],
-        cwd=repo,
-        env=dict(os.environ, GIT_TERMINAL_PROMPT="0"),
-        stdin=subprocess.DEVNULL,
-        start_new_session=posix,
-    ) as process:
-        try:
-            status = process.wait(timeout=NATIVE_BUILD_TIMEOUT)
-        except (subprocess.TimeoutExpired, KeyboardInterrupt) as error:
-            try:
-                if posix:
-                    os.killpg(process.pid, signal.SIGKILL)
-                else:
-                    process.kill()
-            except ProcessLookupError:
-                pass
-            process.wait()
-            if isinstance(error, KeyboardInterrupt):
-                raise
-            raise RuntimeError(
-                f"{repo.name} native build exceeded {NATIVE_BUILD_TIMEOUT} seconds"
-            ) from None
-    if status:
-        raise RuntimeError(f"{repo.name} native build failed (exit {status})")
+    try:
+        result = run_managed_process(
+            ["make", "-B", "-j1", *targets],
+            cwd=repo,
+            env=dict(os.environ, GIT_TERMINAL_PROMPT="0"),
+            stdin=subprocess.DEVNULL,
+            timeout=NATIVE_BUILD_TIMEOUT,
+        )
+    except subprocess.TimeoutExpired:
+        raise RuntimeError(
+            f"{repo.name} native build exceeded {NATIVE_BUILD_TIMEOUT} seconds"
+        ) from None
+    if result.returncode:
+        raise RuntimeError(
+            f"{repo.name} native build failed (exit {result.returncode})"
+        )
 
 
 def restore_native(plugins: Path, expected: dict[str, str]) -> None:

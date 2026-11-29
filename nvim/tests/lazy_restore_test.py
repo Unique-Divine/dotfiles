@@ -132,6 +132,86 @@ def test_git_does_not_retry_permanent_failure(tmp_path, capsys):
     assert "Retrying" not in capsys.readouterr().out
 
 
+@pytest.mark.skipif(os.name != "posix", reason="uses a Unix Git transport fixture")
+def test_pin_lazy_retries_timed_out_clone(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    source = tmp_path / "source"
+    pin = make_repository(source)
+    actual_git = shutil.which("git")
+    assert actual_git is not None
+
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    git_proxy = bin_dir / "git"
+    upload_pack = bin_dir / "slow-upload-pack"
+    started = tmp_path / "clone-started"
+    git_proxy.write_text(
+        '#!/bin/sh\n'
+        'if [ "$1" = clone ] && [ ! -e "$FIXTURE_STARTED" ]; then\n'
+        '  shift\n'
+        '  exec "$FIXTURE_GIT" clone --upload-pack="$FIXTURE_UPLOAD_PACK" "$@"\n'
+        'fi\n'
+        'exec "$FIXTURE_GIT" "$@"\n'
+    )
+    upload_pack.write_text(
+        '#!/bin/sh\n'
+        'test -d lazy.nvim/.git || exit 1\n'
+        'touch "$FIXTURE_STARTED"\n'
+        'exec sleep 2\n'
+    )
+    git_proxy.chmod(0o700)
+    upload_pack.chmod(0o700)
+    monkeypatch.setenv("PATH", f"{bin_dir}{os.pathsep}{os.environ['PATH']}")
+    monkeypatch.setenv("FIXTURE_GIT", actual_git)
+    monkeypatch.setenv("FIXTURE_STARTED", str(started))
+    monkeypatch.setenv("FIXTURE_UPLOAD_PACK", str(upload_pack))
+    monkeypatch.setattr(lazy_restore, "LAZY_URL", source.as_uri())
+    monkeypatch.setattr(lazy_restore, "GIT_TIMEOUT", 0.5)
+
+    plugins = tmp_path / "plugins"
+    lazy_restore.pin_lazy(plugins, pin)
+
+    assert started.exists()
+    assert sorted(path.name for path in plugins.iterdir()) == ["lazy.nvim"]
+    assert git(plugins / "lazy.nvim", "rev-parse", "HEAD") == pin
+
+
+@pytest.mark.skipif(os.name != "posix", reason="checks the Unix process group")
+def test_restore_timeout_stops_neovim_children(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    config = tmp_path / "config" / "nvim"
+    config.mkdir(parents=True)
+    (config / "init.lua").write_text("""
+local command = [[
+  printf '%s' "$DOTFILES_NVIM_RESTORE_LOCK" > "$FIXTURE_STARTED"
+  sleep 1
+  touch "$FIXTURE_ESCAPED"
+]]
+assert(vim.uv.spawn("/bin/sh", {args = {"-c", command}}, function() end))
+vim.wait(3000, function() return false end)
+""")
+    for name in ("config", "data", "state", "cache"):
+        monkeypatch.setenv(f"XDG_{name.upper()}_HOME", str(tmp_path / name))
+    started = tmp_path / "started"
+    escaped = tmp_path / "escaped"
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("NVIM_APPNAME", "nvim")
+    monkeypatch.setenv("FIXTURE_STARTED", str(started))
+    monkeypatch.setenv("FIXTURE_ESCAPED", str(escaped))
+    monkeypatch.setattr(lazy_restore, "NVIM_TIMEOUT", 0.5)
+
+    with pytest.raises(subprocess.TimeoutExpired):
+        lazy_restore.restore(tmp_path / "plugins", b"{}\n", {"plugin": "a" * 40})
+
+    working_lock = Path(started.read_text())
+    assert working_lock.name == "lazy-lock.json"
+    assert not working_lock.exists()
+    time.sleep(1)
+    assert not escaped.exists()
+
+
 def native_fixture(plugins):
     for name, targets, library, symbol, extra_files in lazy_restore.NATIVE_BUILDS:
         repo = plugins / name
@@ -139,18 +219,58 @@ def native_fixture(plugins):
         output = repo / library
         output.parent.mkdir(parents=True)
         (repo / "native.c").write_text(f"int {symbol}(void) {{ return 0; }}\n")
+        if name == "LuaSnip":
+            consumer = repo / "lua/luasnip/util/jsregexp.lua"
+            consumer.parent.mkdir(parents=True)
+            consumer.write_text(
+                'local ok, wrapper = pcall(require, "luasnip-jsregexp")\n'
+                'if not ok then wrapper = require("jsregexp") end\n'
+                "return wrapper.compile or false\n"
+            )
+            (repo / "wrapper.lua").write_text("""
+return {
+  compile = function(pattern)
+    return { exec = function(_, text) return text:match(pattern) end }
+  end,
+}
+""")
         commands = [
             f"$(CC) -shared -fPIC native.c -o {library}",
-            *(
-                f"mkdir -p {Path(path).parent}; echo 'return {{}}' > {path}"
-                for path in extra_files
-            ),
+            *(f"cp wrapper.lua {path}" for path in extra_files),
             "echo built >> builds.log",
         ]
         (repo / "Makefile").write_text(
             f"{targets[0] if targets else 'all'}:\n"
             + "".join(f"\t{command}\n" for command in commands)
         )
+
+
+@pytest.mark.skipif(os.name != "posix", reason="uses a Unix C compiler fixture")
+def test_native_restore_repairs_nonempty_luasnip_wrapper(tmp_path, monkeypatch):
+    native_fixture(tmp_path)
+    name = "LuaSnip"
+    repo = tmp_path / name
+    expected = {name: "a" * 40}
+    wrapper = repo / "lua/luasnip-jsregexp.lua"
+    library = repo / "deps/luasnip-jsregexp.so"
+    stamp = tmp_path / f".dotfiles-native-{name}"
+    lazy_restore.restore_native(tmp_path, expected)
+    original_library = library.read_bytes()
+    original_wrapper = wrapper.read_text()
+
+    # A global fallback must not mask a broken generated wrapper.
+    (tmp_path / "jsregexp.lua").write_text(original_wrapper)
+    monkeypatch.setenv("LUA_PATH", str(tmp_path / "?.lua"))
+    wrapper.write_text("local jsregexp =")
+    assert stamp.read_text() == expected[name]
+    assert library.read_bytes() == original_library
+
+    lazy_restore.restore_native(tmp_path, expected)
+    lazy_restore.restore_native(tmp_path, expected)
+
+    assert wrapper.read_text() == original_wrapper
+    assert (repo / "builds.log").read_text() == "built\nbuilt\n"
+    assert stamp.read_text() == expected[name]
 
 
 @pytest.mark.skipif(os.name != "posix", reason="uses a Unix C compiler fixture")
