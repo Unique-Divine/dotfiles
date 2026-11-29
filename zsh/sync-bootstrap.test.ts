@@ -1,17 +1,18 @@
 import { expect, test } from "bun:test"
 import {
-  copyFile, mkdir, mkdtemp, readlink, realpath, rm, writeFile,
+  copyFile, mkdir, mkdtemp, readFile, readlink, realpath, rm, writeFile,
 } from "node:fs/promises"
 import { homedir, tmpdir } from "node:os"
 import { basename, dirname, join } from "node:path"
 
-async function justExecutable(): Promise<string> {
-  const just = Bun.which("just")
-  if (!just) throw new Error("just is required to test sync")
-  if (basename(await realpath(just)) !== "mise") return just
+async function toolExecutable(tool: string): Promise<string | null> {
+  const executable = Bun.which(tool)
+  if (!executable || basename(await realpath(executable)) !== "mise") {
+    return executable
+  }
 
   // Resolve the real binary before switching to the empty fixture home.
-  const result = Bun.spawnSync(["mise", "which", "just"], { cwd: homedir() })
+  const result = Bun.spawnSync(["mise", "which", tool], { cwd: homedir() })
   if (result.exitCode !== 0) throw new Error(result.stderr.toString())
   return result.stdout.toString().trim()
 }
@@ -44,7 +45,8 @@ case "$1" in
 esac
 [ "$1" != mise-install ] || exit 77
 `, { mode: 0o755 })
-    const just = await justExecutable()
+    const just = await toolExecutable("just")
+    if (!just) throw new Error("just is required to test sync")
     const sync = (overrides: Record<string, string> = {}) => {
       const result = Bun.spawnSync(
         [just, "--justfile", join(dotfiles, "justfile"), "sync"],
@@ -82,6 +84,121 @@ esac
     await rm(root, { recursive: true, force: true })
   }
 })
+
+test.skipIf(process.platform !== "linux")(
+  "fresh Linux Zsh logins find Go without overriding existing selections",
+  async () => {
+    const home = await mkdtemp(join(tmpdir(), "noninteractive go path "))
+    try {
+      const zshDir = join(home, "boku", "dotfiles", "zsh")
+      const brewBin = join(home, "linuxbrew", "bin")
+      const tarballBin = join(home, "tarball", "bin")
+      const goenvShims = join(home, ".goenv", "shims")
+      const explicitRoot = join(home, "explicit")
+      const earlierBin = join(home, "earlier")
+      const localBin = join(home, ".local", "bin")
+      const bunBin = join(home, ".bun", "bin")
+      const zsh = await toolExecutable("zsh")
+      const bash = await toolExecutable("bash")
+      if (!zsh || !bash) throw new Error("zsh and bash are required to test Go")
+
+      await mkdir(zshDir, { recursive: true })
+      for (const file of ["bashlib.sh", "aliases.sh", "quick.sh"]) {
+        await copyFile(join(import.meta.dir, file), join(zshDir, file))
+      }
+      const zshenv = await readFile(join(import.meta.dir, "zshenv"), "utf8")
+      // Redirect only the two fixed installation paths away from the host.
+      await writeFile(join(home, ".zshenv"), zshenv
+        .replaceAll("/home/linuxbrew/.linuxbrew/bin", brewBin)
+        .replaceAll("/usr/local/go/bin", tarballBin))
+
+      const installGo = async (bin: string, version: string) => {
+        await mkdir(bin, { recursive: true })
+        await writeFile(join(bin, "go"), `#!/bin/sh\necho 'go version ${version}'\n`,
+          { mode: 0o755 })
+      }
+      const start = (command: string, overrides: Record<string, string> = {}) =>
+        Bun.spawnSync([zsh, "-d", "-l", "-c", command], {
+          env: { HOME: home, PATH: earlierBin, ...overrides },
+        })
+      const expectGo = (
+        bin: string, version: string, goroot = "",
+        overrides: Record<string, string> = {},
+      ) => {
+        const result = start(
+          'set -e; command -v go; go version; print -r -- "${GOROOT:-}"',
+          overrides,
+        )
+        expect(result.stderr.toString()).toBe("")
+        expect(result.exitCode).toBe(0)
+        expect(result.stdout.toString()).toBe(
+          `${join(bin, "go")}\ngo version ${version}\n${goroot}\n`,
+        )
+      }
+
+      await installGo(brewBin, "linuxbrew")
+      expectGo(brewBin, "linuxbrew")
+      const path = start('print -rl -- "${path[@]}"')
+      expect(path.stdout.toString().trimEnd().split("\n")).toEqual([
+        join(home, ".local", "share", "mise", "shims"),
+        localBin, bunBin, earlierBin, brewBin,
+      ])
+
+      // The Bun CI job may run without Neovim installed.
+      const nvim = await toolExecutable("nvim")
+      if (nvim) {
+        const result = Bun.spawnSync([
+          zsh, "-d", "-l", "-c", 'exec "$@"', "zsh",
+          nvim, "--headless", "-u", "NONE", "-i", "NONE",
+          '+lua local version = vim.fn.system({"go", "version"}); ' +
+            "assert(vim.v.shell_error == 0, version); io.write(version)",
+          "+qa!",
+        ], { env: { HOME: home, PATH: earlierBin } })
+        expect(result.stderr.toString()).toBe("")
+        expect(result.exitCode).toBe(0)
+        expect(result.stdout.toString()).toBe("go version linuxbrew\n")
+      }
+
+      const bashSource = Bun.spawnSync([
+        bash, "--noprofile", "--norc", "-c",
+        '. "$HOME/.zshenv"; command -v go',
+      ], {
+        env: { HOME: home, PATH: earlierBin, DOTFILES: dirname(zshDir) },
+      })
+      expect(bashSource.exitCode).toBe(1)
+      expect(bashSource.stderr.toString()).toBe("")
+      const interactive = Bun.spawnSync([
+        zsh, "-d", "-i", "-l", "-c", "command -v go",
+      ], { env: { HOME: home, PATH: earlierBin } })
+      expect(interactive.exitCode).toBe(1)
+      expect(interactive.stderr.toString()).toBe("")
+
+      const explicitBin = join(explicitRoot, "bin")
+      await installGo(explicitBin, "explicit")
+      const localEnv = join(dirname(zshDir), "env.sh")
+      await writeFile(localEnv, 'export GOROOT="$HOME/explicit"\n')
+      expectGo(explicitBin, "explicit", explicitRoot)
+      await writeFile(localEnv, 'export PATH="$PATH:$HOME/explicit/bin"\n')
+      expectGo(explicitBin, "explicit")
+      await rm(localEnv)
+
+      await installGo(goenvShims, "goenv")
+      expectGo(goenvShims, "goenv")
+      await installGo(tarballBin, "tarball")
+      expectGo(tarballBin, "tarball")
+      expectGo(explicitBin, "explicit", explicitRoot, { GOROOT: explicitRoot })
+      await installGo(earlierBin, "earlier")
+      expectGo(earlierBin, "earlier")
+      expectGo(earlierBin, "earlier", explicitRoot, { GOROOT: explicitRoot })
+      await installGo(bunBin, "bun")
+      expectGo(bunBin, "bun")
+      await installGo(localBin, "local")
+      expectGo(localBin, "local")
+    } finally {
+      await rm(home, { recursive: true, force: true })
+    }
+  },
+)
 
 test("a fresh noninteractive Zsh login resolves managed Bun commands", async () => {
   const home = await mkdtemp(join(tmpdir(), "noninteractive bun path "))

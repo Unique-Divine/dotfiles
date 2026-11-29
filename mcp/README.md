@@ -187,6 +187,29 @@ without creating plaintext backups. If Discord is inside an inline TOML
 table, move it to its own `[mcp_servers.discord-mcp]` table first. Previously
 created backups still need separate review or credential rotation.
 
+## Pinned Definitions for a Disposable VM
+
+After `just sync` on a disposable VM with a fresh home, import disabled stdio
+definitions generated from the checkout's pin table. Each entry contains only
+the pinned command, its arguments, and `enabled = false`. Sync keeps the
+entries disabled and skips propagating them to Claude Code and Cursor.
+
+```bash
+bun -e '
+  import { jiyuuMcpPins, pinnedLaunch } from "./mcp/pins.ts"
+  const mcp_servers = Object.fromEntries(Object.entries(jiyuuMcpPins).map(
+    ([name, pin]) => [name, { ...pinnedLaunch(pin), enabled: false }],
+  ))
+  console.log(JSON.stringify({ version: 1, mcp_servers }))
+' | just mcp-sync --import - --run
+```
+
+Run unmodified `just health` in a fresh Zsh login. The MCP check verifies
+the pinned definitions and sync state. Enabled service readiness and
+authentication require a separate test on a trusted machine. Keep tokens,
+session files, and workstation exports outside the disposable fixture.
+See the [parity health issue](https://github.com/Unique-Divine/dotfiles/issues/209).
+
 ## Move Servers to Another Machine
 
 Sync never creates a server's credentials, so a new machine starts with no
