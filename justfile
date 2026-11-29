@@ -536,6 +536,10 @@ codex-install:
 grok-install:
   bash grok/native.sh --run
 
+# Restore Neovim plugins at the revisions in nvim/lazy-lock.json.
+nvim-lazy-restore:
+  python3 -I nvim/lazy_restore.py
+
 # Restore missing Neovim tools from nvim/mason.lock.
 nvim-mason-restore:
   #!/usr/bin/env bash
