@@ -20,25 +20,26 @@ probe() (
   env -i HOME="$probe_home" PATH="$PATH" "$@"
 )
 
-cursor_ok() {
-  local name bin resolved help
+find_cursor() {
+  local name bin help version
   for name in agent cursor-agent; do
     bin="$(type -P "$name" || true)"
     [[ -n "$bin" && -f "$bin" && -x "$bin" ]] || continue
     [[ "$bin" == /* ]] || bin="$PWD/$bin"
-    resolved="$(readlink -f -- "$bin")" || continue
-    if [[ "${resolved##*/}" != cursor-agent ]]; then
-      help="$(probe "$bin" --help 2>/dev/null)" || continue
-      [[ "$help" == *"Start the Cursor Agent"* ]] || continue
-    fi
-    if probe "$bin" --version >/dev/null 2>&1; then
-      return 0
-    fi
+    help="$(probe "$bin" --help 2>/dev/null)" || continue
+    [[ $'\n'"$help"$'\n' == *$'\nStart the Cursor Agent\n'* ]] || continue
+    version="$(probe "$bin" --version 2>/dev/null)" || continue
+    [[ -n "$version" ]] || continue
+    printf '%s\n' "$bin"
+    return 0
   done
   return 1
 }
 
-if cursor_ok; then
+if selected="$(find_cursor)"; then
+  if [[ "$mode" == --check ]]; then
+    printf '%s\n' "$selected"
+  fi
   exit 0
 fi
 
@@ -57,11 +58,11 @@ if [[ "$mode" == --run ]]; then
   done
   # If the native command is already installed, report the PATH mismatch
   # instead of downloading a replacement that the calling shell cannot see.
-  if ! PATH="$local_bin:$PATH" cursor_ok; then
+  if ! PATH="$local_bin:$PATH" find_cursor >/dev/null; then
     curl -fsSL "$install_url" | env -i HOME="$HOME" PATH="$local_bin:$PATH" \
       SHELL=/bin/sh CURSOR_CONFIG_DIR="$probe_home" bash
   fi
-  if cursor_ok; then
+  if find_cursor >/dev/null; then
     exit 0
   fi
 fi
