@@ -177,6 +177,41 @@ def test_pin_lazy_retries_timed_out_clone(
     assert git(plugins / "lazy.nvim", "rev-parse", "HEAD") == pin
 
 
+@pytest.mark.skipif(os.name != "posix", reason="checks the Unix process group")
+def test_restore_timeout_stops_neovim_children(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    config = tmp_path / "config" / "nvim"
+    config.mkdir(parents=True)
+    (config / "init.lua").write_text("""
+local command = [[
+  printf '%s' "$DOTFILES_NVIM_RESTORE_LOCK" > "$FIXTURE_STARTED"
+  sleep 1
+  touch "$FIXTURE_ESCAPED"
+]]
+assert(vim.uv.spawn("/bin/sh", {args = {"-c", command}}, function() end))
+vim.wait(3000, function() return false end)
+""")
+    for name in ("config", "data", "state", "cache"):
+        monkeypatch.setenv(f"XDG_{name.upper()}_HOME", str(tmp_path / name))
+    started = tmp_path / "started"
+    escaped = tmp_path / "escaped"
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("NVIM_APPNAME", "nvim")
+    monkeypatch.setenv("FIXTURE_STARTED", str(started))
+    monkeypatch.setenv("FIXTURE_ESCAPED", str(escaped))
+    monkeypatch.setattr(lazy_restore, "NVIM_TIMEOUT", 0.5)
+
+    with pytest.raises(subprocess.TimeoutExpired):
+        lazy_restore.restore(tmp_path / "plugins", b"{}\n", {"plugin": "a" * 40})
+
+    working_lock = Path(started.read_text())
+    assert working_lock.name == "lazy-lock.json"
+    assert not working_lock.exists()
+    time.sleep(1)
+    assert not escaped.exists()
+
+
 def native_fixture(plugins):
     for name, targets, library, symbol, extra_files in lazy_restore.NATIVE_BUILDS:
         repo = plugins / name
