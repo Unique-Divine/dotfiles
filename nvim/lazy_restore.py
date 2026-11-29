@@ -207,6 +207,22 @@ def native_error(
         path = repo / relative
         if not path.is_file() or path.stat().st_size == 0:
             return f"missing or empty {path}"
+    probe = (
+        "assert(package.loadlib(vim.env.DOTFILES_NATIVE_LIBRARY, "
+        "vim.env.DOTFILES_NATIVE_SYMBOL)); "
+    )
+    if repo.name == "LuaSnip":
+        # LuaSnip falls back to a globally installed jsregexp on wrapper errors.
+        probe += (
+            "vim.opt.rtp:prepend(vim.env.DOTFILES_NATIVE_REPO); "
+            "package.preload.jsregexp = function() "
+            "error('global jsregexp disabled') end; "
+            "local compile = require('luasnip.util.jsregexp'); "
+            "assert(type(compile) == 'function', "
+            "'LuaSnip jsregexp wrapper did not load'); "
+            "local expression = assert(compile('^dotfiles$', '')); "
+            "assert(expression:exec('dotfiles'), 'LuaSnip jsregexp did not match'); "
+        )
     result = subprocess.run(
         [
             "nvim",
@@ -216,14 +232,15 @@ def native_error(
             "-i",
             "NONE",
             (
-                "+lua local load, err = package.loadlib("
-                "vim.env.DOTFILES_NATIVE_LIBRARY, vim.env.DOTFILES_NATIVE_SYMBOL); "
-                "if not load then io.stderr:write(err, '\\n'); vim.cmd.cquit() end"
+                f"+lua local ok, err = pcall(function() {probe}end); "
+                "if not ok then io.stderr:write(tostring(err), '\\n'); "
+                "vim.cmd.cquit() end"
             ),
             "+qa",
         ],
         env=dict(
             os.environ,
+            DOTFILES_NATIVE_REPO=str(repo),
             DOTFILES_NATIVE_LIBRARY=str(repo / library),
             DOTFILES_NATIVE_SYMBOL=symbol,
         ),
@@ -234,7 +251,7 @@ def native_error(
     )
     if result.returncode:
         detail = result.stderr.strip()
-        return f"cannot load {repo / library}: {detail}"
+        return f"cannot verify native artifact in {repo}: {detail}"
     return None
 
 
