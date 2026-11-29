@@ -3,6 +3,7 @@
 import json
 import os
 import re
+import shutil
 import signal
 import subprocess
 import tempfile
@@ -11,6 +12,7 @@ from pathlib import Path
 
 LAZY_URL = "https://github.com/folke/lazy.nvim.git"
 CONFIG = Path(__file__).resolve().parent
+GIT_TIMEOUT = 90
 NATIVE_BUILD_TIMEOUT = 300
 NATIVE_BUILDS = (
     (
@@ -47,7 +49,9 @@ def git_head(repo: Path) -> str | None:
     return result.stdout.strip() if result.returncode == 0 else None
 
 
-def retry_git(args: list[str], cwd: Path) -> None:
+def retry_git(
+    args: list[str], cwd: Path, *, clone_staging: Path | None = None
+) -> None:
     for attempt in range(1, 4):
         try:
             result = subprocess.run(
@@ -55,7 +59,7 @@ def retry_git(args: list[str], cwd: Path) -> None:
                 cwd=cwd,
                 capture_output=True,
                 text=True,
-                timeout=90,
+                timeout=GIT_TIMEOUT,
                 check=False,
                 env={**os.environ, "GIT_TERMINAL_PROMPT": "0"},
             )
@@ -64,10 +68,13 @@ def retry_git(args: list[str], cwd: Path) -> None:
             detail = result.stderr.strip()
             retryable = GIT_RECEIVE_ERROR.search(detail) is not None
         except subprocess.TimeoutExpired:
-            detail = "Git exceeded its 90-second deadline"
+            detail = f"Git exceeded its {GIT_TIMEOUT}-second deadline"
             retryable = True
         if not retryable or attempt == 3:
             raise RuntimeError(detail or f"git {args[0]} failed")
+        if clone_staging is not None and clone_staging.exists():
+            # Git may leave a partial checkout when the timeout kills it.
+            shutil.rmtree(clone_staging)
         print(f"git {args[0]} attempt {attempt} failed. Retrying. {detail}", flush=True)
         time.sleep(attempt)
 
@@ -90,6 +97,7 @@ def pin_lazy(plugins: Path, revision: str) -> None:
         retry_git(
             ["clone", "--no-checkout", "--filter=blob:none", LAZY_URL, str(staging)],
             Path(temporary),
+            clone_staging=staging,
         )
         retry_git(["checkout", "--detach", revision], staging)
         staging.rename(repo)
