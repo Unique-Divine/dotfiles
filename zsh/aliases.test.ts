@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises"
+import { copyFile, mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 
@@ -164,6 +164,50 @@ test.skipIf(!zsh)("reloading clears stale guards and preserves local overrides",
     expect(result.stdout).toBe("local-grep\n")
     expect(result.stderr).toContain("rm: trash is not installed")
     expect(result.stderr).toContain("cursor: agent is not installed")
+  } finally {
+    await rm(home, { recursive: true, force: true })
+  }
+})
+
+test.skipIf(!zsh)("interactive startup fills aliases for late PATH tools", async () => {
+  const home = await mkdtemp(join(tmpdir(), "dotfiles late aliases "))
+  try {
+    const { base, run } = await fixture(home)
+    const homeBin = join(home, "bin")
+    const checkout = join(home, "boku", "dotfiles")
+    const checkoutBin = join(checkout, "bin")
+    const checkoutZsh = join(checkout, "zsh")
+    await mkdir(homeBin)
+    await mkdir(checkoutBin, { recursive: true })
+    await mkdir(checkoutZsh)
+    for (const file of ["aliases.sh", "bashlib.sh", "quick.sh", "ssh-agent.zsh"]) {
+      await symlink(join(import.meta.dir, file), join(checkoutZsh, file))
+    }
+    await symlink(join(import.meta.dir, "zshenv"), join(home, ".zshenv"))
+    await copyFile(join(import.meta.dir, "zshrc.zsh"), join(home, ".zshrc"))
+    await writeFile(join(checkoutZsh, "zinit.sh"), `
+      for tool in eza focustime nvim rg; do
+        if command -v "$tool" >/dev/null 2>&1; then exit 90; fi
+      done
+      alias grep='print plugin-grep'
+      vi() { print plugin-vi; }
+    `)
+    for (const name of ["eza", "nvim", "rg"]) await writeCommand(homeBin, name)
+    await writeCommand(checkoutBin, "eza")
+    await writeCommand(checkoutBin, "focustime")
+    const result = run(`
+      [[ "$(whence -p eza)" == "$HOME/bin/eza" ]] || exit 91
+      ls marker
+      ft focus
+      vim marker
+      grep marker
+      vi marker
+    `, base)
+    expect(result.exitCode).toBe(0)
+    expect(result.stderr).toBe("")
+    expect(result.stdout).toEndWith(
+      "eza::marker\nfocustime::focus\nnvim::marker\nplugin-grep marker\nplugin-vi\n",
+    )
   } finally {
     await rm(home, { recursive: true, force: true })
   }
