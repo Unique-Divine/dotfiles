@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Install or verify the standalone Codex CLI.
-#   --check  verify Codex and its companion executables (default)
+#   --check  verify Codex on PATH and its companion executables (default)
 #   --run    install or repair it with OpenAI's installer
 # Installer: https://learn.chatgpt.com/docs/codex/cli
 set -Eeuo pipefail
@@ -16,7 +16,10 @@ executable_file() {
 codex_ok() {
   local bin package_bin package_dir manifest
   bin="$(type -P codex || true)"
-  [[ -n "$bin" ]] || bin="$local_bin"
+  # The installer can create the launcher before this shell's PATH includes it.
+  if [[ "$mode" == --run ]]; then
+    bin="${bin:-$local_bin}"
+  fi
   executable_file "$bin" && "$bin" --version >/dev/null 2>&1 || return 1
   package_bin="$(readlink -f -- "$bin")" || return 1
   package_bin="${package_bin%/*}"
@@ -48,6 +51,6 @@ case "$mode" in
 esac
 
 if ! codex_ok; then
-  echo "Codex or a companion executable is missing or broken (repair: just codex-install)." >&2
+  echo "Codex or a companion executable is missing or broken. Check PATH and run just codex-install to repair." >&2
   exit 1
 fi

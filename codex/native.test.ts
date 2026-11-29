@@ -36,11 +36,15 @@ ln -sfn "$package/bin/codex" "$HOME/.local/bin/codex"
 echo "noninteractive=$CODEX_NON_INTERACTIVE" > "$HOME/installer.log"
 `
 
-async function run(f: { home: string; bin: string; url: string }, mode: string) {
+async function run(
+  f: { home: string; bin: string; url: string },
+  mode: string,
+  path = `${f.bin}:/usr/bin:/bin`,
+) {
   const proc = Bun.spawn(["bash", script, mode], {
     env: {
       HOME: f.home,
-      PATH: `${f.bin}:/usr/bin:/bin`,
+      PATH: path,
       CODEX_INSTALL_URL: f.url,
     },
     stdout: "pipe",
@@ -70,6 +74,18 @@ test("--run leaves a working codex alone", async () => {
   await writeFile(join(f.bin, "codex-code-mode-host"), "", { mode: 0o755 })
   expect(await run(f, "--run")).toEqual({ code: 0, stderr: "" })
   expect(await Bun.file(join(f.home, "installer.log")).exists()).toBe(false)
+})
+
+test("--check requires Codex on PATH even when --run can install it", async () => {
+  const f = await fixture(workingInstaller)
+  const pathWithoutLauncher = "/usr/bin:/bin"
+  expect(await run(f, "--run", pathWithoutLauncher)).toEqual({
+    code: 0, stderr: "",
+  })
+  const hidden = await run(f, "--check", pathWithoutLauncher)
+  expect(hidden.code).toBe(1)
+  expect(hidden.stderr).toContain("PATH")
+  expect(await run(f, "--check")).toEqual({ code: 0, stderr: "" })
 })
 
 test("--check rejects a bare Codex binary and --run repairs it", async () => {
