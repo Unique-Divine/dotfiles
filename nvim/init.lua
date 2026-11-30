@@ -303,7 +303,7 @@ local lazyPlugins = {
       'nvim-lua/plenary.nvim',
       {
         'nvim-telescope/telescope-fzf-native.nvim',
-        build = 'make',
+        build = not vim.env.DOTFILES_NVIM_RESTORE_LOCK and 'make' or false,
         cond = function()
           return vim.fn.executable 'make' == 1
         end,
@@ -347,7 +347,11 @@ local lazyPlugins = {
 }
 --- @type LazyConfig
 local lazyConfig = {}
-if vim.fn.has('win32') == 1 then
+if vim.env.DOTFILES_NVIM_RESTORE_LOCK then
+  lazyConfig.lockfile = vim.env.DOTFILES_NVIM_RESTORE_LOCK
+  lazyConfig.install = { missing = vim.env.DOTFILES_NVIM_RESTORE_INSTALL == '1' }
+  lazyConfig.concurrency = 3
+elseif vim.fn.has('win32') == 1 then
   -- Lazy rewrites its working lockfile when it discovers the host's plugins.
   -- Keep that state outside the shared config snapshot.
   local source = vim.fs.joinpath(vim.fn.stdpath('config'), 'lazy-lock.json')

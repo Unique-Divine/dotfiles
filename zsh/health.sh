@@ -5,6 +5,19 @@ source zsh/bashlib.sh
 failed=0
 manifest_path="$PWD/zsh/managed-links.txt"
 
+if [[ "$(uname -s)" == Linux ]]; then
+  if ! login_account="$(getent passwd "$EUID")"; then
+    log_error "could not look up the login shell for UID $EUID"
+    failed=1
+  else
+    login_shell="${login_account##*:}"
+    if [[ "$login_shell" != */zsh ]]; then
+      log_error "login shell is ${login_shell:-unset}; run: chsh -s \"\$(command -v zsh)\""
+      failed=1
+    fi
+  fi
+fi
+
 bash_files=(
   symlinks.sh
   zsh/zshenv
@@ -16,6 +29,7 @@ bash_files=(
   zsh/ud/shell.sh
   ud/source-hash.sh
   claude/native.sh
+  cursor/native.sh
   grok/native.sh
 )
 
@@ -25,6 +39,7 @@ zsh_files=(
   zsh/goenv-init.zsh
   zsh/docker-init.zsh
   zsh/completions.zsh
+  zsh/ssh-agent.zsh
 )
 
 for file in "${bash_files[@]}"; do
@@ -128,6 +143,14 @@ if ! bash claude/native.sh --check; then
   failed=1
 fi
 
+if ! bash codex/native.sh --check; then
+  failed=1
+fi
+
+if ! bash codex/sandbox-health.sh; then
+  failed=1
+fi
+
 if ! bun run codex/config.ts --check; then
   failed=1
 fi
@@ -137,6 +160,10 @@ if ! bash grok/native.sh --check; then
 fi
 
 if ! bun run grok/config.ts --check; then
+  failed=1
+fi
+
+if ! bash cursor/native.sh --check; then
   failed=1
 fi
 
@@ -157,7 +184,7 @@ if ! bun run claude/config.ts --check; then
 fi
 
 
-if which_ok herdr; then
+if bun run herdr-release/install.ts --check; then
   herdr_config="$PWD/herdr-cfg/config.toml"
   runtime_herdr_config="$HOME/.config/herdr/config.toml"
 

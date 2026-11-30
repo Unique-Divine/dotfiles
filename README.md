@@ -78,39 +78,45 @@ for native build and publishing rules.
 
 ## Quick Setup
 
+See [Agent CLI Onboarding](docs/agent-cli-onboarding.md) for executable
+checks, vendor updates, sign-in, and first-launch verification.
+
+Run this in the first Bash session on Ubuntu 24.04. The account needs access
+to the private Boku repository and its submodules. An unattended SSH setup
+needs non-interactive sudo for the system package and Homebrew installs.
+
 ```bash
+sudo apt-get update
+sudo apt-get install -y ca-certificates curl git
+
 # Clone the Boku workspace and its required submodules.
 git clone --recurse-submodules git@github.com:Unique-Divine/boku.git "$HOME/boku"
 cd "$HOME/boku/dotfiles"
 
-# Install system packages used by the shell.
-# - build-essential: Used in almost everything
-# - wslu: Provides `wslview` (Example: gh pr view --web). This fixes the error,
-#   > exec: "xdg-open,x-www-browser,www-browser,wslview": executable file not found in $PATH
-sudo apt install build-essential wslu
-
-# Install mise and the CLI tools pinned in mise/mise.lock: gh, ripgrep, jq,
-# just, bat, sd, tree-sitter (for nvim-treesitter's `main` branch), buf,
-# lychee, gmailctl, fzf, eza, Neovim and Mori (codebase-memory-mcp). See
-# mise/README.md.
+# Install Just, Neovim, and the other CLI tools pinned in mise/mise.lock.
 curl -fsSL https://mise.run | MISE_VERSION=v2026.11.5 sh
-mkdir -p ~/.config && ln -sfn "$PWD/mise" ~/.config/mise
-~/.local/bin/mise install --locked
+mkdir -p "$HOME/.config"
+ln -sfn "$PWD/mise" "$HOME/.config/mise"
+export PATH="$HOME/.local/share/mise/shims:$HOME/.local/bin:$HOME/.bun/bin:$PATH"
+mise trust "$PWD/mise/config.toml"
+mise install --locked
 
-# Rust toolchain for the dotfiles' own crates. The command comes from
-# https://rustup.rs/
-curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
+# Install the remaining Ubuntu packages and Bun.
+just i-bash
 
-# Homebrew/Linuxbrew must be on PATH, then install formulas from Brewfile.
+# Install Rust for the dotfiles' own crates and activate Cargo in Bash.
+curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y
+. "$HOME/.cargo/env"
+
+# Install Homebrew and the formulas in Brewfile, including Go for Mason.
+if ! command -v brew >/dev/null; then
+  NONINTERACTIVE=1 bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
+  eval "$(/home/linuxbrew/.linuxbrew/bin/brew shellenv)"
+fi
 just i-brew
 
-# Install development tools
-bun install
-
-# Create and repair configuration links. Command `just sync` merges Jiyuu's
-# `origin/main` into its current branch before building `gh-rev`.
+# Install and reconcile the workstation tools and settings.
 just sync
-just list
 ```
 
 - [ ] Make the `kubectl` installation reproducible in dotfiles.
@@ -129,11 +135,40 @@ just list
 After installing `nvim`, restore Neovim plugins from the lazy.nvim lockfile:
 
 ```bash
-nvim --headless "+Lazy! restore" +qa
+just nvim-lazy-restore
 
 # Restore external Neovim tools from nvim/mason.lock.
 just nvim-mason-restore
 ```
+
+The plugin restore retries incomplete Git operations and verifies each
+installed commit against the checked-in lockfile. It keeps its working
+lockfile separate from the checkout. After checking the pins, it builds and
+verifies LuaSnip's jsregexp and Telescope's FZF library. Each build has a
+five-minute deadline. Rerun the recipe to repair missing or unloadable
+artifacts.
+
+Choose zsh as the login shell once packages are installed. Run `chsh` from
+an interactive terminal if the account requires a password.
+
+```bash
+chsh -s "$(command -v zsh)"
+```
+
+For an unattended SSH setup with passwordless sudo, set the login shell for
+the current account explicitly.
+
+```bash
+sudo -n chsh -s "$(command -v zsh)" "$(id -un)"
+```
+
+Open a fresh login session, return to the dotfiles checkout, and run
+`just health`.
+
+On systems running systemd, enable the shared SSH agent once with
+`systemctl --user enable --now ssh-agent.service`. The first interactive
+terminal after a reboot prompts to unlock the SSH keys. Run `ssh_setup` in
+that terminal to retry.
 
 
 ## Symlink Philosophy
@@ -193,10 +228,22 @@ Codex works the same way: `just sync` and `just codex-install` install the
 standalone CLI with OpenAI's installer when it's missing
 ([`codex/native.sh`](codex/native.sh)).
 
-`just sync` also merges `origin/main` into whatever branch Jiyuu is on, using
-[`git_mf main`](bin/git_mf). Uncommitted changes, a conflict, or a
-`main` that has diverged from `origin` leave Jiyuu untouched with a warning, and
-the rest of the sync still runs. A failed fetch from `origin` stops the sync.
+`just sync` installs the Cursor CLI before configuring its integrations.
+Use `just cursor-install` to repair it and `just cursor-health` to check
+the executable without signing in. See [Cursor CLI Config](cursor/README.md).
+
+Ubuntu's `just i-bash` installs the system Bubblewrap package for Codex.
+On Ubuntu 24.04 with AppArmor active and the stock user namespace restriction
+enabled, `just sync` enables Ubuntu's scoped Bubblewrap profile if the host has
+no Bubblewrap policy of its own. AppArmor loads the profile again on reboot.
+Sync leaves the user namespace sysctl and local profile overrides in place.
+Run `just health` from a login shell to check the sandbox.
+
+`just sync` initializes Jiyuu at the commit pinned by Boku and leaves a clean
+detached checkout at that pin. For other checkouts, sync runs
+[`git_mf main`](bin/git_mf). Uncommitted changes, a conflict, or a `main` branch
+that diverged from `origin` leave Jiyuu untouched with a warning. A failed
+fetch from `origin` stops the sync.
 
 ### Merging From main
 
