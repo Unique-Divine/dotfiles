@@ -210,13 +210,7 @@ sync:
   else
     runlog_event step name=i-bash msg=skipped
   fi
-  if ! command -v bun >/dev/null 2>&1; then
-    (
-      export SHELL=/bin/sh
-      curl -fsSL https://bun.com/install | bash
-    )
-    runlog_event step name=bun-bootstrap msg=done
-  fi
+  runlog_step bun-bootstrap just bun-bootstrap
   runlog_step codex-install just codex-install
   runlog_step bun-install bun install
   # Functions and sourced files run unwrapped: wrapping them in runlog_step
@@ -637,6 +631,27 @@ i-jiyuu:
 i-brew:
   brew bundle --file Brewfile
 
+# Install Bun if needed and expose the installed binary to login shells.
+[private]
+bun-bootstrap:
+  #!/usr/bin/env bash
+  set -Eeuo pipefail
+  export BUN_INSTALL="${BUN_INSTALL:-$HOME/.bun}"
+  export PATH="$BUN_INSTALL/bin:$HOME/.local/bin:$PATH"
+  if ! command -v bun >/dev/null 2>&1; then
+    curl -fsSL https://bun.com/install | SHELL=/bin/sh bash
+  fi
+  bun_bin="$BUN_INSTALL/bin/bun"
+  if [[ "$bun_bin" != /* ]]; then
+    bun_bin="$PWD/$bun_bin"
+  fi
+  # The stock Ubuntu Bash profile adds ~/.local/bin on login.
+  link="$HOME/.local/bin/bun"
+  if [[ -f "$bun_bin" && -x "$bun_bin" && ! -e "$link" && ! -L "$link" ]]; then
+    mkdir -p -- "${link%/*}"
+    ln -s -- "$bun_bin" "$link"
+  fi
+
 # Install baseline Ubuntu/WSL shell dependencies.
 i-bash:
   #!/usr/bin/env bash
@@ -679,12 +694,7 @@ i-bash:
   if ! command -v tailscale >/dev/null 2>&1; then
     curl -fsSL https://tailscale.com/install.sh | sh
   fi
-  if ! command -v bun >/dev/null 2>&1; then
-    (
-      export SHELL=/bin/sh
-      curl -fsSL https://bun.com/install | bash
-    )
-  fi
+  just bun-bootstrap
   bash codex/native.sh --run
   i_bash_cache_dir="${XDG_CACHE_HOME:-$HOME/.cache}/dotfiles"
   mkdir -p "$i_bash_cache_dir"
