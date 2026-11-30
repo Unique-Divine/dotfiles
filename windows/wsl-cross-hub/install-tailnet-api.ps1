@@ -22,11 +22,6 @@ function Restore-AdapterTask(
 ) {
     if ($CandidateRegistered) {
         try {
-            Disable-ScheduledTask -TaskName $TaskName -TaskPath '\' -ErrorAction Stop | Out-Null
-        } catch {
-            "Could not disable the candidate task. $($_.Exception.Message)"
-        }
-        try {
             Stop-ScheduledTask -TaskName $TaskName -TaskPath '\' -ErrorAction Stop
         } catch {
             "Could not stop the candidate task. $($_.Exception.Message)"
@@ -348,10 +343,9 @@ $settings = New-ScheduledTaskSettingsSet -ExecutionTimeLimit ([TimeSpan]::Zero) 
 
 $registered = $false
 try {
-    if ($oldTask) {
-        Disable-ScheduledTask -TaskName $taskName -TaskPath '\' | Out-Null
-        if ($wasRunning) { Stop-ScheduledTask -TaskName $taskName -TaskPath '\' }
-    }
+    # Stop the instance, but keep its registration enabled until replacement.
+    # A reboot before registration then starts the previous adapter.
+    if ($wasRunning) { Stop-ScheduledTask -TaskName $taskName -TaskPath '\' }
     $deadline = (Get-Date).AddSeconds(5)
     do {
         $listener = [Net.Sockets.TcpClient]::new()

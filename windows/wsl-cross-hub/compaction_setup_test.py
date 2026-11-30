@@ -190,8 +190,7 @@ if (!$function) { throw 'Missing adapter rollback function.' }
 $calls = [Collections.Generic.List[string]]::new()
 function Disable-ScheduledTask {
     [CmdletBinding()] param($TaskName, $TaskPath)
-    $calls.Add('disable')
-    throw 'disable failed'
+    throw 'Rollback must leave the boot registration enabled.'
 }
 function Stop-ScheduledTask {
     [CmdletBinding()] param($TaskName, $TaskPath)
@@ -211,12 +210,35 @@ function Start-ScheduledTask {
 }
 
 $errors = @(Restore-AdapterTask 'adapter' $true '<old/>' $true)
-if (($calls -join ',') -cne 'disable,stop,register,start') {
+if (($calls -join ',') -cne 'stop,register,start') {
     throw "Unexpected rollback operations: $($calls -join ',')"
 }
-if ($errors.Count -ne 2 -or $errors[0] -notlike '*disable failed*' -or $errors[1] -notlike '*stop failed*') {
+if ($errors.Count -ne 1 -or $errors[0] -notlike '*stop failed*') {
     throw "Unexpected rollback diagnostics: $($errors -join ',')"
 }
+""",
+    )
+    assert result.returncode == 0, result.stderr
+
+
+def test_adapter_upgrade_and_rollback_leave_boot_registration_enabled(
+    windows_shell: tuple[Path, str, Path],
+) -> None:
+    result = run_script(
+        windows_shell,
+        r"""
+$installer = Join-Path $sourceRoot 'install-tailnet-api.ps1'
+$parseErrors = $null
+$syntax = [Management.Automation.Language.Parser]::ParseFile(
+    $installer, [ref]$null, [ref]$parseErrors
+)
+if ($parseErrors.Count) { throw ($parseErrors | Out-String) }
+$disable = $syntax.Find({
+    param($node)
+    $node -is [Management.Automation.Language.CommandAst] -and
+        $node.GetCommandName() -eq 'Disable-ScheduledTask'
+}, $true)
+if ($disable) { throw 'Stopping the old process must leave its boot task enabled.' }
 """,
     )
     assert result.returncode == 0, result.stderr
