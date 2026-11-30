@@ -19,8 +19,11 @@ pub const SERVER_MESSAGE_SERVER_SHUTDOWN: u32 = 3;
 pub const SERVER_MESSAGE_ENDPOINT_CONTROL: u32 = 20;
 pub const SERVER_MESSAGE_PANE_SURFACE: u32 = 13;
 pub const SERVER_MESSAGE_SEMANTIC_NOTIFICATION: u32 = 14;
+pub const SERVER_MESSAGE_CLIENT_SHELL_ENDPOINT_RESPONSE: u32 = 18;
 pub const SERVER_MESSAGE_PANE_SURFACE_PATCH: u32 = 19;
 const CLIENT_MESSAGE_CLIENT_SHELL_PANE_INPUT: u32 = 13;
+const CLIENT_MESSAGE_CLIENT_SHELL_RESIZE: u32 = 12;
+const CLIENT_MESSAGE_CLIENT_SHELL_ENDPOINT_REQUEST: u32 = 15;
 const CLIENT_MESSAGE_CLIENT_SHELL_FOCUS: u32 = 18;
 const CLIENT_MESSAGE_ENDPOINT_CONTROL: u32 = 20;
 
@@ -397,6 +400,61 @@ pub fn send_client_shell_focus(stream: &mut UnixStream, focused: bool) -> Result
     stream
         .flush()
         .map_err(|e| format!("flush client shell focus: {e}"))
+}
+
+pub fn send_client_shell_request(
+    stream: &mut UnixStream,
+    boot_id: &str,
+    request: &serde_json::Value,
+) -> std::io::Result<()> {
+    let payload = encode_varint_enum(
+        CLIENT_MESSAGE_CLIENT_SHELL_ENDPOINT_REQUEST,
+        &[
+            &encode_string(boot_id),
+            &encode_string(&request.to_string()),
+        ],
+    );
+    stream.write_all(&frame_message(&payload))
+}
+
+pub fn send_client_shell_resize(
+    stream: &mut UnixStream,
+    cols: u16,
+    rows: u16,
+) -> std::io::Result<()> {
+    let payload = encode_varint_enum(
+        CLIENT_MESSAGE_CLIENT_SHELL_RESIZE,
+        &[
+            &[8, 16],
+            &encode_varint_u16(cols),
+            &encode_varint_u16(rows),
+            &[0],
+        ],
+    );
+    stream.write_all(&frame_message(&payload))
+}
+
+pub fn wait_for_client_shell_snapshot(
+    stream: &mut UnixStream,
+    matches: impl Fn(&serde_json::Value) -> bool,
+) -> Result<serde_json::Value, String> {
+    stream
+        .set_read_timeout(Some(Duration::from_millis(200)))
+        .map_err(|err| err.to_string())?;
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while Instant::now() < deadline {
+        if let Ok((SERVER_MESSAGE_ENDPOINT_CONTROL, payload)) = read_server_message(stream) {
+            let mut offset = 0;
+            if decode_string(&payload, &mut offset)? == "shell.snapshot.v1" {
+                let data = decode_string(&payload, &mut offset)?;
+                let snapshot = serde_json::from_str(&data).map_err(|err| err.to_string())?;
+                if matches(&snapshot) {
+                    return Ok(snapshot);
+                }
+            }
+        }
+    }
+    Err("timed out waiting for matching client shell snapshot".into())
 }
 
 pub fn send_detach(stream: &mut UnixStream) -> Result<(), String> {
