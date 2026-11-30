@@ -217,7 +217,8 @@ local function receipt_version(receipt_path)
     return nil, 'receipt source has no package version'
   end
 
-  return version:gsub('%?.*$', '')
+  local bin = type(receipt.links) == 'table' and receipt.links.bin
+  return version:gsub('%?.*$', ''), nil, bin
 end
 
 local function print_status(kind, message)
@@ -238,6 +239,7 @@ function M.check(opts)
   end
 
   local locked_names = {}
+  local executables = {}
   local failures = 0
   for _, entry in ipairs(entries) do
     locked_names[entry.name] = true
@@ -247,7 +249,7 @@ function M.check(opts)
       print_status('error', ('missing Mason package: %s'):format(entry.name))
       failures = failures + 1
     else
-      local version, receipt_error = receipt_version(receipt_path)
+      local version, receipt_error, bin = receipt_version(receipt_path)
       if not version then
         print_status('error', ('%s: %s'):format(entry.name, receipt_error))
         failures = failures + 1
@@ -255,6 +257,24 @@ function M.check(opts)
         print_status('error', ('Mason version mismatch for %s: locked %s, installed %s')
           :format(entry.name, entry.version, version))
         failures = failures + 1
+      elseif opts.collect_executables then
+        if type(bin) ~= 'table' or vim.islist(bin) then
+          print_status('error', ('%s: receipt has no binary link inventory')
+            :format(entry.name))
+          failures = failures + 1
+        else
+          for name, target in pairs(bin) do
+            if name == '' or name == '.' or name == '..'
+              or name:find('[/%z]') or type(target) ~= 'string'
+              or target == '' then
+              print_status('error', ('%s: invalid binary link in receipt')
+                :format(entry.name))
+              failures = failures + 1
+            else
+              executables[name] = true
+            end
+          end
+        end
       end
     end
   end
@@ -272,7 +292,9 @@ function M.check(opts)
   end
 
   print_status('info', ('Mason lock check passed for %d package(s)'):format(#entries))
-  return true
+  local names = vim.tbl_keys(executables)
+  table.sort(names)
+  return true, names
 end
 
 local function restore_entry(entry, registry)

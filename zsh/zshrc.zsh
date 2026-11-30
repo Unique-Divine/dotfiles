@@ -338,7 +338,7 @@ path=("$BUN_INSTALL/bin" "${path[@]}")
 # Mason - pkgs used in nvim
 # Load to the right side of `PATH` so that other binaries take precedence over
 # the Mason binaries.
-path+=("$HOME/.local/share/nvim/mason/bin")
+path+=("${MASON_ROOT:-${MASON:-$XDG_DATA_HOME/${NVIM_APPNAME:-nvim}/mason}}/bin")
 
 # mise shims stay first: the edits above prepend other directories (bun,
 # ~/.local/bin, Go) that may still hold older copies of the pinned tools.
