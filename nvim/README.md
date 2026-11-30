@@ -268,11 +268,13 @@ exports it for Mason. JavaScript tools come from the Bun lockfile through
 
 The `just health` command performs a read-only check against `mason.lock`. It
 reports missing packages and version mismatches as errors, and reports extra
-installed packages as warnings. It also checks that a fresh Zsh login and
-headless Neovim can find the executables listed in those packages' receipts
-through Mason's bin directory. Earlier tools on PATH keep their precedence in
-Zsh. The checker runs without loading the Neovim configuration or installing
-language servers.
+installed packages as warnings. A fresh noninteractive Zsh login checks that
+Mason's bin directory provides the executables listed in the locked receipts.
+Run `just health` from managed Zsh to also check the PATH headless Neovim
+inherits, including changes made during interactive startup. Earlier tools on
+PATH keep their precedence. Stock Bash can still run the receipt, installer,
+and noninteractive Zsh checks during setup. The checker runs without loading
+the Neovim configuration or installing language servers.
 
 A typical setup or update looks like this:
 

@@ -13,7 +13,7 @@ local login_probe = [=[
       break
     fi
   done
-  printf '\0%s\0%s\0' "$PWD" "$PATH"
+  printf '\0'
   for name do
     if [[ -z "$mason_path" ]] || ! whence -p -- "$name" >/dev/null ||
         ! whence -p -- "$mason_path/$name" >/dev/null; then
@@ -45,9 +45,8 @@ function M.problems(bin_dir, executables)
       MASON_ROOT = vim.env.MASON_ROOT,
     },
   }):wait(15000)
-  local cwd, login_path, missing = (result.stdout or '')
-    :match('%z([^%z]*)%z([^%z]*)%z(.*)$')
-  if result.code ~= 0 or not cwd then
+  local missing = (result.stdout or ''):match('%z(.*)$')
+  if result.code ~= 0 or not missing then
     return { 'could not inspect executable discovery from a fresh Zsh login' }
   end
 
@@ -57,30 +56,28 @@ function M.problems(bin_dir, executables)
       :format(name, bin_dir)
   end
 
-  -- Search the effective login PATH with Neovim, allowing an earlier
-  -- executable from another manager to take precedence.
+  -- Stock Bash runs the clean-Zsh probe without using the managed Zsh PATH.
+  if vim.env.DOTFILES_MANAGED_ZSH ~= '1' then
+    return problems
+  end
+
+  -- Check the PATH Neovim inherited, allowing earlier tools to win lookup.
   local real_bin_dir = vim.uv.fs_realpath(bin_dir)
-  local directories = {}
   local directory
-  for entry in vim.gsplit(login_path, ':', { plain = true }) do
-    if not vim.startswith(entry, '/') then
-      entry = vim.fs.joinpath(cwd, entry)
-    end
-    directories[#directories + 1] = entry
+  for entry in vim.gsplit(vim.env.PATH or '', ':', { plain = true }) do
+    entry = entry == '' and '.' or entry
     if real_bin_dir and vim.uv.fs_realpath(entry) == real_bin_dir then
       directory = entry
+      break
     end
   end
-  local caller_path = vim.env.PATH
-  vim.env.PATH = table.concat(directories, ':')
   for _, name in ipairs(executables) do
     if not directory or vim.fn.exepath(name) == ''
       or vim.fn.exepath(directory .. '/' .. name) == '' then
-      problems[#problems + 1] = ('headless Neovim cannot find %s in %s on the login PATH')
+      problems[#problems + 1] = ('headless Neovim cannot find %s in %s on its inherited PATH')
         :format(name, bin_dir)
     end
   end
-  vim.env.PATH = caller_path
   return problems
 end
 

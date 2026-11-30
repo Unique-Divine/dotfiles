@@ -12,6 +12,7 @@ if [[ -n "${BASH_VERSION:-}" ]]; then
   export REPO="${REPO:-$HOME}"
   export DOTFILES="${DOTFILES:-$REPO/boku/dotfiles}"
 else
+  export DOTFILES_MANAGED_ZSH=1
   export REPO="$HOME"
   export DOTFILES="$REPO/boku/dotfiles"
 fi

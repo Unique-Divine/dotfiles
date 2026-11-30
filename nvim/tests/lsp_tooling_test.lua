@@ -71,17 +71,23 @@ for _, entry in ipairs(entries) do
     links = { bin = links },
   }) }, pkg .. '/mason-receipt.json')
 end
-local function run_mason_health()
-  return vim.system({
+local function run_mason_health(shell, inherited_path)
+  local argv = {
     vim.v.progpath, '--headless', '-u', 'NONE', '-i', 'NONE',
     '-l', nvim_dir .. '/mason-health.lua',
-  }, {
+  }
+  if shell then
+    vim.list_extend(shell, argv)
+    argv = shell
+  end
+  return vim.system(argv, {
     clear_env = true,
     text = true,
     env = {
       HOME = home,
       -- A warm caller already sees Mason. The login probe starts with a clean PATH.
-      PATH = mason_bin .. ':/usr/sbin:/usr/bin:/sbin:/bin',
+      PATH = inherited_path or (mason_bin .. ':/usr/sbin:/usr/bin:/sbin:/bin'),
+      TERM = 'dumb',
       ZDOTDIR = home,
       NVIM_APPNAME = 'mason-fixture',
     },
@@ -94,8 +100,7 @@ check('receipts pass before executable discovery',
       1, true))
 check('Mason binaries missing from fresh login fail health',
   missing_path.code == 1
-  and missing_path.stderr:find('fresh Zsh login cannot find dlv', 1, true)
-  and missing_path.stderr:find('headless Neovim cannot find gopls', 1, true))
+  and missing_path.stderr:find('fresh Zsh login cannot find dlv', 1, true))
 
 local zsh_dir = home .. '/boku/dotfiles/zsh'
 vim.fn.mkdir(zsh_dir, 'p')
@@ -119,6 +124,29 @@ vim.fn.writefile({
 }, home .. '/.zprofile')
 check('relative PATH entries use the fresh login working directory',
   run_mason_health().code == 0)
+
+local function run_interactive_health()
+  return run_mason_health({
+    'zsh', '-lic', 'whence -p buf; exec "$@"', 'mason-health',
+  }, '/usr/bin:/bin')
+end
+
+local interactive = run_interactive_health()
+check('interactive login health allows a tool earlier on PATH',
+  interactive.code == 0
+  and interactive.stdout:find(local_bin .. '/buf', 1, true))
+
+vim.fn.writefile({
+  'if [[ -o interactive ]]; then path=("$HOME/.local/bin" /usr/bin /bin); fi',
+}, home .. '/.zlogin')
+local reset = run_interactive_health()
+check('interactive-only PATH reset fails inherited Neovim lookup',
+  reset.code == 1
+  and reset.stderr:find('headless Neovim cannot find dlv', 1, true)
+  and not reset.stderr:find('fresh Zsh login cannot find', 1, true))
+check('Bash without Mason on PATH can still check a managed fresh Zsh login',
+  run_mason_health({ 'bash', '-c', 'exec "$@"', 'mason-health' },
+    '/usr/bin:/bin').code == 0)
 
 vim.fn.delete(mason_bin .. '/protoc-gen-protolint')
 local missing_link = run_mason_health()
