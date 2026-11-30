@@ -135,6 +135,11 @@ just sync
   - [ ] Pin or document client-version compatibility with the GKE control
     plane.
 
+On Ubuntu, `just sync` adds a PATH fragment to the stock Bash login profile.
+A fresh Bash login can then find managed Bun global commands and the Go
+installed by Homebrew. If you use a custom Bash login file, load the fragment
+with `. "$HOME/.config/dotfiles/bash-login.sh"` after your own PATH setup.
+
 After installing `nvim`, restore Neovim plugins from the lazy.nvim lockfile:
 
 ```bash
