@@ -61,6 +61,37 @@ def test_probe_outlives_client(tmp_path: Path) -> None:
             process.wait(timeout=5)
 
 
+def test_worker_dispatches_even_when_inbox_cleanup_is_blocked(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    job_id = str(uuid4())
+    inbox = tmp_path / "requests"
+    request_path = inbox / f"{job_id}.json"
+    database = tmp_path / "jobs.sqlite3"
+    worker.write_request(inbox, {"job_id": job_id, "operation": "probe"})
+    unlink_path = Path.unlink
+
+    def sharing_violation(path: Path, missing_ok: bool = False) -> None:
+        if path == request_path:
+            raise PermissionError("fixture sharing violation")
+        unlink_path(path, missing_ok=missing_ok)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(Path, "unlink", sharing_violation)
+        worker.run_worker(tmp_path, once=True)
+    assert request_path.is_file()
+    completed = worker.job_status(database, job_id)
+    assert completed is not None and completed["state"] == "completed"
+
+    worker.run_worker(tmp_path, once=True)
+
+    assert not request_path.exists()
+    assert worker.job_status(database, job_id) == completed
+    log = (tmp_path / "logs" / "worker.log").read_text(encoding="utf-8")
+    assert f"request_cleanup_deferred job_id={job_id}" in log
+    assert log.count(f"job_completed job_id={job_id}") == 1
+
+
 def test_restart_preserves_interrupted_job_and_rejects_duplicate(
     tmp_path: Path,
 ) -> None:
@@ -189,7 +220,7 @@ def test_legacy_windows_heartbeat_does_not_report_compaction(tmp_path: Path) -> 
     assert not (tmp_path / "requests").exists()
 
 
-def test_expired_compaction_request_is_discarded(tmp_path: Path) -> None:
+def test_expired_compaction_request_records_failure(tmp_path: Path) -> None:
     import os
 
     job_id = str(uuid4())
@@ -202,7 +233,9 @@ def test_expired_compaction_request_is_discarded(tmp_path: Path) -> None:
     worker.run_worker(tmp_path, once=True)
 
     assert not request.exists()
-    assert worker.job_status(tmp_path / "jobs.sqlite3", job_id) is None
+    job = worker.job_status(tmp_path / "jobs.sqlite3", job_id)
+    assert job["state"] == "failed"
+    assert "expired" in job["result"]["error"]
     log = (tmp_path / "logs" / "worker.log").read_text(encoding="utf-8")
     assert "compaction_request_expired" in log
 
@@ -507,4 +540,4 @@ def test_worker_upgrade_refuses_unacknowledged_request(tmp_path: Path, capsys) -
         "job_id": str(uuid4()), "operation": "compact",
     })
     assert worker.main(["--state-dir", str(tmp_path), "require-idle"]) == 1
-    assert "queued Cross Hub requests" in capsys.readouterr().err
+    assert "queued WSL Cross Hub requests" in capsys.readouterr().err
