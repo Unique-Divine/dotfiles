@@ -15,7 +15,7 @@ pinned release on every Linux machine and keeps its systemd user service
    from [`pin.ts`](pin.ts), download the release archive from
    `cdn.getmoshi.app`, compare its SHA-256 with the hash in `pin.ts`, check
    that the binary reports the pinned version, and replace the installed
-   binary. The `moshi` link beside it is kept.
+   binary. Add the `moshi` link beside it when nothing holds that name.
 3. If the service is stopped or disabled, run `moshi-hook service install`.
    If the binary was replaced under a running service, restart the service.
 4. Fail unless `moshi-hook.service` is active.

@@ -6,6 +6,7 @@ import {
   readFile,
   readlink,
   rm,
+  symlink,
   writeFile,
 } from "node:fs/promises"
 import { tmpdir } from "node:os"
@@ -209,8 +210,11 @@ test.skipIf(!linux)("--run replaces another version and restarts the service", a
   await mkdir(f.bin, { recursive: true })
   await writeFile(join(f.bin, "moshi-hook"), fakeHook("9.9.8"), { mode: 0o755 })
   await writeFile(join(f.home, "unit"), "active enabled\n")
+  // A `moshi` that is not ours, here a link to another tool, is kept.
+  await symlink("/usr/bin/true", join(f.bin, "moshi"))
   expect(await run(f, "--run")).toBe(0)
   expect(await readFile(join(f.bin, "moshi-hook"), "utf8")).toBe(fakeHook("9.9.9"))
+  expect(await readlink(join(f.bin, "moshi"))).toBe("/usr/bin/true")
   expect(await calls(f)).toEqual(["systemctl --user restart moshi-hook.service"])
 })
 
@@ -220,6 +224,7 @@ test.skipIf(!linux)("--run starts the service of a current moshi-hook", async ()
   await writeFile(join(f.bin, "moshi-hook"), fakeHook("9.9.9"), { mode: 0o755 })
   await rm(join(f.home, "cdn"), { recursive: true })
   expect(await run(f, "--run")).toBe(0)
+  expect(await readlink(join(f.bin, "moshi"))).toBe("moshi-hook")
   expect(await calls(f)).toEqual(["moshi-hook service install"])
 })
 

@@ -22,11 +22,9 @@ import {
   mkdir,
   mkdtemp,
   readFile,
-  readlink,
   rename,
   rm,
   symlink,
-  unlink,
 } from "node:fs/promises"
 import { homedir, userInfo } from "node:os"
 import { join } from "node:path"
@@ -240,20 +238,14 @@ async function installBinary(ctx: Context, asset: string): Promise<void> {
   } finally {
     await rm(stage, { recursive: true, force: true })
   }
-  await linkAlias(ctx)
 }
 
-/** Keeps the vendor's `moshi` alias; a real file of that name is left alone. */
+/** Adds the vendor's `moshi` alias when nothing holds that name. */
 async function linkAlias(ctx: Context): Promise<void> {
   const alias = join(ctx.binDir, "moshi")
   try {
-    const stats = await lstat(alias)
-    if (!stats.isSymbolicLink()) {
-      ctx.log(`moshi-hook: ${alias} is not a link; left unchanged`)
-      return
-    }
-    if ((await readlink(alias)) === "moshi-hook") return
-    await unlink(alias)
+    await lstat(alias)
+    return
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error
   }
@@ -305,6 +297,7 @@ export async function ensureMoshi(
     return 1
   }
   if (plan.install) await installBinary(ctx, plan.asset)
+  await linkAlias(ctx)
   if (plan.serviceInstall) must(ctx, [ctx.bin, "service", "install"])
   if (plan.restart) must(ctx, ["systemctl", "--user", "restart", serviceUnit])
   if (systemctl(ctx, "is-active", "--quiet", serviceUnit).code !== 0) {
