@@ -30,6 +30,7 @@ export interface Config {
   globalDir: string
   runtimeDir: string
   binDir: string
+  configuredBinDir?: string
   pluginDir: string
   env: Environment
 }
@@ -152,14 +153,15 @@ export async function configuration(
     ? expand(env.BUN_INSTALL_GLOBAL_DIR)
     : expand(String(settings.globalDir ?? join(bunRoot, "install", "global")),
       dirname(configPath))
+  const configuredBinDir = settings.globalBinDir == null ? undefined
+    : expand(String(settings.globalBinDir), dirname(configPath))
   const binDir = env.BUN_INSTALL_BIN ? expand(env.BUN_INSTALL_BIN)
-    : expand(String(settings.globalBinDir ?? join(bunRoot, "bin")),
-      dirname(configPath))
+    : configuredBinDir ?? join(bunRoot, "bin")
   const canonicalRoot = resolve(root)
   return {
     root: canonicalRoot,
     globalDir: join(canonicalRoot, "global"),
-    runtimeDir, binDir,
+    runtimeDir, binDir, configuredBinDir,
     pluginDir: join(env.XDG_DATA_HOME ?? join(home, ".local", "share"),
       "ud", "plugins"),
     env,
@@ -644,6 +646,29 @@ export async function synchronize(config: Config): Promise<void> {
       if (backup) await rename(backup, config.runtimeDir)
     }
     throw error
+  }
+  await writeBashBinDir(config)
+}
+
+/** Record the Bun config default for Bash without persisting shell overrides. */
+async function writeBashBinDir(config: Config): Promise<void> {
+  const { env, configuredBinDir } = config
+  const state = env.XDG_STATE_HOME && isAbsolute(env.XDG_STATE_HOME)
+    ? env.XDG_STATE_HOME : join(env.HOME!, ".local", "state")
+  const dir = join(state, "dotfiles")
+  const path = join(dir, "bun-global-bin")
+  if (configuredBinDir === undefined) {
+    await rm(path, { force: true })
+    return
+  }
+  await mkdir(dir, { recursive: true })
+  const pending = await mkdtemp(join(dir, ".bun-global-bin-"))
+  try {
+    const file = join(pending, "path")
+    await writeFile(file, configuredBinDir + "\0")
+    await rename(file, path)
+  } finally {
+    await rm(pending, { recursive: true, force: true })
   }
 }
 

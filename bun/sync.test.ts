@@ -140,6 +140,8 @@ async function fixture(): Promise<Config> {
     BUN_INSTALL_GLOBAL_DIR: join(home, "runtime-global"),
     BUN_INSTALL_BIN: binDir,
     XDG_DATA_HOME: join(home, "xdg"),
+    XDG_CONFIG_HOME: join(home, "config"),
+    XDG_STATE_HOME: join(home, "state"),
     PATH: `${binDir}:${process.env.PATH}`,
   })
   // Bun reads the registry and cache from bunfig.toml in the --cwd directory;
@@ -436,6 +438,49 @@ describe("managed Bun installation", () => {
     expect(xdgConfig.runtimeDir).toBe(join(xdg, "relative-global"))
     expect(xdgConfig.binDir).toBe(join(xdg, "relative-bin"))
   })
+
+  test.skipIf(process.platform !== "linux")(
+    "fresh Bash logins use the resolved bunfig bin unless explicitly overridden",
+    async () => {
+      const initial = await fixture()
+      const { HOME: home, XDG_CONFIG_HOME, XDG_STATE_HOME } = initial.env
+      const bunfig = join(XDG_CONFIG_HOME!, ".bunfig.toml")
+      const configuredBin = join(XDG_CONFIG_HOME!, "custom bin")
+      const overrideBin = join(home!, "override bin")
+      const fragment = join(import.meta.dir, "..", "zsh", "bash-login.sh")
+      await mkdir(XDG_CONFIG_HOME!, { recursive: true })
+      await writeFile(join(home!, ".profile"), '. "$1"\n')
+      const shellEnv = {
+        HOME: home!, XDG_STATE_HOME: XDG_STATE_HOME!, PATH: "/usr/bin:/bin",
+      }
+      const loginBin = (overrides: Record<string, string> = {}) => {
+        const result = Bun.spawnSync([
+          "bash", "--login", "-c", "command -v ud-mdtoc", "bash", fragment,
+        ], { env: { ...shellEnv, ...overrides } })
+        expect(result.stderr.toString()).toBe("")
+        expect(result.exitCode).toBe(0)
+        return dirname(result.stdout.toString().trim())
+      }
+
+      await synchronize(initial)
+      expect(loginBin()).toBe(initial.binDir)
+
+      await writeFile(bunfig, '[install]\nglobalBinDir = "custom bin"\n')
+      const env = { ...initial.env, BUN_INSTALL_BIN: undefined }
+      await synchronize(await configuration(initial.root, env))
+      expect(loginBin()).toBe(configuredBin)
+
+      await synchronize(await configuration(initial.root, {
+        ...env, BUN_INSTALL_BIN: overrideBin,
+      }))
+      expect(loginBin({ BUN_INSTALL_BIN: overrideBin })).toBe(overrideBin)
+      expect(loginBin()).toBe(configuredBin)
+
+      await rm(bunfig)
+      await synchronize(await configuration(initial.root, env))
+      expect(loginBin()).toBe(initial.binDir)
+    },
+  )
 })
 
 describe("exact-pin policy", () => {
