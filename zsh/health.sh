@@ -249,10 +249,7 @@ if [[ ! -f "$zinit_home/zinit.zsh" ]]; then
   failed=1
 fi
 
-if [[ -z "${REPO:-}" ]]; then
-  log_error "REPO is not set; run just sync first or source zsh/zshenv"
-  failed=1
-elif ! bun run skillsSync.ts --health; then
+if ! REPO="$(dotfiles_repo_root "${DOTFILES:-$PWD}")" bun run skillsSync.ts --health; then
   failed=1
 fi
 

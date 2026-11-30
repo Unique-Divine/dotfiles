@@ -174,12 +174,8 @@ sync:
   set -Eeuo pipefail
   dotfiles_dir={{quote(justfile_directory())}}
   export DOTFILES="${DOTFILES:-$dotfiles_dir}"
-  repo_default="$HOME"
-  if [[ "${DOTFILES%/}" == */boku/dotfiles ]]; then
-    repo_default="${DOTFILES%/}"
-    repo_default="${repo_default%/boku/dotfiles}"
-  fi
-  export REPO="${REPO:-${repo_default:-/}}"
+  source zsh/bashlib.sh
+  export REPO="$(dotfiles_repo_root "$DOTFILES")"
   export BOKU="${BOKU:-${REPO%/}/boku}"
   export BUN_INSTALL="${BUN_INSTALL:-$HOME/.bun}"
   export PATH="$BUN_INSTALL/bin:$HOME/.local/bin:$PATH"
@@ -210,18 +206,11 @@ sync:
   else
     runlog_event step name=i-bash msg=skipped
   fi
-  if ! command -v bun >/dev/null 2>&1; then
-    (
-      export SHELL=/bin/sh
-      curl -fsSL https://bun.com/install | bash
-    )
-    runlog_event step name=bun-bootstrap msg=done
-  fi
+  runlog_step bun-bootstrap just bun-bootstrap
   runlog_step codex-install just codex-install
   runlog_step bun-install bun install
   # Functions and sourced files run unwrapped: wrapping them in runlog_step
   # would turn off set -e inside them and change variable scope.
-  source zsh/bashlib.sh
   main_bash_setup
   runlog_event step name=main-bash-setup msg=done
   source symlinks.sh
@@ -314,16 +303,18 @@ herdr-tmux-register:
       (.[0] | .plugin_root == $root and .source.kind == "local" and
         .enabled == true))
   ' <<<"$existing" >/dev/null; then
-    herdr_tmux=$("$HOME/.local/bin/mise" which herdr-tmux \
-      --tool github:Unique-Divine/dotfiles)
-    install_dir="$(dirname "$(dirname "$herdr_tmux")")"
-    install_root="$(cd -P -- "$install_dir" && pwd -P)/"
-    if jq -e --arg root "$install_root" '
+    mise_bin="$HOME/.local/bin/mise"
+    tool=github:Unique-Divine/dotfiles
+    herdr_tmux=$("$mise_bin" which herdr-tmux --tool "$tool")
+    current="$(cd -P -- "$(dirname "$herdr_tmux")" && pwd -P)/${herdr_tmux##*/}"
+    install_dir=$("$mise_bin" where "$tool")
+    install_dir="$(cd -P -- "$install_dir" && pwd -P)"
+    # The old manifest may outlive the 0.2.0 executable after mise pruning.
+    previous="${install_dir%/*}/0.2.0/herdr-tmux"
+    if jq -e --arg current "$current" --arg previous "$previous" '
       length == 0 or (.[0]
         | [(.actions // [])[], (.panes // [])[] | .command[0]]
-        | length > 0 and all(.[];
-          type == "string" and startswith($root) and
-          (ltrimstr($root) | test("^[^./][^/]*/herdr-tmux$"))))
+        | length > 0 and (all(.[]; . == $current) or all(.[]; . == $previous)))
     ' <<<"$existing" >/dev/null; then
       XDG_DATA_HOME="$plugin_data" "$herdr_tmux" plugin register
       exit 0
@@ -658,6 +649,50 @@ i-jiyuu:
 i-brew:
   brew bundle --file Brewfile
 
+# Install Bun if needed and expose the installed binary to login shells.
+[private]
+bun-bootstrap:
+  #!/usr/bin/env bash
+  set -Eeuo pipefail
+  export BUN_INSTALL="${BUN_INSTALL:-$HOME/.bun}"
+  export PATH="$BUN_INSTALL/bin:$HOME/.local/bin:$PATH"
+  if ! command -v bun >/dev/null 2>&1; then
+    curl -fsSL https://bun.com/install | SHELL=/bin/sh bash
+  fi
+  bun_bin="$BUN_INSTALL/bin/bun"
+  if [[ "$bun_bin" != /* ]]; then
+    bun_bin="$PWD/$bun_bin"
+  fi
+  # A stable private target distinguishes our public link from user links.
+  link="$HOME/.local/bin/bun"
+  managed="$HOME/.local/lib/dotfiles/bun"
+  default_bin="$HOME/.bun/bin/bun"
+  [[ -f "$bun_bin" && -x "$bun_bin" ]] || exit 0
+  current=
+  if [[ -L "$link" ]]; then
+    current="$(readlink "$link")"
+    if [[ "$current" != "$managed" && "$current" != "$default_bin" ]]; then
+      exit 0
+    fi
+  elif [[ -e "$link" ]]; then
+    exit 0
+  fi
+  # The selected executable may itself resolve through either link.
+  [[ ! "$bun_bin" -ef "$link" ]] || exit 0
+  if [[ ! "$bun_bin" -ef "$managed" ]]; then
+    if [[ ( -e "$managed" || -L "$managed" ) &&
+      ( ! -L "$managed" || "$current" != "$managed" ) ]]; then
+      printf 'Bun link target is occupied: %s\n' "$managed" >&2
+      exit 1
+    fi
+    mkdir -p -- "${managed%/*}"
+    ln -sfn -- "$bun_bin" "$managed"
+  fi
+  if [[ "$current" != "$managed" ]]; then
+    mkdir -p -- "${link%/*}"
+    ln -sfn -- "$managed" "$link"
+  fi
+
 # Install baseline Ubuntu/WSL shell dependencies.
 i-bash:
   #!/usr/bin/env bash
@@ -700,12 +735,7 @@ i-bash:
   if ! command -v tailscale >/dev/null 2>&1; then
     curl -fsSL https://tailscale.com/install.sh | sh
   fi
-  if ! command -v bun >/dev/null 2>&1; then
-    (
-      export SHELL=/bin/sh
-      curl -fsSL https://bun.com/install | bash
-    )
-  fi
+  just bun-bootstrap
   bash codex/native.sh --run
   i_bash_cache_dir="${XDG_CACHE_HOME:-$HOME/.cache}/dotfiles"
   mkdir -p "$i_bash_cache_dir"
