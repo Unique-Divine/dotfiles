@@ -233,7 +233,9 @@ sync:
   runlog_step claude-install just claude-install
   runlog_step cursor-install just cursor-install
   runlog_step grok-install just grok-install
-  runlog_step moshi-install just moshi-install
+  # The vendor removes old releases, so a stale pin fails on a machine that
+  # still needs the download. Moshi must never stop the rest of the sync.
+  runlog_step moshi-install just moshi-install || true
   runlog_step ud-install just ud-install
   runlog_step herdr-install just herdr-install --sync
   runlog_step herdr-tmux-register just herdr-tmux-register
