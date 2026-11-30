@@ -117,6 +117,9 @@ just i-brew
 
 # Install and reconcile the workstation tools and settings.
 just sync
+
+# Build and install the Boku, EVM, and CW3 plugins for the core ud CLI.
+(cd "$HOME/boku" && just ud-plugin-install)
 ```
 
 - [ ] Make the `kubectl` installation reproducible in dotfiles.
