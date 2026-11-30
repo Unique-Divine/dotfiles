@@ -3,10 +3,18 @@
 # mise installs pinned CLI tools (gh, ripgrep, just, nvim, ...) from
 # mise/config.toml. Its shims go first so every shell, including agents and
 # non-interactive commands, runs the pinned versions. zshrc re-asserts this
-# after its own PATH edits.
-export PATH="$HOME/.local/share/mise/shims:$PATH"
-export REPO="$HOME"
-export DOTFILES="$REPO/boku/dotfiles"
+# after its own PATH edits. Non-interactive shells also need the user bin
+# directory and the managed Bun package commands.
+export PATH="$HOME/.local/share/mise/shims:$HOME/.local/bin:${BUN_INSTALL_BIN:-${BUN_INSTALL:-$HOME/.bun}/bin}:$PATH"
+
+if [[ -n "${BASH_VERSION:-}" ]]; then
+  # Bash can source this file from a checkout selected by just sync.
+  export REPO="${REPO:-$HOME}"
+  export DOTFILES="${DOTFILES:-$REPO/boku/dotfiles}"
+else
+  export REPO="$HOME"
+  export DOTFILES="$REPO/boku/dotfiles"
+fi
 export SKILLS="$HOME/.cursor/skills"
 export EPICS="$REPO/boku/epics"
 export PASSWORD_STORE_DIR="$REPO/boku/secrets"
@@ -25,8 +33,18 @@ export VISUAL="$EDITOR"
 export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$UID}"
 export SSH_AUTH_SOCK="${XDG_RUNTIME_DIR%/}/ssh-agent.socket"
 
-# pinentry needs a real terminal. $TTY is empty in non-interactive zsh.
-[[ -n "${TTY:-}" ]] && export GPG_TTY="$TTY"
+# pinentry needs a real terminal. $TTY is empty when zsh has no terminal.
+# Agent and script shells get no prompt: pass decrypts from the gpg-agent
+# cache or fails at once instead of hanging on pinentry. Each branch clears
+# the other's variable, since both leak across a terminal started from an
+# agent shell, or an agent started from a terminal.
+if [[ -n "${TTY:-}" ]]; then
+  export GPG_TTY="$TTY"
+  unset PASSWORD_STORE_GPG_OPTS
+else
+  unset GPG_TTY
+  export PASSWORD_STORE_GPG_OPTS="--pinentry-mode error"
+fi
 
 export HUSKY="0" # Husky hooks can get out of hand.
 
@@ -48,4 +66,23 @@ source "$DOTFILES/zsh/bashlib.sh"
 source "$DOTFILES/zsh/aliases.sh"
 # For a full list of active aliases, run `alias`.
 source "$DOTFILES/zsh/quick.sh"
-source "$DOTFILES/env.sh"
+if [[ -f "$DOTFILES/env.sh" ]]; then
+  source "$DOTFILES/env.sh"
+fi
+
+# Fresh Linux Zsh logins skip zshrc, where Linuxbrew normally enters PATH.
+# Run after env.sh so its PATH and GOROOT choices take precedence.
+if [[ -n "${ZSH_VERSION:-}" && "${OSTYPE:-}" == linux* && $- != *i* ]] &&
+    ! command -v go >/dev/null 2>&1; then
+  if [[ -n "${GOROOT:-}" ]]; then
+    if [[ -x "$GOROOT/bin/go" ]]; then
+      export PATH="$PATH:$GOROOT/bin"
+    fi
+  elif [[ -x "/usr/local/go/bin/go" ]]; then
+    export PATH="$PATH:/usr/local/go/bin"
+  elif [[ -x "${GOENV_ROOT:-$HOME/.goenv}/shims/go" ]]; then
+    export PATH="$PATH:${GOENV_ROOT:-$HOME/.goenv}/shims"
+  elif [[ -x "/home/linuxbrew/.linuxbrew/bin/go" ]]; then
+    export PATH="$PATH:/home/linuxbrew/.linuxbrew/bin"
+  fi
+fi

@@ -35,6 +35,7 @@ test-bun:
 # Neovim Lua unit tests; no plugins load.
 test-nvim:
   nvim --headless -u NONE -l nvim/tests/lsp_tooling_test.lua
+  nvim --headless -u NONE -l windows/wsl-cross-hub/nvim-cross-hub-test.lua
 
 alias t := test
 
@@ -120,7 +121,7 @@ gh-rev-install:
   cargo install --path "$gh_rev_dir" --locked --root "$HOME/.local"
   "$HOME/.local/bin/gh-rev" --help >/dev/null
 
-# Install source or a release with --ver VERSION; cache with --get VERSION.
+# Install Herdr source or a release, or check the managed release with --check.
 herdr-install *ARGS:
   bun run herdr-release/install.ts {{ARGS}}
 
@@ -145,22 +146,10 @@ herdr-install-source:
   fi
   herdr_zig="${ZIG:-}"
   if [[ -z "$herdr_zig" ]]; then
-    herdr_machine="$(uname -m)"
-    for herdr_candidate in \
-      "$HOME/.local/share/zig/zig-${herdr_machine}-linux-0.16.0/zig" \
-      /home/linuxbrew/.linuxbrew/opt/zig/bin/zig \
-      /opt/homebrew/opt/zig/bin/zig \
-      /usr/local/opt/zig/bin/zig \
-      "$(command -v zig || true)"; do
-      if [[ -x "$herdr_candidate" ]] && \
-        [[ "$("$herdr_candidate" version)" == 0.16.0 ]]; then
-        herdr_zig="$herdr_candidate"
-        break
-      fi
-    done
+    herdr_zig="$("$HOME/.local/bin/mise" which zig 2>/dev/null || true)"
   fi
   if [[ -z "$herdr_zig" ]] || [[ "$("$herdr_zig" version)" != 0.16.0 ]]; then
-    echo "Zig 0.16.0 is required; run brew install zig@0.16 or set ZIG" >&2
+    echo "Zig 0.16.0 is required; run just mise-install or set ZIG" >&2
     exit 1
   fi
   ZIG="$herdr_zig" cargo install --path herdr --locked --root "$HOME/.local" --force
@@ -183,6 +172,15 @@ sync:
   # Covers the shell bootstrap, global Cargo config, portable Codex, Cursor
   # CLI, Claude Code, and Grok config, and the managed AI skills.
   set -Eeuo pipefail
+  dotfiles_dir={{quote(justfile_directory())}}
+  export DOTFILES="${DOTFILES:-$dotfiles_dir}"
+  repo_default="$HOME"
+  if [[ "${DOTFILES%/}" == */boku/dotfiles ]]; then
+    repo_default="${DOTFILES%/}"
+    repo_default="${repo_default%/boku/dotfiles}"
+  fi
+  export REPO="${REPO:-${repo_default:-/}}"
+  export BOKU="${BOKU:-${REPO%/}/boku}"
   export BUN_INSTALL="${BUN_INSTALL:-$HOME/.bun}"
   export PATH="$BUN_INSTALL/bin:$HOME/.local/bin:$PATH"
   # Each step goes to the Boku run log (ud boku runs show last --tree).
@@ -205,8 +203,9 @@ sync:
   runlog_trap_signals
   i_bash_stamp="${XDG_CACHE_HOME:-$HOME/.cache}/dotfiles/i-bash.stamp"
   i_bash_max_age_seconds=$((24 * 60 * 60))
-  if [[ ! -f "$i_bash_stamp" ]] || (( $(date +%s) \
-    - $(stat --format='%Y' "$i_bash_stamp") >= i_bash_max_age_seconds )); then
+  if [[ ! -f "$i_bash_stamp" || ! -x /usr/bin/bwrap ]] || (( $(date +%s) \
+    - $(stat --format='%Y' "$i_bash_stamp") >= i_bash_max_age_seconds )) ||
+    bash codex/noble-apparmor.sh --needed; then
     runlog_step i-bash just i-bash
   else
     runlog_event step name=i-bash msg=skipped
@@ -232,13 +231,10 @@ sync:
   runlog_step i-jiyuu just i-jiyuu
   runlog_step bun-sync just bun-sync
   runlog_step claude-install just claude-install
+  runlog_step cursor-install just cursor-install
   runlog_step grok-install just grok-install
   runlog_step ud-install just ud-install
-  if ! command -v herdr >/dev/null 2>&1; then
-    runlog_step herdr-install just herdr-install
-  else
-    runlog_event step name=herdr-install msg=skipped
-  fi
+  runlog_step herdr-install just herdr-install --sync
   runlog_step herdr-tmux-register just herdr-tmux-register
   runlog_step i-zinit just i-zinit
   runlog_step gh-rev-install just gh-rev-install
@@ -406,6 +402,11 @@ win-sync:
   rsync -rt --exclude '*.test.ts' --exclude 'audio-capture/ac/' \
     windows/ "$dest/"
   echo "synced windows/ -> $win_home\\dotfiles\\windows"
+  python3 windows/wsl-cross-hub/editor_runtime.py "$PWD" "$dotfiles_root"
+
+# Install the pinned Windows Neovim release and the synced dotfiles config.
+win-neovim-install: win-sync
+  cd /mnt/c && cmd.exe /c '%USERPROFILE%\dotfiles\windows\wsl-cross-hub\client.cmd -Operation editor-install'
 
 # Preview or sync WSL skills and portable MCP entries to native Windows Codex.
 windows-codex-sync *ARGS:
@@ -434,6 +435,32 @@ audio-capture-run *ARGS:
 # Run the audio-capture unit tests against the built exe.
 audio-capture-test:
   cd /mnt/c && "$(wslpath -u "$(cmd.exe /c 'echo %LOCALAPPDATA%' 2>/dev/null | tr -d '\r')")/Programs/audio-capture/audio-capture.exe" --self-test
+
+# Build a self-contained WSL Cross Hub desktop package for this Windows host.
+wsl-cross-hub-desktop-build: (_wsl-cross-hub-desktop "build")
+
+# Install the WSL Cross Hub tray app with per-user Windows shortcuts.
+wsl-cross-hub-desktop-install: (_wsl-cross-hub-desktop "install")
+
+[private]
+_wsl-cross-hub-desktop operation: win-sync
+  #!/usr/bin/env bash
+  set -euo pipefail
+  revision="$(git rev-parse --short=12 HEAD)"
+  if [[ -n "$(git status --porcelain -- windows/wsl-cross-hub)" ]]; then
+    revision="$revision-dirty"
+  fi
+  cd /mnt/c
+  cmd.exe /c "%USERPROFILE%\dotfiles\windows\wsl-cross-hub\{{operation}}-desktop.cmd -SourceRevision $revision"
+
+# Remove the WSL Cross Hub tray app and its shortcuts while keeping state.
+wsl-cross-hub-desktop-uninstall: win-sync
+  cd /mnt/c && cmd.exe /c '%USERPROFILE%\dotfiles\windows\wsl-cross-hub\uninstall-desktop.cmd'
+
+# Measure Linux storage from inside an already-running WSL distro.
+[positional-arguments]
+wsl-cross-hub-guest-report *ARGS:
+  python3 windows/wsl-cross-hub/guest_report.py "$@"
 
 # Generate the ShareX hotkey JSON used by Windows.
 sharex-generate:
@@ -502,6 +529,14 @@ claude-install:
 claude-health:
   bash claude/native.sh --check
 
+# Install or verify the Cursor CLI without signing in.
+cursor-install:
+  bash cursor/native.sh --run
+
+# Verify the Cursor CLI without changing operator settings.
+cursor-health:
+  @bash cursor/native.sh --check
+
 # Install the standalone Codex CLI when it's missing, then verify it runs.
 codex-install:
   bash codex/native.sh --run
@@ -510,24 +545,22 @@ codex-install:
 grok-install:
   bash grok/native.sh --run
 
+# Restore Neovim plugins at the revisions in nvim/lazy-lock.json.
+nvim-lazy-restore:
+  python3 -I nvim/lazy_restore.py
+
 # Restore missing Neovim tools from nvim/mason.lock.
 nvim-mason-restore:
   #!/usr/bin/env bash
   set -Eeuo pipefail
-  export NVM_DIR="${NVM_DIR:-$HOME/.nvm}"
-  if [[ ! -s "$NVM_DIR/nvm.sh" ]]; then
-    printf 'NVM is not installed at %s\n' "$NVM_DIR/nvm.sh" >&2
-    exit 1
-  fi
-  source "$NVM_DIR/nvm.sh"
-  nvm install --lts=krypton
-  nvm alias default lts/krypton
-  nvm use --silent lts/krypton
   if ! command -v go >/dev/null 2>&1; then
-    printf 'Go is not installed or is missing from PATH\n' >&2
+    printf 'Mason needs Go for Delve and gopls. Install Go with just i-brew.\n' >&2
     exit 1
   fi
-  go_root="$(env -u GOROOT go env GOROOT)"
+  if ! go_root="$(env -u GOROOT go env GOROOT)"; then
+    printf 'Could not read GOROOT from go env GOROOT.\n' >&2
+    exit 1
+  fi
   if [[ ! -d "$go_root" ]]; then
     printf 'Go installation root is missing: %s\n' "$go_root" >&2
     exit 1
@@ -595,7 +628,7 @@ grok *ARGS:
 i-zinit:
   bash zsh/zinit-install.sh
 
-# Initialize Jiyuu and refresh it to the latest published main branch.
+# Initialize the pinned Jiyuu submodule and refresh local branches.
 [private]
 i-jiyuu:
   bash zsh/sync-jiyuu.sh
@@ -614,8 +647,15 @@ i-bash:
   # mise (just mise-install).
   # Ask for sudo only when a package is missing, so a set-up machine syncs
   # without a password prompt (and over SSH without a terminal).
-  apt_packages=(build-essential wslu openssh-server ca-certificates gnupg \
-    curl trash-cli clang-format sqlite3 pass unzip)
+  apt_packages=(build-essential openssh-server ca-certificates gnupg \
+    curl trash-cli clang-format sqlite3 pass unzip bubblewrap rsync zsh)
+  source zsh/bashlib.sh
+  if is_wsl >/dev/null; then
+    apt_packages+=(wslu)
+  fi
+  if bash codex/noble-apparmor.sh --needed; then
+    apt_packages+=(apparmor-profiles)
+  fi
   missing=()
   for pkg in "${apt_packages[@]}"; do
     # db:Status-Status is "installed" whatever the selection (install,
@@ -627,8 +667,15 @@ i-bash:
   done
   if (( ${#missing[@]} > 0 )); then
     echo "i-bash: installing ${missing[*]}"
-    sudo apt install -y "${missing[@]}"
+    sudo apt-get update
+    sudo apt-get install -y "${missing[@]}"
   fi
+  if [[ ! -x /usr/bin/bwrap ]]; then
+    echo "i-bash: repairing the Bubblewrap executable"
+    sudo apt-get install -y --reinstall bubblewrap
+    test -x /usr/bin/bwrap
+  fi
+  bash codex/noble-apparmor.sh --apply
   if ! command -v tailscale >/dev/null 2>&1; then
     curl -fsSL https://tailscale.com/install.sh | sh
   fi

@@ -4,29 +4,78 @@
 # Unique Divine linux commands
 # ===================================================
 
-# eza comes from mise (mise/config.toml); exa is archived upstream.
-[[ -n "$(command -v eza)" ]] && alias ls="eza"
-alias la="ls -a"
+# Check for the executable even when a shell alias or function has the same name.
+_dotfiles_has_command() {
+  command -v -- "$1" >/dev/null 2>&1 || return 1
+  if [[ -n "${ZSH_VERSION:-}" ]]; then
+    whence -p -- "$1" >/dev/null 2>&1
+  else
+    type -aP -- "$1" >/dev/null 2>&1
+  fi
+}
 
-# bat comes from mise (mise/config.toml).
-[[ -n "$(command -v bat)" ]] && alias cat="bat"
-# if command -v bat >/dev/null 2>&1; then
-#
-# fi
-# NOTE: This is important - sudo apt install build-essential
-alias rm="trash -v"
+_dotfiles_alias() {
+  local mode="$1" name="$2" expansion="$3" tool current=""
+  shift 3
+  if [[ "$mode" == missing ]] && {
+    alias -- "$name" >/dev/null 2>&1 || typeset -f "$name" >/dev/null 2>&1
+  }; then
+    return 0
+  fi
+  for tool in "$@"; do
+    if ! _dotfiles_has_command "$tool"; then
+      # On reload, remove a stale managed alias and leave local overrides alone.
+      if [[ -n "${ZSH_VERSION:-}" ]]; then
+        current="${aliases[$name]-}"
+      elif (( BASH_VERSINFO[0] >= 4 )); then
+        current="${BASH_ALIASES[$name]-}"
+      fi
+      if [[ "$current" == "$expansion" ]]; then
+        unalias -- "$name"
+      fi
+      return 0
+    fi
+  done
+  # The caller passes the complete alias text.
+  # shellcheck disable=SC2139
+  alias -- "$name=$expansion"
+}
 
-alias vi="nvim"
-alias vim="nvim"
+# Called during shared startup and again after interactive PATH setup.
+_dotfiles_optional_aliases() {
+  local mode="${1:-all}"
+  # eza and bat come from mise.
+  _dotfiles_alias "$mode" ls eza eza
+  _dotfiles_alias "$mode" la "ls -a" ls
+  _dotfiles_alias "$mode" cat bat bat
 
-# vv: short for "vim view". Piping to vv opens stdout in Neovim.
-alias vv="nvim -"
-alias jqvv="jq | nvim -"
+  _dotfiles_alias "$mode" vi nvim nvim
+  _dotfiles_alias "$mode" vim nvim nvim
+  # Piping to vv opens stdout in Neovim.
+  _dotfiles_alias "$mode" vv "nvim -" nvim
+  _dotfiles_alias "$mode" jqvv "jq | nvim -" jq nvim
 
-# Core Unix
-alias grep="rg --color=auto"
-alias diff="diff --color=auto"
-alias df="df -h"
+  _dotfiles_alias "$mode" grep "rg --color=auto" rg
+  _dotfiles_alias "$mode" diff "diff --color=auto" diff
+  _dotfiles_alias "$mode" df "df -h" df
+
+  # Example: start https://google.com
+  _dotfiles_alias "$mode" start "cmd.exe /C start" cmd.exe
+  _dotfiles_alias "$mode" ft focustime focustime
+
+  # tuicr only copies with xclip on X11. bin/xclip uses the Windows clipboard.
+  _dotfiles_alias "$mode" tuicr "XDG_SESSION_TYPE=x11 tuicr" tuicr
+}
+_dotfiles_optional_aliases
+
+_dotfiles_trash_rm() {
+  if ! _dotfiles_has_command trash; then
+    printf '%s\n' 'rm: trash is not installed. No files were removed.' >&2
+    return 127
+  fi
+  command trash -v "$@"
+}
+alias rm=_dotfiles_trash_rm
 
 # Navigate to last directory using single dash, similar to your oil.nvim setup.
 alias -- -='cd -'
@@ -35,9 +84,6 @@ alias -- -='cd -'
 
 alias ess="2>&1"
 
-alias start="cmd.exe /C start"
-# Ex: cmd.exe /C start https://google.com
-
 # Git aliases and editor live in zsh/gitconfig.ini.
 
 # Broadcast tx and open it in vim.
@@ -45,7 +91,6 @@ alias start="cmd.exe /C start"
 # Broadcast tx and save it to "txout.json"
 # alias txout="jq -rcs '.[0].txhash' | { read txhash; sleep 3; nibiru q tx \$txhash | jq '{txhash, height, code, logs, gas_used, gas_wanted, tx}' >> txout.json}"
 
-alias ft="focustime" # 2026-03-04
 # The shared Codex daemon keeps the environment of its first pane. Use a local
 # process inside Herdr so SessionStart hooks report to the launching pane.
 unalias codex 2>/dev/null || true
@@ -68,8 +113,11 @@ function codex {
 
 # Keep `cursor` on the CLI. `agent update` rewrites ~/.local/bin/cursor
 # as an IDE-forwarding shim.
-alias cursor=agent
-
-# tuicr copies with `xclip` only when XDG_SESSION_TYPE=x11; bin/xclip sends
-# that to the Windows clipboard. See "xclip replacement" in README.md.
-alias tuicr="XDG_SESSION_TYPE=x11 tuicr"
+_dotfiles_cursor_cli() {
+  if ! _dotfiles_has_command agent; then
+    printf '%s\n' 'cursor: agent is not installed. Install the Cursor CLI.' >&2
+    return 127
+  fi
+  command agent "$@"
+}
+alias cursor=_dotfiles_cursor_cli

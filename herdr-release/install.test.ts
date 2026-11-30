@@ -1,8 +1,9 @@
 import { afterEach, expect, test } from "bun:test"
 import { createHash } from "node:crypto"
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
+import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
+import { fileURLToPath } from "node:url"
 
 import {
   ASSETS,
@@ -27,18 +28,21 @@ async function temp() {
   return p
 }
 const asset = "herdr-linux-x86_64"
-const binary =
-  '#!/bin/sh\nif [ "$1" = "--version" ]; then echo "herdr 0.9.4"; fi\n'
-function fixture() {
-  const hash = createHash("sha256").update(binary).digest("hex")
+function versionScript(version: string): string {
+  return `#!/bin/sh\nif [ "$1" = "--version" ]; then echo "herdr ${version}"; fi\n`
+}
+const binary = versionScript("0.9.4")
+function fixture(version = "0.9.4", name = asset): Record<string, string> {
+  const executable = versionScript(version)
+  const hash = createHash("sha256").update(executable).digest("hex")
   return {
-    [asset]: binary,
-    "checksums.txt": `${hash}  ${asset}\n`,
+    [name]: executable,
+    "checksums.txt": `${hash}  ${name}\n`,
     "release-metadata.json": JSON.stringify({
-      version: "0.9.4",
-      tag: "herdr-ud/v0.9.4",
+      version,
+      tag: `herdr-ud/v${version}`,
       commit: "a".repeat(40),
-      assets: { [asset]: hash },
+      assets: { [name]: hash },
     }),
   }
 }
@@ -96,6 +100,59 @@ test("platform selection", () => {
     }
   expect(() => platformAsset("win32", "x64")).toThrow()
   expect(() => platformAsset("linux", "ia32")).toThrow()
+})
+test("managed sync replaces stale or foreign files without reinstalling a match", async () => {
+  const root = await temp()
+  const version = "0.9.7"
+  const asset = platformAsset()
+  const cacheRoot = join(root, "cache")
+  const release = join(cacheRoot, "herdr-ud", version, asset)
+  const managedBin = join(root, ".local/bin")
+  const destination = join(managedBin, "herdr")
+  const shadowBin = join(root, "shadow")
+  const shadow = join(shadowBin, "herdr")
+  await mkdir(release, { recursive: true })
+  await mkdir(managedBin, { recursive: true })
+  await mkdir(shadowBin)
+  for (const [name, content] of Object.entries(fixture(version, asset)))
+    await writeFile(join(release, name), content)
+
+  const script = fileURLToPath(new URL("./install.ts", import.meta.url))
+  const invoke = (mode: string, path = managedBin) =>
+    Bun.spawnSync([process.execPath, script, mode], {
+      env: { HOME: root, PATH: `${path}:/usr/bin:/bin`, XDG_CACHE_HOME: cacheRoot },
+    })
+  for (const existing of [
+    null,
+    versionScript("0.9.6"),
+    `${versionScript(version)}# same version from a different build\n`,
+  ]) {
+    if (existing !== null) {
+      await writeFile(destination, existing, { mode: 0o755 })
+    }
+    const missingOrStale = invoke("--check")
+    expect(missingOrStale.exitCode).toBe(1)
+    expect(missingOrStale.stderr.toString()).toContain("Run just sync")
+    expect(invoke("--sync").exitCode).toBe(0)
+    expect(await readFile(destination, "utf8")).toBe(versionScript(version))
+  }
+  const installed = await stat(destination)
+  expect(invoke("--sync").exitCode).toBe(0)
+  expect((await stat(destination)).ino).toBe(installed.ino)
+  expect(invoke("--check").exitCode).toBe(0)
+
+  await writeFile(shadow, versionScript("0.9.6"), { mode: 0o755 })
+  for (const mode of ["--check", "--sync"]) {
+    const shadowed = invoke(mode, `${shadowBin}:${managedBin}`)
+    expect(shadowed.exitCode).toBe(1)
+    expect(shadowed.stderr.toString()).toContain(`PATH selects ${shadow}`)
+  }
+  expect(await readFile(shadow, "utf8")).toBe(versionScript("0.9.6"))
+
+  await rm(release, { recursive: true })
+  const noCache = invoke("--check")
+  expect(noCache.exitCode).toBe(1)
+  expect(noCache.stderr.toString()).toContain("release cache unavailable")
 })
 test("HTTP download, cache reuse, repair, atomic installation", async () => {
   const root = await temp()
@@ -214,7 +271,7 @@ test("prepare CLI records the candidate commit without publishing", async () => 
   )
 })
 test("just forwards flags", async () => {
-  for (const args of [[], ["--ver", "source"], ["--get", "0.9.4"]]) {
+  for (const args of [[], ["--ver", "source"], ["--get", "0.9.4"], ["--check"], ["--sync"]]) {
     const p = Bun.spawn(["just", "--dry-run", "herdr-install", ...args], {
       stdout: "pipe",
       stderr: "pipe",
