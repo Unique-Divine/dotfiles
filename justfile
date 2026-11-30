@@ -303,16 +303,18 @@ herdr-tmux-register:
       (.[0] | .plugin_root == $root and .source.kind == "local" and
         .enabled == true))
   ' <<<"$existing" >/dev/null; then
-    herdr_tmux=$("$HOME/.local/bin/mise" which herdr-tmux \
-      --tool github:Unique-Divine/dotfiles)
-    install_dir="$(dirname "$(dirname "$herdr_tmux")")"
-    install_root="$(cd -P -- "$install_dir" && pwd -P)/"
-    if jq -e --arg root "$install_root" '
+    mise_bin="$HOME/.local/bin/mise"
+    tool=github:Unique-Divine/dotfiles
+    herdr_tmux=$("$mise_bin" which herdr-tmux --tool "$tool")
+    current="$(cd -P -- "$(dirname "$herdr_tmux")" && pwd -P)/${herdr_tmux##*/}"
+    install_dir=$("$mise_bin" where "$tool")
+    install_dir="$(cd -P -- "$install_dir" && pwd -P)"
+    # The old manifest may outlive the 0.2.0 executable after mise pruning.
+    previous="${install_dir%/*}/0.2.0/herdr-tmux"
+    if jq -e --arg current "$current" --arg previous "$previous" '
       length == 0 or (.[0]
         | [(.actions // [])[], (.panes // [])[] | .command[0]]
-        | length > 0 and all(.[];
-          type == "string" and startswith($root) and
-          (ltrimstr($root) | test("^[^./][^/]*/herdr-tmux$"))))
+        | length > 0 and (all(.[]; . == $current) or all(.[]; . == $previous)))
     ' <<<"$existing" >/dev/null; then
       XDG_DATA_HOME="$plugin_data" "$herdr_tmux" plugin register
       exit 0

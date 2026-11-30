@@ -171,6 +171,12 @@ type = "plugin_action"
 command = "unique-divine.herdr-tmux.focus-agent"
 description = "select agent by number"
 
+[[keys.command]]
+key = "prefix+t"
+type = "plugin_action"
+command = "unique-divine.herdr-tmux.reorder-tabs"
+description = "reorder tabs"
+
 # Legacy indexed shortcut config is still parsed for compatibility.
 # Prefer switch_tab, switch_workspace, and focus_agent for new configs.
 # [keys.indexed]
