@@ -16,16 +16,22 @@ pinned release on every Linux machine and keeps its systemd user service
    `cdn.getmoshi.app`, compare its SHA-256 with the hash in `pin.ts`, check
    that the binary reports the pinned version, and replace the installed
    binary. Add the `moshi` link beside it when nothing holds that name.
-3. If the service is stopped or disabled, run `moshi-hook service install`.
-   If the binary was replaced under a running service, restart the service.
-4. Fail unless `moshi-hook.service` is active.
+3. If `moshi-hook set auto-update` reports `auto`, set it to `ask`. Since
+   0.4.34 the daemon installs new releases by default, which would trade
+   versions with the pin on every sync. With `ask` the app reports a new
+   release, and the pin decides which one runs. A value of `off` is kept.
+4. If the service is stopped or disabled, run `moshi-hook service install`.
+   If the running daemon is a binary that has been replaced, restart the
+   service.
+5. Fail unless `moshi-hook.service` is active.
 
 A second run changes nothing and downloads nothing. `just moshi-health`
 prints the same plan without changing anything and exits 1 when
-`just moshi-install` has work to do.
+`just moshi-install` has work to do. A failure is recorded in the run log
+and printed, but does not stop the rest of `just sync`.
 
 The vendor's install script is never run, so sync does not prompt for the
-first-run settings. To change them, run `moshi-hook set`.
+first-run settings. To answer that prompt, run `moshi-hook set --first-run`.
 
 ## What Stays Manual
 
@@ -53,5 +59,4 @@ machine that still needs the download, so bump it when that happens:
 3. Run `just sync` on each machine.
 
 Sync replaces any other version with the pin, including one installed by
-`moshi-hook update`. Leave `moshi-hook set auto-update` at `ask` or `off`,
-or the daemon and sync will keep replacing each other's version.
+`moshi-hook update` or by a one-tap update from the app.

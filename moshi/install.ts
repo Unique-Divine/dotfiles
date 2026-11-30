@@ -9,6 +9,9 @@
  * there, and puts the binary in ~/.local/bin. It never runs the vendor's
  * install script.
  *
+ * The daemon's `auto-update` setting is moved from `auto` to `ask`, so the
+ * daemon reports new releases and the pin decides which one runs.
+ *
  * It never pairs the host (`moshi-hook host setup`, `moshi-hook pair`) and
  * never writes agent hook configs (`moshi-hook install`). Those stay manual.
  *
@@ -22,6 +25,7 @@ import {
   mkdir,
   mkdtemp,
   readFile,
+  readlink,
   rename,
   rm,
   symlink,
@@ -45,6 +49,10 @@ export interface HostState {
   installedVersion: string | null
   serviceActive: boolean
   serviceEnabled: boolean
+  /** The running daemon is a moshi-hook file that has since been replaced. */
+  serviceStale: boolean
+  /** `moshi-hook set auto-update` value; null if the binary cannot say. */
+  autoUpdate: string | null
 }
 
 export type Plan =
@@ -58,6 +66,8 @@ export type Plan =
       serviceInstall: boolean
       /** Restart a running service so it leaves the replaced binary. */
       restart: boolean
+      /** Stop the daemon from installing releases other than the pin. */
+      holdUpdates: boolean
     }
 
 /** Release archive for this host, or null where sync does not manage Moshi. */
@@ -94,13 +104,18 @@ export function planMoshi(pin: MoshiPin, host: HostState): Plan {
     // `service install` runs `enable --now`, which leaves a running service
     // on the old binary, so an upgrade needs its own restart.
     serviceInstall: !host.serviceActive || !host.serviceEnabled,
-    restart: install && host.serviceActive,
+    // A stale daemon is what an interrupted earlier run leaves behind.
+    restart: host.serviceActive && (install || host.serviceStale),
+    // Since 0.4.34 the daemon installs new releases by default, which would
+    // trade versions with the pin on every sync. A new install is checked
+    // again once the pinned binary can report its setting.
+    holdUpdates: host.autoUpdate === "auto",
   }
 }
 
 export function needsWork(plan: Plan): boolean {
   return plan.kind === "apply" &&
-    (plan.install || plan.serviceInstall || plan.restart)
+    (plan.install || plan.serviceInstall || plan.restart || plan.holdUpdates)
 }
 
 export function describePlan(pin: MoshiPin, host: HostState, plan: Plan): string[] {
@@ -111,6 +126,9 @@ export function describePlan(pin: MoshiPin, host: HostState, plan: Plan): string
     lines.push(`moshi-hook: install ${pin.version} (installed: ${from})`)
   } else {
     lines.push(`moshi-hook: ${pin.version} is installed`)
+  }
+  if (plan.holdUpdates) {
+    lines.push("moshi-hook: set auto-update from auto to ask")
   }
   if (plan.serviceInstall) {
     lines.push(`${serviceUnit}: install and start`)
@@ -185,18 +203,47 @@ function installedVersion(ctx: Context, bin: string): string | null {
   return result.code === 0 ? parseVersion(result.stdout) : null
 }
 
-export function readHost(ctx: Context, platform: string, arch: string): HostState {
+/** Reads `auto` out of the first line, `auto-update: auto`. */
+export function parseAutoUpdate(output: string): string | null {
+  const match = /^auto-update:\s*(\S+)\s*$/m.exec(output)
+  return match ? match[1] : null
+}
+
+function autoUpdate(ctx: Context): string | null {
+  const result = exec(ctx, [ctx.bin, "set", "auto-update"])
+  return result.code === 0 ? parseAutoUpdate(result.stdout) : null
+}
+
+/** True when the unit's main process runs a since-replaced ctx.bin. */
+async function serviceStale(ctx: Context): Promise<boolean> {
+  const shown = systemctl(ctx, "show", "-p", "MainPID", "--value", serviceUnit)
+  const pid = Number(shown.stdout.trim())
+  if (shown.code !== 0 || !Number.isInteger(pid) || pid <= 0) return false
+  try {
+    return (await readlink(`/proc/${pid}/exe`)) === `${ctx.bin} (deleted)`
+  } catch {
+    return false
+  }
+}
+
+export async function readHost(
+  ctx: Context, platform: string, arch: string,
+): Promise<HostState> {
   const linux = platform === "linux"
   const systemdUser = linux && systemctl(ctx, "show-environment").code === 0
+  const version = linux ? installedVersion(ctx, ctx.bin) : null
+  const serviceActive =
+    systemdUser && systemctl(ctx, "is-active", "--quiet", serviceUnit).code === 0
   return {
     platform,
     arch,
     systemdUser,
-    installedVersion: linux ? installedVersion(ctx, ctx.bin) : null,
-    serviceActive:
-      systemdUser && systemctl(ctx, "is-active", "--quiet", serviceUnit).code === 0,
+    installedVersion: version,
+    serviceActive,
     serviceEnabled:
       systemdUser && systemctl(ctx, "is-enabled", "--quiet", serviceUnit).code === 0,
+    serviceStale: serviceActive && (await serviceStale(ctx)),
+    autoUpdate: systemdUser && version ? autoUpdate(ctx) : null,
   }
 }
 
@@ -285,7 +332,7 @@ export async function ensureMoshi(
     bin: join(binDir, "moshi-hook"),
     log: options.log ?? ((line: string) => console.log(line)),
   }
-  const host = readHost(
+  const host = await readHost(
     ctx, options.platform ?? process.platform, options.arch ?? process.arch,
   )
   const plan = planMoshi(ctx.pin, host)
@@ -298,6 +345,10 @@ export async function ensureMoshi(
   }
   if (plan.install) await installBinary(ctx, plan.asset)
   await linkAlias(ctx)
+  if (plan.holdUpdates || (plan.install && autoUpdate(ctx) === "auto")) {
+    must(ctx, [ctx.bin, "set", "auto-update", "ask"])
+    if (!plan.holdUpdates) ctx.log("moshi-hook: set auto-update from auto to ask")
+  }
   if (plan.serviceInstall) must(ctx, [ctx.bin, "service", "install"])
   if (plan.restart) must(ctx, ["systemctl", "--user", "restart", serviceUnit])
   if (systemctl(ctx, "is-active", "--quiet", serviceUnit).code !== 0) {
