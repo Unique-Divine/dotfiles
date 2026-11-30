@@ -190,8 +190,7 @@ if (!$function) { throw 'Missing adapter rollback function.' }
 $calls = [Collections.Generic.List[string]]::new()
 function Disable-ScheduledTask {
     [CmdletBinding()] param($TaskName, $TaskPath)
-    $calls.Add('disable')
-    throw 'disable failed'
+    throw 'Rollback must leave the boot registration enabled.'
 }
 function Stop-ScheduledTask {
     [CmdletBinding()] param($TaskName, $TaskPath)
@@ -211,12 +210,118 @@ function Start-ScheduledTask {
 }
 
 $errors = @(Restore-AdapterTask 'adapter' $true '<old/>' $true)
-if (($calls -join ',') -cne 'disable,stop,register,start') {
+if (($calls -join ',') -cne 'stop,register,start') {
     throw "Unexpected rollback operations: $($calls -join ',')"
 }
-if ($errors.Count -ne 2 -or $errors[0] -notlike '*disable failed*' -or $errors[1] -notlike '*stop failed*') {
+if ($errors.Count -ne 1 -or $errors[0] -notlike '*stop failed*') {
     throw "Unexpected rollback diagnostics: $($errors -join ',')"
 }
+""",
+    )
+    assert result.returncode == 0, result.stderr
+
+
+def test_interrupted_adapter_upgrade_retries_previous_task_restore(
+    windows_shell: tuple[Path, str, Path],
+) -> None:
+    result = run_script(
+        windows_shell,
+        r"""
+$installer = Join-Path $sourceRoot 'install-tailnet-api.ps1'
+$parseErrors = $null
+$syntax = [Management.Automation.Language.Parser]::ParseFile(
+    $installer, [ref]$null, [ref]$parseErrors
+)
+if ($parseErrors.Count) { throw ($parseErrors | Out-String) }
+foreach ($name in @('Restore-AdapterTask', 'Restore-SavedAdapterTask')) {
+    $function = $syntax.Find({
+        param($node)
+        $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq $name
+    }, $false)
+    if (!$function) { throw "Missing installer function: $name" }
+    . ([scriptblock]::Create($function.Extent.Text))
+}
+
+$receiptPath = Join-Path ([IO.Path]::GetTempPath()) ([Guid]::NewGuid().ToString('N'))
+$state = 'C:\fixture\CrossHub'
+$owner = 'S-1-5-21-1-2-3-1001'
+$calls = [Collections.Generic.List[string]]::new()
+function Assert-PrivateItem($Path, $OwnerSid, $Directory) {
+    if ($Path -cne $receiptPath -or $OwnerSid -cne 'S-1-5-32-544' -or $Directory) {
+        throw 'The saved registration must be in administrator-private storage.'
+    }
+}
+function Stop-ScheduledTask {
+    [CmdletBinding()] param($TaskName, $TaskPath)
+    $calls.Add('stop')
+}
+function Register-ScheduledTask {
+    [CmdletBinding()] param($TaskName, $TaskPath, $Xml, [switch]$Force)
+    if ($TaskName -cne 'adapter' -or $Xml -cne '<old/>' -or !$Force) {
+        throw 'The previous registration was not restored.'
+    }
+    $calls.Add('register')
+    if ($failRestore) { throw 'fixture registration failure' }
+}
+function Start-ScheduledTask {
+    [CmdletBinding()] param($TaskName, $TaskPath)
+    $calls.Add('start')
+}
+
+$saved = @{ state_dir = $state; owner_sid = $owner; was_running = $true; xml = '<old/>' }
+$json = $saved | ConvertTo-Json -Compress
+[IO.File]::WriteAllText($receiptPath, $json)
+try {
+    try {
+        Restore-SavedAdapterTask $receiptPath 'adapter' $state 'S-1-5-21-1-2-3-1002' $true
+        throw 'Accepted a rollback for a different owner.'
+    } catch {
+        if ($_.Exception.Message -notlike '*does not match this installation*') { throw }
+    }
+    if ($calls.Count -or [IO.File]::ReadAllText($receiptPath) -cne $json) {
+        throw 'Rejecting the receipt changed the task or receipt.'
+    }
+
+    $failRestore = $true
+    try {
+        Restore-SavedAdapterTask $receiptPath 'adapter' $state $owner $true
+        throw 'Expected the first restoration to fail.'
+    } catch {
+        if ($_.Exception.Message -notlike '*fixture registration failure*') { throw }
+    }
+    if ([IO.File]::ReadAllText($receiptPath) -cne $json) { throw 'Lost the retry receipt.' }
+
+    $failRestore = $false
+    Restore-SavedAdapterTask $receiptPath 'adapter' $state $owner $true
+    if ([IO.File]::Exists($receiptPath) -or ($calls -join ',') -cne 'stop,register,stop,register,start') {
+        throw "Unexpected rollback operations: $($calls -join ',')"
+    }
+} finally {
+    [IO.File]::Delete($receiptPath)
+}
+""",
+    )
+    assert result.returncode == 0, result.stderr
+
+
+def test_adapter_upgrade_and_rollback_leave_boot_registration_enabled(
+    windows_shell: tuple[Path, str, Path],
+) -> None:
+    result = run_script(
+        windows_shell,
+        r"""
+$installer = Join-Path $sourceRoot 'install-tailnet-api.ps1'
+$parseErrors = $null
+$syntax = [Management.Automation.Language.Parser]::ParseFile(
+    $installer, [ref]$null, [ref]$parseErrors
+)
+if ($parseErrors.Count) { throw ($parseErrors | Out-String) }
+$disable = $syntax.Find({
+    param($node)
+    $node -is [Management.Automation.Language.CommandAst] -and
+        $node.GetCommandName() -eq 'Disable-ScheduledTask'
+}, $true)
+if ($disable) { throw 'Stopping the old process must leave its boot task enabled.' }
 """,
     )
     assert result.returncode == 0, result.stderr
