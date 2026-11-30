@@ -235,6 +235,11 @@ standalone CLI with OpenAI's installer when it's missing
 Use `just cursor-install` to repair it and `just cursor-health` to check
 the executable without signing in. See [Cursor CLI Config](cursor/README.md).
 
+On Linux, `just sync` installs the pinned
+[moshi-hook](https://getmoshi.app/docs/install-moshi-hook) and keeps its
+systemd user service running. Pairing the host and writing agent hook
+configs stay manual. See [Moshi Hook](moshi/README.md).
+
 Ubuntu's `just i-bash` installs the system Bubblewrap package for Codex.
 On Ubuntu 24.04 with AppArmor active and the stock user namespace restriction
 enabled, `just sync` enables Ubuntu's scoped Bubblewrap profile if the host has
