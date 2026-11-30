@@ -204,7 +204,8 @@ sync:
   i_bash_stamp="${XDG_CACHE_HOME:-$HOME/.cache}/dotfiles/i-bash.stamp"
   i_bash_max_age_seconds=$((24 * 60 * 60))
   if [[ ! -f "$i_bash_stamp" || ! -x /usr/bin/bwrap ]] || (( $(date +%s) \
-    - $(stat --format='%Y' "$i_bash_stamp") >= i_bash_max_age_seconds )); then
+    - $(stat --format='%Y' "$i_bash_stamp") >= i_bash_max_age_seconds )) ||
+    bash codex/noble-apparmor.sh --needed; then
     runlog_step i-bash just i-bash
   else
     runlog_event step name=i-bash msg=skipped
@@ -230,6 +231,7 @@ sync:
   runlog_step i-jiyuu just i-jiyuu
   runlog_step bun-sync just bun-sync
   runlog_step claude-install just claude-install
+  runlog_step cursor-install just cursor-install
   runlog_step grok-install just grok-install
   runlog_step ud-install just ud-install
   runlog_step herdr-install just herdr-install --sync
@@ -527,6 +529,14 @@ claude-install:
 claude-health:
   bash claude/native.sh --check
 
+# Install or verify the Cursor CLI without signing in.
+cursor-install:
+  bash cursor/native.sh --run
+
+# Verify the Cursor CLI without changing operator settings.
+cursor-health:
+  @bash cursor/native.sh --check
+
 # Install the standalone Codex CLI when it's missing, then verify it runs.
 codex-install:
   bash codex/native.sh --run
@@ -534,6 +544,10 @@ codex-install:
 # Install the Grok CLI when it's missing, then verify it runs.
 grok-install:
   bash grok/native.sh --run
+
+# Restore Neovim plugins at the revisions in nvim/lazy-lock.json.
+nvim-lazy-restore:
+  python3 -I nvim/lazy_restore.py
 
 # Restore missing Neovim tools from nvim/mason.lock.
 nvim-mason-restore:
@@ -639,6 +653,9 @@ i-bash:
   if is_wsl >/dev/null; then
     apt_packages+=(wslu)
   fi
+  if bash codex/noble-apparmor.sh --needed; then
+    apt_packages+=(apparmor-profiles)
+  fi
   missing=()
   for pkg in "${apt_packages[@]}"; do
     # db:Status-Status is "installed" whatever the selection (install,
@@ -658,6 +675,7 @@ i-bash:
     sudo apt-get install -y --reinstall bubblewrap
     test -x /usr/bin/bwrap
   fi
+  bash codex/noble-apparmor.sh --apply
   if ! command -v tailscale >/dev/null 2>&1; then
     curl -fsSL https://tailscale.com/install.sh | sh
   fi

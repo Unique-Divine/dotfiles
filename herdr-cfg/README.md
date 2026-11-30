@@ -1,4 +1,4 @@
-# Herdr configuration
+# Herdr Configuration
 
 `config.toml` is the managed Herdr configuration. The dotfiles link script
 places it at `~/.config/herdr/config.toml`; Herdr session state and logs remain
@@ -31,12 +31,11 @@ inside Herdr. Explicit remote connections and the `codex agents` overview keep
 their required daemon behavior. A new chat gets its session ID when the first
 prompt starts; an untouched welcome screen has no conversation to restore.
 
-Build and install the vendored fork with `just herdr-install` from the
-dotfiles root. It requires Zig 0.16.0, available through `brew install zig@0.16`
-or the `ZIG` environment variable. Avoid `herdr update`, which replaces the
-custom binary with an upstream release.
-For cached downloads and versioned installation, see
-[Herdr releases](../herdr-release/README.md).
+`just sync` installs the pinned fork release. Run `just herdr-install --check`
+from the dotfiles root to verify the installed binary against the release for
+this platform. Run `just herdr-install-source` to build the fork in the current
+checkout. Source builds require Zig 0.16.0. See
+[Herdr Releases](../herdr-release/README.md) for versioned installs.
 
 ## Replace a running server
 
@@ -171,6 +170,40 @@ They validate the selected pane or agent before focusing it.
   and `herdr tab move` for scripts that operate on tab IDs.
 - Press `Ctrl-b Shift+a` for the fork's native agent-only navigator. The
   unshifted `Ctrl-b a` opens the numbered plugin picker.
+
+### Use the Shortcuts Over SSH
+
+From a standalone terminal, including a phone terminal, attach with
+`ssh -t googlebox herdr --session googlebox`. Press Ctrl+B once, then `a`
+or `A`. From inside a local Herdr pane, press Ctrl+B twice before the
+shortcut. The outer Herdr uses the first press to enter prefix mode and
+passes the second press to the SSH terminal.
+
+The current fork's native SSH client uses the endpoint's keymap by default,
+including its tab numbering and custom shortcuts.
+
+```bash
+herdr --remote googlebox --session googlebox
+```
+
+Use `--remote-keybindings local` to keep your client shortcuts. Use
+`--remote-keybindings server` explicitly when attaching from a release that
+defaults to local keybindings.
+
+If `Ctrl-b a` appears to do nothing even from a standalone terminal, run these
+commands on the endpoint. The action list should include
+`unique-divine.herdr-tmux.focus-agent`. The numbered picker closes immediately
+when the session has no agents. The native `Ctrl-b A` picker displays an empty
+list in the same session.
+
+```bash
+herdr --session googlebox plugin action list
+herdr --session googlebox agent list
+```
+
+The laptop's lowercase `Ctrl-b t` opens the tab editor.
+[Issue #226](https://github.com/Unique-Divine/dotfiles/issues/226) tracks the
+plugin release and binding for managed installs.
 
 For local development, `--socket-path`, `--tab-id`, and `--pane-id` override
 Herdr's injected environment.

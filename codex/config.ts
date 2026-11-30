@@ -16,7 +16,7 @@ import { changedKeyPaths, formatKeyChanges } from "../configDiff.ts"
 export const dotfileConfig = {
   personality: "pragmatic",
   approvals_reviewer: "user",
-  model: "gpt-6-luna",
+  model: "gpt-6.2-sol",
   model_reasoning_effort: "medium",
   approval_policy: "never",
   sandbox_mode: "danger-full-access",

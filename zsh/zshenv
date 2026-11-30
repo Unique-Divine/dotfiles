@@ -3,8 +3,10 @@
 # mise installs pinned CLI tools (gh, ripgrep, just, nvim, ...) from
 # mise/config.toml. Its shims go first so every shell, including agents and
 # non-interactive commands, runs the pinned versions. zshrc re-asserts this
-# after its own PATH edits.
-export PATH="$HOME/.local/share/mise/shims:$PATH"
+# after its own PATH edits. Non-interactive shells also need the user bin
+# directory and the managed Bun package commands.
+export PATH="$HOME/.local/share/mise/shims:$HOME/.local/bin:${BUN_INSTALL_BIN:-${BUN_INSTALL:-$HOME/.bun}/bin}:$PATH"
+
 if [[ -n "${BASH_VERSION:-}" ]]; then
   # Bash can source this file from a checkout selected by just sync.
   export REPO="${REPO:-$HOME}"
@@ -66,4 +68,21 @@ source "$DOTFILES/zsh/aliases.sh"
 source "$DOTFILES/zsh/quick.sh"
 if [[ -f "$DOTFILES/env.sh" ]]; then
   source "$DOTFILES/env.sh"
+fi
+
+# Fresh Linux Zsh logins skip zshrc, where Linuxbrew normally enters PATH.
+# Run after env.sh so its PATH and GOROOT choices take precedence.
+if [[ -n "${ZSH_VERSION:-}" && "${OSTYPE:-}" == linux* && $- != *i* ]] &&
+    ! command -v go >/dev/null 2>&1; then
+  if [[ -n "${GOROOT:-}" ]]; then
+    if [[ -x "$GOROOT/bin/go" ]]; then
+      export PATH="$PATH:$GOROOT/bin"
+    fi
+  elif [[ -x "/usr/local/go/bin/go" ]]; then
+    export PATH="$PATH:/usr/local/go/bin"
+  elif [[ -x "${GOENV_ROOT:-$HOME/.goenv}/shims/go" ]]; then
+    export PATH="$PATH:${GOENV_ROOT:-$HOME/.goenv}/shims"
+  elif [[ -x "/home/linuxbrew/.linuxbrew/bin/go" ]]; then
+    export PATH="$PATH:/home/linuxbrew/.linuxbrew/bin"
+  fi
 fi

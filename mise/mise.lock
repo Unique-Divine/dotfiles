@@ -195,35 +195,35 @@ url_api = "https://api.github.com/repos/Unique-Divine/dotfiles/releases/assets/7
 provenance = "github-attestations"
 
 [[tools."github:Unique-Divine/jiyuu"]]
-version = "0.14.4"
+version = "0.14.6"
 backend = "github:Unique-Divine/jiyuu"
-specifiers = ["0.14.4"]
+specifiers = ["0.14.6"]
 
 [tools."github:Unique-Divine/jiyuu".options]
 version_prefix = "mori/v"
 
 [tools."github:Unique-Divine/jiyuu"."platforms.linux-arm64"]
-checksum = "sha256:db5f8ff740bd7007bf7929fb56f760f673161cf8faae871b1d8f91a3c9ad8809"
-url = "https://github.com/Unique-Divine/jiyuu/releases/download/mori/v0.14.4/mori-0.14.4-linux-arm64.tar.gz"
-url_api = "https://api.github.com/repos/Unique-Divine/jiyuu/releases/assets/788126573"
+checksum = "sha256:e200c94308546b07a4743adf89ad66c24ded9bab8afaa2540b57c41e03caa485"
+url = "https://github.com/Unique-Divine/jiyuu/releases/download/mori/v0.14.6/mori-0.14.6-linux-arm64.tar.gz"
+url_api = "https://api.github.com/repos/Unique-Divine/jiyuu/releases/assets/810573703"
 provenance = "github-attestations"
 
 [tools."github:Unique-Divine/jiyuu"."platforms.linux-x64"]
-checksum = "sha256:202b222eedcb7ffc96212167caaa8c3af21ff8c409543a27e8a0a101325be518"
-url = "https://github.com/Unique-Divine/jiyuu/releases/download/mori/v0.14.4/mori-0.14.4-linux-x64.tar.gz"
-url_api = "https://api.github.com/repos/Unique-Divine/jiyuu/releases/assets/788126577"
+checksum = "sha256:4fe9d2e786a8b23615fa5bc5ceecbf4708f66be0a2b589d1d087d854e8752460"
+url = "https://github.com/Unique-Divine/jiyuu/releases/download/mori/v0.14.6/mori-0.14.6-linux-x64.tar.gz"
+url_api = "https://api.github.com/repos/Unique-Divine/jiyuu/releases/assets/810573705"
 provenance = "github-attestations"
 
 [tools."github:Unique-Divine/jiyuu"."platforms.macos-arm64"]
-checksum = "sha256:8dba90e4fd0868e661fdf97d78cf1364444c9a0cad0dcce606cb4f1ff00524bd"
-url = "https://github.com/Unique-Divine/jiyuu/releases/download/mori/v0.14.4/mori-0.14.4-darwin-arm64.tar.gz"
-url_api = "https://api.github.com/repos/Unique-Divine/jiyuu/releases/assets/788126581"
+checksum = "sha256:3070ae3315fb82ddef66dd7eea0c14238d5b890435a66663fc98a6f475e6eaa6"
+url = "https://github.com/Unique-Divine/jiyuu/releases/download/mori/v0.14.6/mori-0.14.6-darwin-arm64.tar.gz"
+url_api = "https://api.github.com/repos/Unique-Divine/jiyuu/releases/assets/810573702"
 provenance = "github-attestations"
 
 [tools."github:Unique-Divine/jiyuu"."platforms.macos-x64"]
-checksum = "sha256:b34eebe3d821e37500f781ac0833ca36c8e8bb653edcd86700aa24c2e9574c89"
-url = "https://github.com/Unique-Divine/jiyuu/releases/download/mori/v0.14.4/mori-0.14.4-darwin-x64.tar.gz"
-url_api = "https://api.github.com/repos/Unique-Divine/jiyuu/releases/assets/788126589"
+checksum = "sha256:c9d134be3cac7ee23634647d99a6e2d45d607d66a0dd87a85173dd76ed76259b"
+url = "https://github.com/Unique-Divine/jiyuu/releases/download/mori/v0.14.6/mori-0.14.6-darwin-x64.tar.gz"
+url_api = "https://api.github.com/repos/Unique-Divine/jiyuu/releases/assets/810573699"
 provenance = "github-attestations"
 
 [[tools."github:mbrt/gmailctl"]]

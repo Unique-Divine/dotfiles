@@ -78,6 +78,9 @@ for native build and publishing rules.
 
 ## Quick Setup
 
+See [Agent CLI Onboarding](docs/agent-cli-onboarding.md) for executable
+checks, vendor updates, sign-in, and first-launch verification.
+
 Run this in the first Bash session on Ubuntu 24.04. The account needs access
 to the private Boku repository and its submodules. An unattended SSH setup
 needs non-interactive sudo for the system package and Homebrew installs.
@@ -112,11 +115,11 @@ if ! command -v brew >/dev/null; then
 fi
 just i-brew
 
-# Install the Cursor CLI before Herdr configures its integrations.
-curl -fsSL https://cursor.com/install | bash
-
 # Install and reconcile the workstation tools and settings.
 just sync
+
+# Build and install the Boku, EVM, and CW3 plugins for the core ud CLI.
+(cd "$HOME/boku" && just ud-plugin-install)
 ```
 
 - [ ] Make the `kubectl` installation reproducible in dotfiles.
@@ -135,11 +138,18 @@ just sync
 After installing `nvim`, restore Neovim plugins from the lazy.nvim lockfile:
 
 ```bash
-nvim --headless "+Lazy! restore" +qa
+just nvim-lazy-restore
 
 # Restore external Neovim tools from nvim/mason.lock.
 just nvim-mason-restore
 ```
+
+The plugin restore retries incomplete Git operations and verifies each
+installed commit against the checked-in lockfile. It keeps its working
+lockfile separate from the checkout. After checking the pins, it builds and
+verifies LuaSnip's jsregexp and Telescope's FZF library. Each build has a
+five-minute deadline. Rerun the recipe to repair missing or unloadable
+artifacts.
 
 Choose zsh as the login shell once packages are installed. Run `chsh` from
 an interactive terminal if the account requires a password.
@@ -221,11 +231,16 @@ Codex works the same way: `just sync` and `just codex-install` install the
 standalone CLI with OpenAI's installer when it's missing
 ([`codex/native.sh`](codex/native.sh)).
 
+`just sync` installs the Cursor CLI before configuring its integrations.
+Use `just cursor-install` to repair it and `just cursor-health` to check
+the executable without signing in. See [Cursor CLI Config](cursor/README.md).
+
 Ubuntu's `just i-bash` installs the system Bubblewrap package for Codex.
-Ubuntu 24.04 can also restrict unprivileged user namespaces through AppArmor.
-If the namespace probe fails on that release, check the host policy from a
-login shell. The [workstation setup decision](https://github.com/Unique-Divine/dotfiles/issues/211)
-records the proposed scoped Bubblewrap profile and the reboot test it needs.
+On Ubuntu 24.04 with AppArmor active and the stock user namespace restriction
+enabled, `just sync` enables Ubuntu's scoped Bubblewrap profile if the host has
+no Bubblewrap policy of its own. AppArmor loads the profile again on reboot.
+Sync leaves the user namespace sysctl and local profile overrides in place.
+Run `just health` from a login shell to check the sandbox.
 
 `just sync` initializes Jiyuu at the commit pinned by Boku and leaves a clean
 detached checkout at that pin. For other checkouts, sync runs
