@@ -656,18 +656,34 @@ bun-bootstrap:
   if [[ "$bun_bin" != /* ]]; then
     bun_bin="$PWD/$bun_bin"
   fi
-  # The stock Ubuntu Bash profile adds ~/.local/bin on login.
+  # A stable private target distinguishes our public link from user links.
   link="$HOME/.local/bin/bun"
-  if [[ -f "$bun_bin" && -x "$bun_bin" ]]; then
-    default_bin="$HOME/.bun/bin/bun"
-    if [[ ! -e "$link" && ! -L "$link" ]]; then
-      mkdir -p -- "${link%/*}"
-      ln -s -- "$bun_bin" "$link"
-    elif [[ -L "$link" && "$(readlink "$link")" == "$default_bin" &&
-      ! "$bun_bin" -ef "$link" ]]; then
-      # Retarget the default link without linking Bun back to itself.
-      ln -sfn -- "$bun_bin" "$link"
+  managed="$HOME/.local/lib/dotfiles/bun"
+  default_bin="$HOME/.bun/bin/bun"
+  [[ -f "$bun_bin" && -x "$bun_bin" ]] || exit 0
+  current=
+  if [[ -L "$link" ]]; then
+    current="$(readlink "$link")"
+    if [[ "$current" != "$managed" && "$current" != "$default_bin" ]]; then
+      exit 0
     fi
+  elif [[ -e "$link" ]]; then
+    exit 0
+  fi
+  # The selected executable may itself resolve through either link.
+  [[ ! "$bun_bin" -ef "$link" ]] || exit 0
+  if [[ ! "$bun_bin" -ef "$managed" ]]; then
+    if [[ ( -e "$managed" || -L "$managed" ) &&
+      ( ! -L "$managed" || "$current" != "$managed" ) ]]; then
+      printf 'Bun link target is occupied: %s\n' "$managed" >&2
+      exit 1
+    fi
+    mkdir -p -- "${managed%/*}"
+    ln -sfn -- "$bun_bin" "$managed"
+  fi
+  if [[ "$current" != "$managed" ]]; then
+    mkdir -p -- "${link%/*}"
+    ln -sfn -- "$managed" "$link"
   fi
 
 # Install baseline Ubuntu/WSL shell dependencies.

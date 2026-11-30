@@ -16,17 +16,24 @@ function withBunHome(check: (home: string, custom: string, link: string) => void
   const home = mkdtempSync(join(tmpdir(), "bun-bootstrap-"))
   try {
     const custom = join(home, "custom Bun")
-    for (const [root, version] of [[join(home, ".bun"), "default"], [custom, "custom"]]) {
-      const bin = join(root, "bin/bun")
-      mkdirSync(dirname(bin), { recursive: true })
-      writeFileSync(bin, `#!/bin/sh\nprintf '%s\\n' '${version}'\n`, { mode: 0o755 })
-    }
+    writeBun(join(home, ".bun"), "default")
+    writeBun(custom, "custom A")
     const link = join(home, ".local/bin/bun")
     mkdirSync(dirname(link), { recursive: true })
     check(home, custom, link)
   } finally {
     rmSync(home, { recursive: true, force: true })
   }
+}
+
+function writeBun(root: string, version: string) {
+  const bin = join(root, "bin/bun")
+  mkdirSync(dirname(bin), { recursive: true })
+  writeFileSync(bin, `#!/bin/sh\nprintf '%s\\n' '${version}'\n`, { mode: 0o755 })
+}
+
+function versionAt(link: string): string {
+  return Bun.spawnSync([link]).stdout.toString()
 }
 
 function bootstrap(home: string, root: string) {
@@ -37,17 +44,31 @@ function bootstrap(home: string, root: string) {
   expect(result.exitCode, result.stderr.toString()).toBe(0)
 }
 
-test("bootstrap switches the default link to a valid custom Bun", () => {
+test("bootstrap switches from default Bun through two custom roots", () => {
   withBunHome((home, custom, link) => {
     const defaultRoot = join(home, ".bun")
+    const another = join(home, "second custom Bun")
+    const managed = join(home, ".local/lib/dotfiles/bun")
+    writeBun(another, "custom B")
     bootstrap(home, defaultRoot)
+    expect(versionAt(link)).toBe("default\n")
     bootstrap(home, join(home, "missing"))
-    expect(readlinkSync(link)).toBe(join(defaultRoot, "bin/bun"))
     bootstrap(home, join(home, ".local"))
-    expect(readlinkSync(link)).toBe(join(defaultRoot, "bin/bun"))
+    expect(versionAt(link)).toBe("default\n")
     bootstrap(home, custom)
-    expect(readlinkSync(link)).toBe(join(custom, "bin/bun"))
-    expect(Bun.spawnSync([link]).stdout.toString()).toBe("custom\n")
+    expect(versionAt(link)).toBe("custom A\n")
+    bootstrap(home, another)
+    expect(versionAt(link)).toBe("custom B\n")
+    expect(readlinkSync(link)).toBe(managed)
+    expect(readlinkSync(managed)).toBe(join(another, "bin/bun"))
+  })
+})
+
+test("bootstrap adopts the previous direct default link", () => {
+  withBunHome((home, custom, link) => {
+    symlinkSync(join(home, ".bun/bin/bun"), link)
+    bootstrap(home, custom)
+    expect(versionAt(link)).toBe("custom A\n")
   })
 })
 
