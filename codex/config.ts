@@ -39,6 +39,9 @@ export const dotfileConfig = {
 
 const userOwnedConfigKeys = new Set(["model", "model_reasoning_effort"])
 
+/** Old managed defaults: a sync replaces these instead of keeping them. */
+const retiredModels = new Set(["gpt-6-luna"])
+
 export const runtimeConfigPath = (
   env: NodeJS.ProcessEnv = process.env,
 ): string => {
@@ -90,6 +93,9 @@ export const mergeRuntimeConfig = (
   delete cleanedRuntimeConfig.trust_level
 
   const managedConfig = { ...config }
+  if (retiredModels.has(String(cleanedRuntimeConfig.model))) {
+    delete cleanedRuntimeConfig.model
+  }
   for (const key of userOwnedConfigKeys) {
     if (key in cleanedRuntimeConfig) delete managedConfig[key]
   }
