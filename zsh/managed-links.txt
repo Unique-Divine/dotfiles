@@ -1,6 +1,7 @@
 # Source path relative to DOTFILES destination path relative to HOME
 zsh/zshenv .zshenv
 zsh/zshrc.zsh .zshrc
+zsh/bash-login.sh .config/dotfiles/bash-login.sh
 rustfmt.toml rustfmt.toml
 nvim/marksman.toml .config/marksman/config.toml
 zsh/cargo-config.toml .cargo/config.toml

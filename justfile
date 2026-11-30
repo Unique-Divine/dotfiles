@@ -215,6 +215,9 @@ sync:
   runlog_event step name=main-bash-setup msg=done
   source symlinks.sh
   runlog_event step name=symlinks msg=done
+  if [[ "$OSTYPE" == linux* ]]; then
+    runlog_step bash-login just bash-login-install
+  fi
   runlog_step mise-install just mise-install
   # Jiyuu provides gh-rev and the public skills that later steps install.
   runlog_step i-jiyuu just i-jiyuu
@@ -636,6 +639,21 @@ i-jiyuu:
 # Install Homebrew packages from the checked-in Brewfile.
 i-brew:
   brew bundle --file Brewfile
+
+# Add the managed PATH fragment to the stock Bash login profile.
+[private]
+bash-login-install:
+  #!/usr/bin/env bash
+  set -Eeuo pipefail
+  profile="$HOME/.profile"
+  for override in "$HOME/.bash_profile" "$HOME/.bash_login"; do
+    if [[ -e "$override" || -L "$override" ]]; then exit 0; fi
+  done
+  if [[ -L "$profile" || ( -e "$profile" && ! -f "$profile" ) ]]; then exit 0; fi
+  line='[ -z "${BASH_VERSION:-}" ] || [ ! -r "$HOME/.config/dotfiles/bash-login.sh" ] || . "$HOME/.config/dotfiles/bash-login.sh"'
+  if ! grep -Fxq -- "$line" "$profile" 2>/dev/null; then
+    printf '\n%s\n' "$line" >> "$profile"
+  fi
 
 # Install Bun if needed and expose the installed binary to login shells.
 [private]
