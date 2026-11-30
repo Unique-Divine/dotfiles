@@ -273,4 +273,13 @@ describe("codex config", () => {
       await rm(root, { recursive: true, force: true })
     }
   })
+
+  test("replaces a retired model but keeps other model choices", () => {
+    expect(mergeRuntimeConfig({ model: "gpt-6-luna" }).model).toBe(
+      "gpt-6.2-sol",
+    )
+    expect(mergeRuntimeConfig({ model: "gpt-6.1-terra" }).model).toBe(
+      "gpt-6.1-terra",
+    )
+  })
 })
