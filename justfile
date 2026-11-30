@@ -647,9 +647,16 @@ bun-bootstrap:
   fi
   # The stock Ubuntu Bash profile adds ~/.local/bin on login.
   link="$HOME/.local/bin/bun"
-  if [[ -f "$bun_bin" && -x "$bun_bin" && ! -e "$link" && ! -L "$link" ]]; then
-    mkdir -p -- "${link%/*}"
-    ln -s -- "$bun_bin" "$link"
+  if [[ -f "$bun_bin" && -x "$bun_bin" ]]; then
+    default_bin="$HOME/.bun/bin/bun"
+    if [[ ! -e "$link" && ! -L "$link" ]]; then
+      mkdir -p -- "${link%/*}"
+      ln -s -- "$bun_bin" "$link"
+    elif [[ -L "$link" && "$(readlink "$link")" == "$default_bin" &&
+      ! "$bun_bin" -ef "$link" ]]; then
+      # Retarget the default link without linking Bun back to itself.
+      ln -sfn -- "$bun_bin" "$link"
+    fi
   fi
 
 # Install baseline Ubuntu/WSL shell dependencies.
