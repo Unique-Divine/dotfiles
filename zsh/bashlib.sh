@@ -1,5 +1,15 @@
 #!/usr/bin/env bash
 
+# Resolve the workspace root for sync and health, honoring an explicit REPO.
+dotfiles_repo_root() {
+  local checkout="${1%/}"
+  local default_root="$HOME"
+  if [[ "$checkout" == */boku/dotfiles ]]; then
+    default_root="${checkout%/boku/dotfiles}"
+  fi
+  printf '%s\n' "${REPO:-${default_root:-/}}"
+}
+
 # main_bash_setup (Function): Reloads the shared shell configuration from
 #   zshenv.
 #
