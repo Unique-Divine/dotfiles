@@ -694,7 +694,9 @@ bun-bootstrap:
         uses_managed=true
       fi
     fi
-    target="$(readlink "$target")"
+    # Keep filename newlines that Bash would strip from a bare command substitution.
+    target="$(readlink "$target" && printf '.')"
+    target="${target%$'\n.'}"
     [[ "$target" == /* ]] || target="$target_dir/$target"
   done
   if [[ "$uses_managed" == false &&

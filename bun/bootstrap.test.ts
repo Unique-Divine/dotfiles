@@ -100,7 +100,9 @@ test("bootstrap keeps working when a selected alias uses a managed link", () => 
     bootstrap(home, custom)
 
     symlinkSync(".local/bin", join(home, "public bin"))
-    symlinkSync("../../public bin/bun", aliasBun)
+    const viaPublic = "via public\n"
+    symlinkSync("../../public bin/bun", join(aliasBin, viaPublic))
+    symlinkSync(viaPublic, aliasBun)
     bootstrap(home, alias)
     expect(versionAt(link)).toBe("custom A\n")
     expect(readlinkSync(managed)).toBe(join(custom, "bin/bun"))
