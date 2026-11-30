@@ -189,6 +189,52 @@ function Publish-PrivateFile([string]$Path, [byte[]]$Bytes, [string]$OwnerSid) {
     Assert-PrivateItem $Path $OwnerSid $false
 }
 
+function Assert-AdapterRollbackRoot([string]$Path, [string]$OwnerSid) {
+    # Scheduled task XML must come from a directory that only administrators
+    # and SYSTEM can write, even when the WSL owner has read access.
+    $item = Get-Item -LiteralPath $Path -Force
+    $acl = Get-Acl -LiteralPath $Path
+    $admins = 'S-1-5-32-544'
+    $system = 'S-1-5-18'
+    $sidType = [Security.Principal.SecurityIdentifier]
+    if (!$item.PSIsContainer -or ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -or
+        !$acl.AreAccessRulesProtected -or $acl.GetOwner($sidType).Value -notin @($admins, $system)) {
+        throw 'The adapter rollback directory must have a protected administrator DACL.'
+    }
+    $full = [Security.AccessControl.FileSystemRights]::FullControl
+    $read = [Security.AccessControl.FileSystemRights]::ReadAndExecute -bor
+        [Security.AccessControl.FileSystemRights]::Synchronize
+    $allowed = @{ $admins = $full; $system = $full; $OwnerSid = $read }
+    $seen = @{}
+    foreach ($rule in $acl.GetAccessRules($true, $true, $sidType)) {
+        $sid = $rule.IdentityReference.Value
+        if ($rule.AccessControlType.ToString() -ne 'Allow' -or $rule.IsInherited -or
+            $seen.ContainsKey($sid) -or !$allowed.ContainsKey($sid) -or
+            $rule.FileSystemRights -ne $allowed[$sid]) {
+            throw 'The adapter rollback directory has unexpected permissions.'
+        }
+        $seen[$sid] = $true
+    }
+    if ($seen.Count -ne $allowed.Count) {
+        throw 'The adapter rollback directory is missing required permissions.'
+    }
+}
+
+function Restore-SavedAdapterTask(
+    [string]$Path, [string]$TaskName, [string]$StateDir, [string]$OwnerSid, [bool]$CandidateRegistered
+) {
+    Assert-PrivateItem $Path 'S-1-5-32-544' $false
+    $saved = [IO.File]::ReadAllText($Path) | ConvertFrom-Json
+    if ($saved.state_dir -ine $StateDir -or $saved.owner_sid -cne $OwnerSid -or
+        $saved.was_running -isnot [bool] -or $saved.xml -isnot [string] -or
+        [string]::IsNullOrWhiteSpace($saved.xml)) {
+        throw 'The saved adapter rollback does not match this installation.'
+    }
+    $errors = @(Restore-AdapterTask $TaskName $CandidateRegistered $saved.xml $saved.was_running)
+    if ($errors.Count) { throw ($errors -join ' ') }
+    [IO.File]::Delete($Path)
+}
+
 function Get-AdapterMac([string]$Token, [byte[]]$Message) {
     $encoding = [Text.Encoding]::UTF8
     $mac = [Security.Cryptography.HMACSHA256]::new($encoding.GetBytes($Token))
@@ -317,32 +363,50 @@ if ($python -notmatch '^[A-Za-z]:\\[^"\r\n:]+\\python\.exe$' -or
     !(Test-Path -LiteralPath $python -PathType Leaf)) {
     throw 'The boot worker does not specify an existing local Windows python.exe.'
 }
-$oldTask = Get-ScheduledTask -TaskName $taskName -TaskPath '\' -ErrorAction SilentlyContinue
+$admins = 'S-1-5-32-544'
+$rollbackRoot = Get-SafeLocalPath (Join-Path $env:ProgramFiles 'WslCrossHubMaintenance')
+Assert-AdapterRollbackRoot $rollbackRoot $ownerSid
+$rollbackPath = Join-Path $rollbackRoot 'tailnet-api-rollback.json'
+$lockPath = Join-Path $rollbackRoot 'tailnet-api-upgrade.lock'
+Publish-PrivateFile $lockPath ([byte[]]::new(0)) $admins
+$upgradeLock = [IO.File]::Open($lockPath, 'Open', 'ReadWrite', 'None')
+$registered = $false
 $oldXml = $null
 $wasRunning = $false
-if ($oldTask) {
-    Assert-LimitedTask $oldTask $ownerSid
-    $oldArguments = '^-I -S "[A-Za-z]:\\[^"\r\n]+\\tailnet_api(?:-[0-9A-F]{{64}})?\.py" --worker-root "{0}\\app-versions\\[0-9A-F]{{16}}(?:-[0-9A-F]{{16}}){{1,3}}" --state-dir "{0}" --token-file "{1}" --port [0-9]{{4,5}}$' -f
-        [regex]::Escape($StateDir), [regex]::Escape($tokenPath)
-    if ($oldTask.Actions[0].Arguments -notmatch $oldArguments) {
-        throw 'The existing adapter task does not match the supported WSL Cross Hub installation.'
-    }
-    $oldXml = Export-ScheduledTask -TaskName $taskName -TaskPath '\'
-    $wasRunning = $oldTask.State.ToString() -eq 'Running'
-}
-
-$arguments = '-I -S "{0}" --worker-root "{1}" --state-dir "{2}" --token-file "{3}" --port {4}' -f
-    $adapter, $workerRoot, $StateDir, $tokenPath, $Port
-$action = New-ScheduledTaskAction -Execute $python -Argument $arguments -WorkingDirectory $workerRoot
-$boot = New-ScheduledTaskTrigger -AtStartup
-$watchdog = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(1) `
-    -RepetitionInterval (New-TimeSpan -Minutes 1)
-$taskPrincipal = New-ScheduledTaskPrincipal -UserId $identity.Name -LogonType S4U -RunLevel Limited
-$settings = New-ScheduledTaskSettingsSet -ExecutionTimeLimit ([TimeSpan]::Zero) `
-    -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -MultipleInstances IgnoreNew
-
-$registered = $false
 try {
+    $oldTask = Get-ScheduledTask -TaskName $taskName -TaskPath '\' -ErrorAction SilentlyContinue
+    if (Test-Path -LiteralPath $rollbackPath) {
+        Restore-SavedAdapterTask $rollbackPath $taskName $StateDir $ownerSid ([bool]$oldTask)
+        throw 'Restored the previous adapter after an unfinished upgrade. Run -Apply again to upgrade.'
+    }
+    if ($oldTask) {
+        Assert-LimitedTask $oldTask $ownerSid
+        $oldArguments = '^-I -S "[A-Za-z]:\\[^"\r\n]+\\tailnet_api(?:-[0-9A-F]{{64}})?\.py" --worker-root "{0}\\app-versions\\[0-9A-F]{{16}}(?:-[0-9A-F]{{16}}){{1,3}}" --state-dir "{0}" --token-file "{1}" --port [0-9]{{4,5}}$' -f
+            [regex]::Escape($StateDir), [regex]::Escape($tokenPath)
+        if ($oldTask.Actions[0].Arguments -notmatch $oldArguments) {
+            throw 'The existing adapter task does not match the supported WSL Cross Hub installation.'
+        }
+        $oldXml = Export-ScheduledTask -TaskName $taskName -TaskPath '\'
+        $wasRunning = $oldTask.State.ToString() -eq 'Running'
+        $receipt = @{
+            state_dir = $StateDir
+            owner_sid = $ownerSid
+            was_running = $wasRunning
+            xml = $oldXml
+        } | ConvertTo-Json -Compress
+        Publish-PrivateFile $rollbackPath ([Text.Encoding]::UTF8.GetBytes($receipt)) $admins
+    }
+
+    $arguments = '-I -S "{0}" --worker-root "{1}" --state-dir "{2}" --token-file "{3}" --port {4}' -f
+        $adapter, $workerRoot, $StateDir, $tokenPath, $Port
+    $action = New-ScheduledTaskAction -Execute $python -Argument $arguments -WorkingDirectory $workerRoot
+    $boot = New-ScheduledTaskTrigger -AtStartup
+    $watchdog = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(1) `
+        -RepetitionInterval (New-TimeSpan -Minutes 1)
+    $taskPrincipal = New-ScheduledTaskPrincipal -UserId $identity.Name -LogonType S4U -RunLevel Limited
+    $settings = New-ScheduledTaskSettingsSet -ExecutionTimeLimit ([TimeSpan]::Zero) `
+        -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -MultipleInstances IgnoreNew
+
     # Stop the instance, but keep its registration enabled until replacement.
     # A reboot before registration then starts the previous adapter.
     if ($wasRunning) { Stop-ScheduledTask -TaskName $taskName -TaskPath '\' }
@@ -377,13 +441,23 @@ try {
         Start-Sleep -Milliseconds 250
     } while ((Get-Date) -lt $deadline)
     if (!$ready) { throw "The adapter did not report a configured Ubuntu target and a ready worker with recovery protocol $protocol." }
+    if ($oldXml) { [IO.File]::Delete($rollbackPath) }
     $summary.registered = $true
 } catch {
+    if (!$oldXml -and !$registered) { throw }
     $failure = $_.Exception.Message
-    $rollbackFailures = @(Restore-AdapterTask $taskName $registered $oldXml $wasRunning)
-    if ($rollbackFailures.Count) {
-        throw "Could not enable the adapter. $failure Rollback reported errors. $($rollbackFailures -join ' ')"
+    try {
+        if ($oldXml -and (Test-Path -LiteralPath $rollbackPath)) {
+            Restore-SavedAdapterTask $rollbackPath $taskName $StateDir $ownerSid $registered
+        } else {
+            $rollbackFailures = @(Restore-AdapterTask $taskName $registered $null $false)
+            if ($rollbackFailures.Count) { throw ($rollbackFailures -join ' ') }
+        }
+    } catch {
+        throw "Could not enable the adapter. $failure Rollback reported errors. $($_.Exception.Message)"
     }
     throw "Could not enable the adapter. $failure"
+} finally {
+    $upgradeLock.Dispose()
 }
 [pscustomobject]$summary | ConvertTo-Json
