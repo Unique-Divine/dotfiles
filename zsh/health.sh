@@ -243,8 +243,7 @@ if [[ ! -f "$zinit_home/zinit.zsh" ]]; then
   failed=1
 fi
 
-# A stock Bash login has no zshenv, but uses the same default checkout root.
-if ! REPO="${REPO:-$HOME}" bun run skillsSync.ts --health; then
+if ! REPO="$(dotfiles_repo_root "${DOTFILES:-$PWD}")" bun run skillsSync.ts --health; then
   failed=1
 fi
 

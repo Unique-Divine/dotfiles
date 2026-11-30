@@ -174,12 +174,8 @@ sync:
   set -Eeuo pipefail
   dotfiles_dir={{quote(justfile_directory())}}
   export DOTFILES="${DOTFILES:-$dotfiles_dir}"
-  repo_default="$HOME"
-  if [[ "${DOTFILES%/}" == */boku/dotfiles ]]; then
-    repo_default="${DOTFILES%/}"
-    repo_default="${repo_default%/boku/dotfiles}"
-  fi
-  export REPO="${REPO:-${repo_default:-/}}"
+  source zsh/bashlib.sh
+  export REPO="$(dotfiles_repo_root "$DOTFILES")"
   export BOKU="${BOKU:-${REPO%/}/boku}"
   export BUN_INSTALL="${BUN_INSTALL:-$HOME/.bun}"
   export PATH="$BUN_INSTALL/bin:$HOME/.local/bin:$PATH"
@@ -215,7 +211,6 @@ sync:
   runlog_step bun-install bun install
   # Functions and sourced files run unwrapped: wrapping them in runlog_step
   # would turn off set -e inside them and change variable scope.
-  source zsh/bashlib.sh
   main_bash_setup
   runlog_event step name=main-bash-setup msg=done
   source symlinks.sh
