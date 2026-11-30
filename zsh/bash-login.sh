@@ -1,5 +1,19 @@
 # Sourced by the stock Bash login profile after the user's PATH setup.
 _dotfiles_bun_bin="${BUN_INSTALL_BIN:-${BUN_INSTALL:-$HOME/.bun}/bin}"
+if [[ -z "${BUN_INSTALL_BIN:-}" ]]; then
+  _dotfiles_state_home="${XDG_STATE_HOME:-}"
+  if [[ "$_dotfiles_state_home" != /* ]]; then
+    _dotfiles_state_home="$HOME/.local/state"
+  fi
+  _dotfiles_bun_path="$_dotfiles_state_home/dotfiles/bun-global-bin"
+  # Bun sync records the resolved bunfig path as NUL-terminated data.
+  if [[ -f "$_dotfiles_bun_path" && -r "$_dotfiles_bun_path" ]] &&
+      IFS= read -r -d '' _dotfiles_configured_bun_bin < "$_dotfiles_bun_path" &&
+      [[ "$_dotfiles_configured_bun_bin" == /* ]]; then
+    _dotfiles_bun_bin="$_dotfiles_configured_bun_bin"
+  fi
+  unset _dotfiles_state_home _dotfiles_bun_path _dotfiles_configured_bun_bin
+fi
 if [[ -d "$_dotfiles_bun_bin" ]]; then
   case ":${PATH}:" in
     *":$_dotfiles_bun_bin:"*) ;;
