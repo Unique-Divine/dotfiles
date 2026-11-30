@@ -117,6 +117,9 @@ just i-brew
 
 # Install and reconcile the workstation tools and settings.
 just sync
+
+# Build and install the Boku, EVM, and CW3 plugins for the core ud CLI.
+(cd "$HOME/boku" && just ud-plugin-install)
 ```
 
 - [ ] Make the `kubectl` installation reproducible in dotfiles.
@@ -231,6 +234,12 @@ standalone CLI with OpenAI's installer when it's missing
 `just sync` installs the Cursor CLI before configuring its integrations.
 Use `just cursor-install` to repair it and `just cursor-health` to check
 the executable without signing in. See [Cursor CLI Config](cursor/README.md).
+
+On Linux, `just sync` installs the pinned
+[moshi-hook](https://getmoshi.app/docs/install-moshi-hook) and keeps its
+systemd user service running. It turns the daemon's automatic updates
+down to `ask`, so the pin decides the version. Pairing the host and writing
+agent hook configs stay manual. A Moshi failure does not stop the sync. See [Moshi Hook](moshi/README.md).
 
 Ubuntu's `just i-bash` installs the system Bubblewrap package for Codex.
 On Ubuntu 24.04 with AppArmor active and the stock user namespace restriction

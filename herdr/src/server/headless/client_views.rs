@@ -125,6 +125,38 @@ impl HeadlessServer {
         }
     }
 
+    fn remap_transferred_shell_tabs(
+        &mut self,
+        result: Option<&api::schema::ResponseResult>,
+    ) -> bool {
+        let Some(api::schema::ResponseResult::TabReorder { tab_id_changes, .. }) = result else {
+            return false;
+        };
+        for (old_tab_id, new_tab_id) in tab_id_changes {
+            let Some((workspace_index, _)) = self.app.parse_tab_id(new_tab_id) else {
+                continue;
+            };
+            let workspace_id = self.app.public_workspace_id(workspace_index);
+            if self.popup_owner_tab_id.as_ref() == Some(old_tab_id) {
+                self.popup_owner_tab_id = Some(new_tab_id.clone());
+            }
+            if let Some(controller) = self.tab_geometry_controllers.remove(old_tab_id) {
+                self.tab_geometry_controllers
+                    .insert(new_tab_id.clone(), controller);
+            }
+            for location in self
+                .clients
+                .values_mut()
+                .filter_map(|client| client.shell_location.as_mut())
+            {
+                if location.focused_tab_id() == Some(old_tab_id.as_str()) {
+                    location.focus_tab(workspace_id.clone(), new_tab_id.clone());
+                }
+            }
+        }
+        !tab_id_changes.is_empty()
+    }
+
     pub(super) fn reconcile_client_shell_locations(&mut self) {
         if self.app.state.popup_pane.is_none() {
             self.popup_owner_tab_id = None;
@@ -860,14 +892,17 @@ impl HeadlessServer {
             &msg.request.method,
             api::schema::Method::PaneMove(params) if params.focus
         );
-        let response_proxy = (agent_focus_target.is_some() || inspect_pane_move).then(|| {
-            let (proxy_tx, proxy_rx) = std::sync::mpsc::channel();
-            let original = std::mem::replace(&mut msg.respond_to, proxy_tx);
-            (original, proxy_rx)
-        });
+        let inspect_tab_reorder = matches!(msg.request.method, api::schema::Method::TabReorder(_));
+        let response_proxy =
+            (agent_focus_target.is_some() || inspect_pane_move || inspect_tab_reorder).then(|| {
+                let (proxy_tx, proxy_rx) = std::sync::mpsc::channel();
+                let original = std::mem::replace(&mut msg.respond_to, proxy_tx);
+                (original, proxy_rx)
+            });
         let reconcile = Self::shell_locations_may_need_reconcile(&msg.request.method);
         let changed = self.handle_api_request_with_shutdown_check_inner(msg, false, false);
         let proxied_result = forward_proxied_api_response(response_proxy);
+        let tabs_transferred = self.remap_transferred_shell_tabs(proxied_result.as_ref());
         let proxied_request_succeeded = proxied_result.is_some();
         // Same-tab and zoomed moves succeed without moving or requesting focus.
         let pane_move_focus_succeeded = inspect_pane_move
@@ -899,6 +934,7 @@ impl HeadlessServer {
         }
         if reconcile
             || target_changed
+            || tabs_transferred
             || pane_move_focus_succeeded
             || self.app.state.popup_pane.is_some() != popup_before
         {

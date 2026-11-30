@@ -570,7 +570,7 @@ describe("git_mf review-2 fixes", () => {
 
 /**
  * Two machines sharing a superproject with one submodule, like boku with
- * dotfiles: the laptop pushes ud/main, homebox works on ud/homebox. Both
+ * dotfiles: the laptop pushes ud/userbox, homebox works on ud/homebox. Both
  * commit in the submodule and record the new pointer in the superproject.
  *
  * Building one takes about 740 ms of git processes and copying a built one
@@ -607,9 +607,9 @@ async function buildMachinePair(subContent: SubContent): Promise<string> {
     await ok(dir, `git commit -qam "${branch} pointer"`)
   }
   const laptop = join(root, "laptop")
-  await machine(laptop, "ud/main", subContent.laptop)
-  await ok(join(laptop, "sub"), "git push -q -u origin ud/main")
-  await ok(laptop, "git push -q -u origin ud/main")
+  await machine(laptop, "ud/userbox", subContent.laptop)
+  await ok(join(laptop, "sub"), "git push -q -u origin ud/userbox")
+  await ok(laptop, "git push -q -u origin ud/userbox")
   await machine(join(root, "homebox"), "ud/homebox", subContent.homebox)
   return root
 }
@@ -654,20 +654,20 @@ afterAll(async () => {
 describe("git_mf --subs", () => {
   test("merges the submodule, then the superproject, without pointer conflicts", async () => {
     const { homebox } = await machinePair()
-    const res = await sh(homebox, `${gitMf} ud/main --subs`)
+    const res = await sh(homebox, `${gitMf} ud/userbox --subs`)
     expect(res.code, res.stderr).toBe(0)
-    expect(res.stderr).toContain("submodule sub: git_mf ud/main")
+    expect(res.stderr).toContain("submodule sub: git_mf ud/userbox")
     expect(await ok(homebox, "git status --porcelain")).toBe("")
     const pointer = await ok(homebox, "git ls-tree HEAD sub | awk '{print $3}'")
     expect(pointer).toBe(await ok(join(homebox, "sub"), "git rev-parse HEAD"))
-    await ok(homebox, "git merge-base --is-ancestor origin/ud/main HEAD")
-    await ok(join(homebox, "sub"), "git merge-base --is-ancestor origin/ud/main HEAD")
+    await ok(homebox, "git merge-base --is-ancestor origin/ud/userbox HEAD")
+    await ok(join(homebox, "sub"), "git merge-base --is-ancestor origin/ud/userbox HEAD")
     expect(await ok(join(homebox, "sub"), "ls")).toContain("homebox.txt")
   })
 
   test("without --subs, the pointer conflict still needs judgment", async () => {
     const { homebox } = await machinePair()
-    const res = await sh(homebox, `${gitMf} ud/main`)
+    const res = await sh(homebox, `${gitMf} ud/userbox`)
     expect(res.code).toBe(3)
     expect(res.stderr).toContain("merge-conflict: sub")
   })
@@ -676,7 +676,7 @@ describe("git_mf --subs", () => {
     const { homebox } = await machinePair()
     await writeFile(join(homebox, "file.txt"), "local edit\n")
     const before = await ok(join(homebox, "sub"), "git rev-parse HEAD")
-    const res = await sh(homebox, `${gitMf} ud/main --subs`)
+    const res = await sh(homebox, `${gitMf} ud/userbox --subs`)
     expect(res.code).toBe(2)
     expect(await ok(join(homebox, "sub"), "git rev-parse HEAD")).toBe(before)
   })
@@ -685,7 +685,7 @@ describe("git_mf --subs", () => {
     const { homebox } = await machinePair({ laptop: "same.txt", homebox: "same.txt" })
     const before = await ok(homebox, "git rev-parse HEAD")
     const subBefore = await ok(join(homebox, "sub"), "git rev-parse HEAD")
-    const res = await sh(homebox, `${gitMf} ud/main --subs`)
+    const res = await sh(homebox, `${gitMf} ud/userbox --subs`)
     expect(res.code).toBe(3)
     expect(res.stderr).toContain("preflight would stop with exit 3; nothing was changed")
     expect(await ok(homebox, "git rev-parse HEAD")).toBe(before)
@@ -696,7 +696,7 @@ describe("git_mf --subs", () => {
     const { homebox } = await machinePair()
     const before = await snapshot(homebox)
     const subBefore = await snapshot(join(homebox, "sub"))
-    const res = await sh(homebox, `${gitMf} ud/main --subs --dry-run`)
+    const res = await sh(homebox, `${gitMf} ud/userbox --subs --dry-run`)
     expect(res.code, res.stderr).toBe(0)
     expect(res.stderr).toContain("git_mf: plan: merge")
     expect(await snapshot(homebox)).toBe(before)
@@ -708,7 +708,7 @@ describe("git_mf --subs", () => {
     await ok(laptop, "printf 'laptop\\n' > file.txt && git commit -qam laptop-file && git push -q")
     await ok(homebox, "printf 'homebox\\n' > file.txt && git commit -qam homebox-file")
     const subBefore = await ok(join(homebox, "sub"), "git rev-parse HEAD")
-    const res = await sh(homebox, `${gitMf} ud/main --subs`)
+    const res = await sh(homebox, `${gitMf} ud/userbox --subs`)
     expect(res.code).toBe(3)
     expect(res.stderr).toContain("merge-conflict: file.txt")
     expect(await ok(join(homebox, "sub"), "git rev-parse HEAD")).toBe(subBefore)
@@ -716,9 +716,9 @@ describe("git_mf --subs", () => {
 
   test("--subs refuses on TARGET itself", async () => {
     const { homebox } = await machinePair()
-    await ok(homebox, "git switch -q -c ud/main --track origin/ud/main 2>/dev/null || git switch -q ud/main")
+    await ok(homebox, "git switch -q -c ud/userbox --track origin/ud/userbox 2>/dev/null || git switch -q ud/userbox")
     const before = await ok(homebox, "git rev-parse HEAD")
-    const res = await sh(homebox, `${gitMf} ud/main --subs`)
+    const res = await sh(homebox, `${gitMf} ud/userbox --subs`)
     expect(res.code).toBe(1)
     expect(res.stderr).toContain("plan: subs-needs-branch")
     expect(await ok(homebox, "git rev-parse HEAD")).toBe(before)
@@ -730,7 +730,7 @@ describe("git_mf --subs", () => {
     await ok(join(laptop, "sub"), "git switch -q -c side && printf 'side\\n' > side.txt && git add . && git commit -qm side && git push -q -u origin side")
     await ok(laptop, "git commit -qam 'side pointer' && git push -q")
     const subBefore = await ok(join(homebox, "sub"), "git rev-parse HEAD")
-    const res = await sh(homebox, `${gitMf} ud/main --subs`)
+    const res = await sh(homebox, `${gitMf} ud/userbox --subs`)
     expect(res.code).toBe(3)
     expect(res.stderr).toContain("plan: submodule-pointer: sub")
     expect(await ok(join(homebox, "sub"), "git rev-parse HEAD")).toBe(subBefore)
@@ -743,7 +743,7 @@ describe("git_mf --subs", () => {
     await ok(join(r.laptop, "sub"), "git switch -q -c side && printf 'side\\n' > side.txt && git add . && git commit -qm side && git push -q -u origin side")
     await ok(r.laptop, "git commit -qam 'side pointer' && git push -q")
     const before = await ok(r.homebox, "git rev-parse HEAD")
-    const res = await sh(r.homebox, `${gitMf} ud/main --subs`)
+    const res = await sh(r.homebox, `${gitMf} ud/userbox --subs`)
     expect(res.code).toBe(3)
     expect(res.stderr).toContain("plan: submodule-pointer: sub")
     expect(await ok(r.homebox, "git rev-parse HEAD")).toBe(before)
@@ -751,40 +751,40 @@ describe("git_mf --subs", () => {
 
   test("--subs refuses --squash, which would not move submodule heads", async () => {
     const { homebox } = await machinePair()
-    const res = await sh(homebox, `${gitMf} ud/main --subs --squash`)
+    const res = await sh(homebox, `${gitMf} ud/userbox --subs --squash`)
     expect(res.code).toBe(1)
     expect(res.stderr).toContain("--subs can't use --squash")
   })
 
   test("a submodule without TARGET is skipped, even with a branch ending in TARGET", async () => {
     const { laptop, homebox } = await machinePair()
-    // A second submodule, recorded identically on both machines, with no ud/main.
+    // A second submodule, recorded identically on both machines, with no ud/userbox.
     const g = "git -c protocol.file.allow=always"
     const root = join(laptop, "..")
     await ok(root, "git init -q --bare --initial-branch=master other.git && git clone -q other.git other-seed")
     await ok(join(root, "other-seed"), "git switch -q -c master && printf 'o\\n' > o.txt && git add . && git commit -qm o && git push -q -u origin master")
-    // Only x/ud/main exists: TARGET must match refs/heads/ud/main exactly.
-    await ok(join(root, "other-seed"), "git push -q origin HEAD:refs/heads/x/ud/main")
+    // Only x/ud/userbox exists: TARGET must match refs/heads/ud/userbox exactly.
+    await ok(join(root, "other-seed"), "git push -q origin HEAD:refs/heads/x/ud/userbox")
     await ok(laptop, `${g} submodule add -q ${join(root, "other.git")} other && git commit -qm other && git push -q`)
-    await ok(homebox, `git fetch -q origin && ${g} merge -q --no-edit origin/ud/main~0 2>/dev/null || true`)
+    await ok(homebox, `git fetch -q origin && ${g} merge -q --no-edit origin/ud/userbox~0 2>/dev/null || true`)
     await ok(homebox, `git merge --abort 2>/dev/null; git reset -q --hard HEAD`)
     await ok(homebox, `${g} submodule add -q ${join(root, "other.git")} other 2>/dev/null || ${g} submodule update -q --init other`)
     await ok(homebox, "git commit -qam 'other' || true")
-    const res = await sh(homebox, `${gitMf} ud/main --subs --dry-run`)
+    const res = await sh(homebox, `${gitMf} ud/userbox --subs --dry-run`)
     expect(res.code, res.stderr).toBe(0)
-    expect(res.stderr).toContain("submodule other has no ud/main; skipping")
+    expect(res.stderr).toContain("submodule other has no ud/userbox; skipping")
     expect(res.stderr).not.toContain("missing-target")
     // A real run merges the machine-branch submodule and leaves the skipped one alone.
     const otherBefore = await ok(join(homebox, "other"), "git rev-parse HEAD")
-    const real = await sh(homebox, `${gitMf} ud/main --subs`)
+    const real = await sh(homebox, `${gitMf} ud/userbox --subs`)
     expect(real.code, real.stderr).toBe(0)
-    await ok(homebox, "git merge-base --is-ancestor origin/ud/main HEAD")
-    await ok(join(homebox, "sub"), "git merge-base --is-ancestor origin/ud/main HEAD")
+    await ok(homebox, "git merge-base --is-ancestor origin/ud/userbox HEAD")
+    await ok(join(homebox, "sub"), "git merge-base --is-ancestor origin/ud/userbox HEAD")
     expect(await ok(join(homebox, "other"), "git rev-parse HEAD")).toBe(otherBefore)
     // Uncommitted work in a skipped submodule refuses the run.
     await writeFile(join(homebox, "other", "o.txt"), "local\n")
     const subBefore = await ok(join(homebox, "sub"), "git rev-parse HEAD")
-    const dirty = await sh(homebox, `${gitMf} ud/main --subs`)
+    const dirty = await sh(homebox, `${gitMf} ud/userbox --subs`)
     expect(dirty.code).toBe(2)
     expect(dirty.stderr).toContain("uncommitted changes in submodule other")
     expect(await ok(join(homebox, "sub"), "git rev-parse HEAD")).toBe(subBefore)
@@ -797,7 +797,7 @@ describe("git_mf --subs", () => {
     const { homebox } = await machinePair()
     await ok(homebox, "printf 'staged\\n' > new.txt && git add new.txt")
     const subBefore = await ok(join(homebox, "sub"), "git rev-parse HEAD")
-    const res = await sh(homebox, `${gitMf} ud/main --subs`)
+    const res = await sh(homebox, `${gitMf} ud/userbox --subs`)
     expect(res.code).toBe(2)
     expect(await ok(join(homebox, "sub"), "git rev-parse HEAD")).toBe(subBefore)
   })
