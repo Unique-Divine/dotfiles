@@ -243,10 +243,8 @@ if [[ ! -f "$zinit_home/zinit.zsh" ]]; then
   failed=1
 fi
 
-if [[ -z "${REPO:-}" ]]; then
-  log_error "REPO is not set; run just sync first or source zsh/zshenv"
-  failed=1
-elif ! bun run skillsSync.ts --health; then
+# A stock Bash login has no zshenv, but uses the same default checkout root.
+if ! REPO="${REPO:-$HOME}" bun run skillsSync.ts --health; then
   failed=1
 fi
 
