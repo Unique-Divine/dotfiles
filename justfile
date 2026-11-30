@@ -227,6 +227,9 @@ sync:
   runlog_step claude-install just claude-install
   runlog_step cursor-install just cursor-install
   runlog_step grok-install just grok-install
+  # The vendor removes old releases, so a stale pin fails on a machine that
+  # still needs the download. Moshi must never stop the rest of the sync.
+  runlog_step moshi-install just moshi-install || true
   runlog_step ud-install just ud-install
   runlog_step herdr-install just herdr-install --sync
   runlog_step herdr-tmux-register just herdr-tmux-register
@@ -538,6 +541,14 @@ codex-install:
 # Install the Grok CLI when it's missing, then verify it runs.
 grok-install:
   bash grok/native.sh --run
+
+# Install the pinned moshi-hook on Linux and keep its user service running.
+moshi-install:
+  bun moshi/install.ts --run
+
+# Report what moshi-install would change, without changing it.
+moshi-health:
+  bun moshi/install.ts --check
 
 # Restore Neovim plugins at the revisions in nvim/lazy-lock.json.
 nvim-lazy-restore:
