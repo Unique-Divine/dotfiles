@@ -369,7 +369,15 @@ def claim_request(
     claimed = cursor.rowcount == 1
     if claimed:
         log.info("job_accepted job_id=%s", job_id)
-    path.unlink(missing_ok=True)
+    try:
+        path.unlink(missing_ok=True)
+    except OSError as error:
+        # A Windows status reader can temporarily hold the inbox file open.
+        # The durable job receipt prevents this file from dispatching twice.
+        log.warning(
+            "request_cleanup_deferred job_id=%s error_type=%s",
+            job_id, type(error).__name__,
+        )
     return request if claimed else None
 
 
