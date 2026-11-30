@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test"
 import {
+  linkSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -69,6 +70,47 @@ test("bootstrap adopts the previous direct default link", () => {
     symlinkSync(join(home, ".bun/bin/bun"), link)
     bootstrap(home, custom)
     expect(versionAt(link)).toBe("custom A\n")
+  })
+})
+
+test("bootstrap follows the selected root after a shared Bun executable is replaced", () => {
+  withBunHome((home, custom, link) => {
+    const another = join(home, "second custom Bun")
+    const bunB = join(another, "bin/bun")
+    mkdirSync(dirname(bunB), { recursive: true })
+    linkSync(join(custom, "bin/bun"), bunB)
+
+    bootstrap(home, custom)
+    bootstrap(home, another)
+    rmSync(bunB)
+    writeBun(another, "updated custom B")
+
+    expect(versionAt(link)).toBe("updated custom B\n")
+    expect(versionAt(join(custom, "bin/bun"))).toBe("custom A\n")
+  })
+})
+
+test("bootstrap keeps working when a selected alias uses a managed link", () => {
+  withBunHome((home, custom, link) => {
+    const alias = join(home, "Bun alias")
+    const aliasBin = join(alias, "bin")
+    const managed = join(home, ".local/lib/dotfiles/bun")
+    const aliasBun = join(aliasBin, "bun")
+    mkdirSync(aliasBin, { recursive: true })
+    bootstrap(home, custom)
+
+    symlinkSync(".local/bin", join(home, "public bin"))
+    symlinkSync("../../public bin/bun", aliasBun)
+    bootstrap(home, alias)
+    expect(versionAt(link)).toBe("custom A\n")
+    expect(readlinkSync(managed)).toBe(join(custom, "bin/bun"))
+
+    rmSync(link)
+    rmSync(aliasBun)
+    symlinkSync(managed, aliasBun)
+    bootstrap(home, alias)
+    expect(versionAt(link)).toBe("custom A\n")
+    expect(readlinkSync(managed)).toBe(join(custom, "bin/bun"))
   })
 })
 

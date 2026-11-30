@@ -683,9 +683,22 @@ bun-bootstrap:
   elif [[ -e "$link" ]]; then
     exit 0
   fi
-  # The selected executable may itself resolve through either link.
-  [[ ! "$bun_bin" -ef "$link" ]] || exit 0
-  if [[ ! "$bun_bin" -ef "$managed" ]]; then
+  # Check each symlink in the selected path for cycles without comparing executables by inode.
+  uses_managed=false
+  target="$bun_bin"
+  while [[ -L "$target" ]]; do
+    target_dir="${target%/*}"
+    if [[ "${target##*/}" == bun ]]; then
+      [[ ! "$target_dir" -ef "${link%/*}" ]] || exit 0
+      if [[ "$target_dir" -ef "${managed%/*}" ]]; then
+        uses_managed=true
+      fi
+    fi
+    target="$(readlink "$target")"
+    [[ "$target" == /* ]] || target="$target_dir/$target"
+  done
+  if [[ "$uses_managed" == false &&
+    ( ! -L "$managed" || "$(readlink "$managed")" != "$bun_bin" ) ]]; then
     if [[ ( -e "$managed" || -L "$managed" ) &&
       ( ! -L "$managed" || "$current" != "$managed" ) ]]; then
       printf 'Bun link target is occupied: %s\n' "$managed" >&2
