@@ -235,6 +235,15 @@ function Restore-SavedAdapterTask(
     [IO.File]::Delete($Path)
 }
 
+function Save-AdapterRollbackReceipt([string]$Path, [string]$Receipt, [string]$OwnerSid) {
+    Publish-PrivateFile $Path ([Text.Encoding]::UTF8.GetBytes($Receipt)) $OwnerSid
+    # Flush the final NTFS file after rename so its metadata, including the
+    # published name, reaches disk before Task Scheduler replaces the task.
+    $file = [IO.File]::Open($Path, 'Open', 'Write', 'None')
+    try { $file.Flush($true) }
+    finally { $file.Dispose() }
+}
+
 function Get-AdapterMac([string]$Token, [byte[]]$Message) {
     $encoding = [Text.Encoding]::UTF8
     $mac = [Security.Cryptography.HMACSHA256]::new($encoding.GetBytes($Token))
@@ -310,75 +319,82 @@ $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
 $principal = [Security.Principal.WindowsPrincipal]::new($identity)
 $elevated = $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
 $ownerSid = $identity.User.Value
-if (!(Test-Path -LiteralPath $StateDir -PathType Container)) {
-    throw 'Install and start the WSL Cross Hub boot worker first.'
-}
-$adapterSource = Get-SafeLocalPath (Join-Path $PSScriptRoot 'tailnet_api.py')
-$adapterBytes = [IO.File]::ReadAllBytes($adapterSource)
-$sha256 = [Security.Cryptography.SHA256]::Create()
-try { $adapterHash = [BitConverter]::ToString($sha256.ComputeHash($adapterBytes)).Replace('-', '') }
-finally { $sha256.Dispose() }
-$adapter = Join-Path $serviceRoot "tailnet_api-$adapterHash.py"
-
-if ($Prepare) {
-    if ($elevated) { throw 'Run -Prepare from a standard PowerShell window as the WSL Cross Hub owner.' }
-    Initialize-PrivateRoot $serviceRoot $ownerSid
-    $random = [Security.Cryptography.RandomNumberGenerator]::Create()
-    try {
-        $tokenBytes = [byte[]]::new(32)
-        $random.GetBytes($tokenBytes)
-    } finally {
-        $random.Dispose()
-    }
-    $newToken = [BitConverter]::ToString($tokenBytes).Replace('-', '').ToLowerInvariant()
-    Publish-PrivateFile $tokenPath ([Text.Encoding]::ASCII.GetBytes($newToken)) $ownerSid
-    Publish-PrivateFile $adapter $adapterBytes $ownerSid
-} else {
-    if (!$elevated) {
-        throw 'Open Windows PowerShell as Administrator to register the Limited adapter task.'
-    }
-    Assert-PrivateItem $serviceRoot $ownerSid $true
-    Assert-PrivateItem $tokenPath $ownerSid $false
-    Assert-PrivateItem $adapter $ownerSid $false
-}
-$token = [IO.File]::ReadAllText($tokenPath).Trim()
-if ($token -cnotmatch '^[A-Za-z0-9._~+/-]{32,128}={0,2}$') {
-    throw 'The adapter token does not have a supported bearer token format.'
-}
-if ((Get-FileHash -LiteralPath $adapter -Algorithm SHA256).Hash -cne $adapterHash) {
-    throw 'The installed adapter source does not match the SHA-256 in its filename.'
-}
-$summary.prepared = $true
-if ($Prepare) {
-    [pscustomobject]$summary | ConvertTo-Json
-    return
-}
-
-Assert-CompactionReady $env:ProgramFiles
-$bootTask = Get-ScheduledTask -TaskName $bootTaskName -TaskPath '\'
-Assert-LimitedTask $bootTask $ownerSid
-$workerRoot = Get-CompatibleWorkerRoot $bootTask $StateDir
-$python = $bootTask.Actions[0].Execute
-if ($python -notmatch '^[A-Za-z]:\\[^"\r\n:]+\\python\.exe$' -or
-    !(Test-Path -LiteralPath $python -PathType Leaf)) {
-    throw 'The boot worker does not specify an existing local Windows python.exe.'
-}
-$admins = 'S-1-5-32-544'
-$rollbackRoot = Get-SafeLocalPath (Join-Path $env:ProgramFiles 'WslCrossHubMaintenance')
-Assert-AdapterRollbackRoot $rollbackRoot $ownerSid
-$rollbackPath = Join-Path $rollbackRoot 'tailnet-api-rollback.json'
-$lockPath = Join-Path $rollbackRoot 'tailnet-api-upgrade.lock'
-Publish-PrivateFile $lockPath ([byte[]]::new(0)) $admins
-$upgradeLock = [IO.File]::Open($lockPath, 'Open', 'ReadWrite', 'None')
+$upgradeLock = $null
+$taskChanged = $false
 $registered = $false
 $oldXml = $null
 $wasRunning = $false
+if ($Apply) {
+    if (!$elevated) {
+        throw 'Open Windows PowerShell as Administrator to register the Limited adapter task.'
+    }
+    $admins = 'S-1-5-32-544'
+    $rollbackRoot = Get-SafeLocalPath (Join-Path $env:ProgramFiles 'WslCrossHubMaintenance')
+    Assert-AdapterRollbackRoot $rollbackRoot $ownerSid
+    $rollbackPath = Join-Path $rollbackRoot 'tailnet-api-rollback.json'
+    $lockPath = Join-Path $rollbackRoot 'tailnet-api-upgrade.lock'
+    Publish-PrivateFile $lockPath ([byte[]]::new(0)) $admins
+    $upgradeLock = [IO.File]::Open($lockPath, 'Open', 'ReadWrite', 'None')
+}
 try {
-    $oldTask = Get-ScheduledTask -TaskName $taskName -TaskPath '\' -ErrorAction SilentlyContinue
-    if (Test-Path -LiteralPath $rollbackPath) {
-        Restore-SavedAdapterTask $rollbackPath $taskName $StateDir $ownerSid ([bool]$oldTask)
+    if ($Apply -and (Test-Path -LiteralPath $rollbackPath)) {
+        $candidate = Get-ScheduledTask -TaskName $taskName -TaskPath '\' -ErrorAction SilentlyContinue
+        Restore-SavedAdapterTask $rollbackPath $taskName $StateDir $ownerSid ([bool]$candidate)
         throw 'Restored the previous adapter after an unfinished upgrade. Run -Apply again to upgrade.'
     }
+
+    if (!(Test-Path -LiteralPath $StateDir -PathType Container)) {
+        throw 'Install and start the WSL Cross Hub boot worker first.'
+    }
+    $adapterSource = Get-SafeLocalPath (Join-Path $PSScriptRoot 'tailnet_api.py')
+    $adapterBytes = [IO.File]::ReadAllBytes($adapterSource)
+    $sha256 = [Security.Cryptography.SHA256]::Create()
+    try { $adapterHash = [BitConverter]::ToString($sha256.ComputeHash($adapterBytes)).Replace('-', '') }
+    finally { $sha256.Dispose() }
+    $adapter = Join-Path $serviceRoot "tailnet_api-$adapterHash.py"
+
+    if ($Prepare) {
+        if ($elevated) { throw 'Run -Prepare from a standard PowerShell window as the WSL Cross Hub owner.' }
+        Initialize-PrivateRoot $serviceRoot $ownerSid
+        $random = [Security.Cryptography.RandomNumberGenerator]::Create()
+        try {
+            $tokenBytes = [byte[]]::new(32)
+            $random.GetBytes($tokenBytes)
+        } finally {
+            $random.Dispose()
+        }
+        $newToken = [BitConverter]::ToString($tokenBytes).Replace('-', '').ToLowerInvariant()
+        Publish-PrivateFile $tokenPath ([Text.Encoding]::ASCII.GetBytes($newToken)) $ownerSid
+        Publish-PrivateFile $adapter $adapterBytes $ownerSid
+    } else {
+        Assert-PrivateItem $serviceRoot $ownerSid $true
+        Assert-PrivateItem $tokenPath $ownerSid $false
+        Assert-PrivateItem $adapter $ownerSid $false
+    }
+    $token = [IO.File]::ReadAllText($tokenPath).Trim()
+    if ($token -cnotmatch '^[A-Za-z0-9._~+/-]{32,128}={0,2}$') {
+        throw 'The adapter token does not have a supported bearer token format.'
+    }
+    if ((Get-FileHash -LiteralPath $adapter -Algorithm SHA256).Hash -cne $adapterHash) {
+        throw 'The installed adapter source does not match the SHA-256 in its filename.'
+    }
+    $summary.prepared = $true
+    if ($Prepare) {
+        [pscustomobject]$summary | ConvertTo-Json
+        return
+    }
+
+    Assert-CompactionReady $env:ProgramFiles
+    $bootTask = Get-ScheduledTask -TaskName $bootTaskName -TaskPath '\'
+    Assert-LimitedTask $bootTask $ownerSid
+    $workerRoot = Get-CompatibleWorkerRoot $bootTask $StateDir
+    $python = $bootTask.Actions[0].Execute
+    if ($python -notmatch '^[A-Za-z]:\\[^"\r\n:]+\\python\.exe$' -or
+        !(Test-Path -LiteralPath $python -PathType Leaf)) {
+        throw 'The boot worker does not specify an existing local Windows python.exe.'
+    }
+
+    $oldTask = Get-ScheduledTask -TaskName $taskName -TaskPath '\' -ErrorAction SilentlyContinue
     if ($oldTask) {
         Assert-LimitedTask $oldTask $ownerSid
         $oldArguments = '^-I -S "[A-Za-z]:\\[^"\r\n]+\\tailnet_api(?:-[0-9A-F]{{64}})?\.py" --worker-root "{0}\\app-versions\\[0-9A-F]{{16}}(?:-[0-9A-F]{{16}}){{1,3}}" --state-dir "{0}" --token-file "{1}" --port [0-9]{{4,5}}$' -f
@@ -394,7 +410,7 @@ try {
             was_running = $wasRunning
             xml = $oldXml
         } | ConvertTo-Json -Compress
-        Publish-PrivateFile $rollbackPath ([Text.Encoding]::UTF8.GetBytes($receipt)) $admins
+        Save-AdapterRollbackReceipt $rollbackPath $receipt $admins
     }
 
     $arguments = '-I -S "{0}" --worker-root "{1}" --state-dir "{2}" --token-file "{3}" --port {4}' -f
@@ -409,7 +425,10 @@ try {
 
     # Stop the instance, but keep its registration enabled until replacement.
     # A reboot before registration then starts the previous adapter.
-    if ($wasRunning) { Stop-ScheduledTask -TaskName $taskName -TaskPath '\' }
+    if ($wasRunning) {
+        $taskChanged = $true
+        Stop-ScheduledTask -TaskName $taskName -TaskPath '\'
+    }
     $deadline = (Get-Date).AddSeconds(5)
     do {
         $listener = [Net.Sockets.TcpClient]::new()
@@ -426,6 +445,7 @@ try {
     } while ($portInUse -and (Get-Date) -lt $deadline)
     if ($portInUse) { throw 'The adapter loopback port is already in use.' }
 
+    $taskChanged = $true
     Register-ScheduledTask -TaskName $taskName -TaskPath '\' -Action $action `
         -Trigger @($boot, $watchdog) -Principal $taskPrincipal -Settings $settings `
         -Description 'Run the limited WSL Cross Hub loopback recovery adapter.' -Force:([bool]$oldTask) |
@@ -444,7 +464,7 @@ try {
     if ($oldXml) { [IO.File]::Delete($rollbackPath) }
     $summary.registered = $true
 } catch {
-    if (!$oldXml -and !$registered) { throw }
+    if (!$taskChanged) { throw }
     $failure = $_.Exception.Message
     try {
         if ($oldXml -and (Test-Path -LiteralPath $rollbackPath)) {
@@ -458,6 +478,6 @@ try {
     }
     throw "Could not enable the adapter. $failure"
 } finally {
-    $upgradeLock.Dispose()
+    if ($upgradeLock) { $upgradeLock.Dispose() }
 }
 [pscustomobject]$summary | ConvertTo-Json

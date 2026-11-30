@@ -304,6 +304,87 @@ try {
     assert result.returncode == 0, result.stderr
 
 
+def test_adapter_apply_recovers_before_candidate_preflight(
+    windows_shell: tuple[Path, str, Path],
+) -> None:
+    result = run_script(
+        windows_shell,
+        r"""
+$installer = Join-Path $sourceRoot 'install-tailnet-api.ps1'
+$parseErrors = $null
+$syntax = [Management.Automation.Language.Parser]::ParseFile(
+    $installer, [ref]$null, [ref]$parseErrors
+)
+if ($parseErrors.Count) { throw ($parseErrors | Out-String) }
+# Run the installer's actual apply body with only identity, storage ACL, and
+# Task Scheduler boundaries replaced. The fixture has no staged candidate or
+# compaction configuration.
+$applyStart = $syntax.EndBlock.Statements | Where-Object {
+    $_.Extent.Text -ceq '$upgradeLock = $null'
+}
+if (!$applyStart) { throw 'Missing the installer apply body.' }
+$body = $syntax.Extent.Text.Substring($applyStart.Extent.StartOffset)
+$scratch = Join-Path ([IO.Path]::GetTempPath()) ([Guid]::NewGuid().ToString('N'))
+$programFiles = $env:ProgramFiles
+$env:ProgramFiles = $scratch
+$root = Join-Path $scratch 'WslCrossHubMaintenance'
+$stateDir = Join-Path $scratch 'no-candidate'
+$taskName = 'fixture-adapter'
+$receipt = Join-Path $root 'tailnet-api-rollback.json'
+$lock = Join-Path $root 'tailnet-api-upgrade.lock'
+$ownerSid = 'S-1-5-21-1-2-3-1001'
+$apply = $true
+$elevated = $true
+$restored = [Collections.Generic.List[string]]::new()
+function Get-SafeLocalPath($Path) { $Path }
+function Assert-AdapterRollbackRoot($Path, $OwnerSid) {
+    if ($Path -cne $root -or $OwnerSid -cne 'S-1-5-21-1-2-3-1001') {
+        throw 'The installer used the wrong recovery identity.'
+    }
+}
+function Publish-PrivateFile($Path, $Bytes, $OwnerSid) {
+    if ($Path -cne $lock -or $OwnerSid -cne 'S-1-5-32-544') {
+        throw 'Unexpected lock setup.'
+    }
+    [IO.File]::WriteAllBytes($Path, $Bytes)
+}
+function Get-ScheduledTask {
+    [CmdletBinding()] param($TaskName, $TaskPath)
+    if ($TaskName -cne 'fixture-adapter') { throw 'Unexpected Task Scheduler query.' }
+    return $true
+}
+function Restore-SavedAdapterTask($Path, $Task, $State, $Owner, $CandidateRegistered) {
+    if ($Path -cne $receipt -or $Task -cne $taskName -or $State -cne $stateDir -or
+        $Owner -cne $ownerSid -or !$CandidateRegistered) { throw 'Wrong rollback scope.' }
+    $restored.Add($Task)
+    [IO.File]::Delete($Path)
+}
+function Assert-CompactionReady { throw 'Unexpected compaction preflight.' }
+
+[IO.Directory]::CreateDirectory($root) | Out-Null
+[IO.File]::WriteAllText($receipt, 'fixture')
+try {
+    try {
+        . ([scriptblock]::Create($body))
+        throw 'The installer did not report rollback.'
+    } catch {
+        if ($_.Exception.Message -notlike '*Restored the previous adapter*') { throw }
+    }
+    if ($restored.Count -ne 1 -or [IO.File]::Exists($receipt)) {
+        throw 'The installer did not restore the receipt before candidate preflight.'
+    }
+    # The interrupted invocation must release its lock even when it exits
+    # after the restore.
+    [IO.File]::Open($lock, 'Open', 'ReadWrite', 'None').Dispose()
+} finally {
+    $env:ProgramFiles = $programFiles
+    [IO.Directory]::Delete($scratch, $true)
+}
+""",
+    )
+    assert result.returncode == 0, result.stderr
+
+
 def test_adapter_upgrade_and_rollback_leave_boot_registration_enabled(
     windows_shell: tuple[Path, str, Path],
 ) -> None:
