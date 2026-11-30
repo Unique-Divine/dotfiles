@@ -45,6 +45,88 @@ check('tsdk project', bun_lsp.tsdk('/p/node_modules/typescript/lib', '/g')
   == '/p/node_modules/typescript/lib')
 check('tsdk global', bun_lsp.tsdk('', '/g') == '/g/typescript/lib')
 
+-- A complete receipt set and working installers cannot prove PATH discovery.
+local home = vim.fn.tempname() .. ' mason home'
+local mason = home .. '/.local/share/mason-fixture/mason'
+local mason_bin = mason .. '/bin'
+local local_bin = home .. '/.local/bin'
+vim.fn.mkdir(mason_bin, 'p')
+vim.fn.mkdir(local_bin, 'p')
+local lock_path = vim.fs.joinpath(nvim_dir, 'mason.lock')
+local entries = assert(require('core.mason-lock').read_lock(lock_path))
+for _, entry in ipairs(entries) do
+  local pkg = mason .. '/packages/' .. entry.name
+  vim.fn.mkdir(pkg, 'p')
+  local names = ({ delve = { 'dlv' },
+    protolint = { 'protolint', 'protoc-gen-protolint' } })[entry.name]
+    or { entry.name }
+  local links = {}
+  for _, name in ipairs(names) do
+    links[name] = name
+    vim.fn.writefile({ '#!/bin/sh', 'exit 0' }, mason_bin .. '/' .. name)
+    vim.uv.fs_chmod(mason_bin .. '/' .. name, 493)
+  end
+  vim.fn.writefile({ vim.json.encode({
+    source = { id = ('pkg:github/test/%s@%s'):format(entry.name, entry.version) },
+    links = { bin = links },
+  }) }, pkg .. '/mason-receipt.json')
+end
+local function run_mason_health()
+  return vim.system({
+    vim.v.progpath, '--headless', '-u', 'NONE', '-i', 'NONE',
+    '-l', nvim_dir .. '/mason-health.lua',
+  }, {
+    clear_env = true,
+    text = true,
+    env = {
+      HOME = home,
+      -- A warm caller already sees Mason. The login probe starts with a clean PATH.
+      PATH = mason_bin .. ':/usr/sbin:/usr/bin:/sbin:/bin',
+      ZDOTDIR = home,
+      NVIM_APPNAME = 'mason-fixture',
+    },
+  }):wait(20000)
+end
+local missing_path = run_mason_health()
+check('receipts pass before executable discovery',
+  (missing_path.stdout .. missing_path.stderr)
+    :find(('Mason lock check passed for %d package(s)'):format(#entries),
+      1, true))
+check('Mason binaries missing from fresh login fail health',
+  missing_path.code == 1
+  and missing_path.stderr:find('fresh Zsh login cannot find dlv', 1, true)
+  and missing_path.stderr:find('headless Neovim cannot find gopls', 1, true))
+
+local zsh_dir = home .. '/boku/dotfiles/zsh'
+vim.fn.mkdir(zsh_dir, 'p')
+for _, name in ipairs({ 'bashlib.sh', 'aliases.sh', 'quick.sh' }) do
+  assert(vim.uv.fs_copyfile(nvim_dir .. '/../zsh/' .. name, zsh_dir .. '/' .. name))
+end
+assert(vim.uv.fs_copyfile(nvim_dir .. '/../zsh/zshenv', home .. '/.zshenv'))
+-- Homebrew, mise and local commands may appear earlier on PATH.
+vim.fn.writefile({ '#!/bin/sh', 'exit 0' }, local_bin .. '/buf')
+vim.uv.fs_chmod(local_bin .. '/buf', 493)
+local managed_path = run_mason_health()
+if managed_path.code ~= 0 then
+  io.stderr:write(managed_path.stdout, managed_path.stderr)
+end
+check('managed fresh login discovers Mason while allowing earlier tools',
+  managed_path.code == 0)
+
+vim.fn.writefile({
+  'cd -- "$HOME"',
+  'path=("$HOME/.local/bin" /usr/bin /bin .local/share/mason-fixture/mason/bin)',
+}, home .. '/.zprofile')
+check('relative PATH entries use the fresh login working directory',
+  run_mason_health().code == 0)
+
+vim.fn.delete(mason_bin .. '/protoc-gen-protolint')
+local missing_link = run_mason_health()
+check('health requires each executable in a multi-bin receipt',
+  missing_link.code == 1
+  and missing_link.stderr:find('cannot find protoc-gen-protolint', 1, true))
+vim.fn.delete(home, 'rf')
+
 if failures > 0 then
   vim.cmd('cquit 1')
 end

@@ -86,3 +86,12 @@ if [[ -n "${ZSH_VERSION:-}" && "${OSTYPE:-}" == linux* && $- != *i* ]] &&
     export PATH="$PATH:/home/linuxbrew/.linuxbrew/bin"
   fi
 fi
+
+# Interactive Zsh appends this after its remaining PATH edits in zshrc.
+if [[ -n "${ZSH_VERSION:-}" && $- != *i* ]]; then
+  _dotfiles_mason_bin="${MASON_ROOT:-${MASON:-$XDG_DATA_HOME/${NVIM_APPNAME:-nvim}/mason}}/bin"
+  if [[ -d "$_dotfiles_mason_bin" && ":$PATH:" != *":$_dotfiles_mason_bin:"* ]]; then
+    export PATH="$PATH:$_dotfiles_mason_bin"
+  fi
+  unset _dotfiles_mason_bin
+fi
