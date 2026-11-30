@@ -195,35 +195,35 @@ url_api = "https://api.github.com/repos/Unique-Divine/dotfiles/releases/assets/7
 provenance = "github-attestations"
 
 [[tools."github:Unique-Divine/jiyuu"]]
-version = "0.14.5"
+version = "0.14.6"
 backend = "github:Unique-Divine/jiyuu"
-specifiers = ["0.14.5"]
+specifiers = ["0.14.6"]
 
 [tools."github:Unique-Divine/jiyuu".options]
 version_prefix = "mori/v"
 
 [tools."github:Unique-Divine/jiyuu"."platforms.linux-arm64"]
-checksum = "sha256:75ef35f6d8749a47574cd17e00cfb9d6b5c169b9930defddffcfdad96701678c"
-url = "https://github.com/Unique-Divine/jiyuu/releases/download/mori/v0.14.5/mori-0.14.5-linux-arm64.tar.gz"
-url_api = "https://api.github.com/repos/Unique-Divine/jiyuu/releases/assets/789295544"
+checksum = "sha256:e200c94308546b07a4743adf89ad66c24ded9bab8afaa2540b57c41e03caa485"
+url = "https://github.com/Unique-Divine/jiyuu/releases/download/mori/v0.14.6/mori-0.14.6-linux-arm64.tar.gz"
+url_api = "https://api.github.com/repos/Unique-Divine/jiyuu/releases/assets/810573703"
 provenance = "github-attestations"
 
 [tools."github:Unique-Divine/jiyuu"."platforms.linux-x64"]
-checksum = "sha256:613a0551519314d7bcc861d60f53173e6efed9a0037f13a284fdd0d2dfa179e5"
-url = "https://github.com/Unique-Divine/jiyuu/releases/download/mori/v0.14.5/mori-0.14.5-linux-x64.tar.gz"
-url_api = "https://api.github.com/repos/Unique-Divine/jiyuu/releases/assets/789295555"
+checksum = "sha256:4fe9d2e786a8b23615fa5bc5ceecbf4708f66be0a2b589d1d087d854e8752460"
+url = "https://github.com/Unique-Divine/jiyuu/releases/download/mori/v0.14.6/mori-0.14.6-linux-x64.tar.gz"
+url_api = "https://api.github.com/repos/Unique-Divine/jiyuu/releases/assets/810573705"
 provenance = "github-attestations"
 
 [tools."github:Unique-Divine/jiyuu"."platforms.macos-arm64"]
-checksum = "sha256:8fc25b29f42beddb85ce082300664ab904ffc105f90baac5b435c49598968821"
-url = "https://github.com/Unique-Divine/jiyuu/releases/download/mori/v0.14.5/mori-0.14.5-darwin-arm64.tar.gz"
-url_api = "https://api.github.com/repos/Unique-Divine/jiyuu/releases/assets/789295553"
+checksum = "sha256:3070ae3315fb82ddef66dd7eea0c14238d5b890435a66663fc98a6f475e6eaa6"
+url = "https://github.com/Unique-Divine/jiyuu/releases/download/mori/v0.14.6/mori-0.14.6-darwin-arm64.tar.gz"
+url_api = "https://api.github.com/repos/Unique-Divine/jiyuu/releases/assets/810573702"
 provenance = "github-attestations"
 
 [tools."github:Unique-Divine/jiyuu"."platforms.macos-x64"]
-checksum = "sha256:51c5ca66000d4f15d84eb54976003b254f57d85d6d33fcd797090bf8719800f1"
-url = "https://github.com/Unique-Divine/jiyuu/releases/download/mori/v0.14.5/mori-0.14.5-darwin-x64.tar.gz"
-url_api = "https://api.github.com/repos/Unique-Divine/jiyuu/releases/assets/789295546"
+checksum = "sha256:c9d134be3cac7ee23634647d99a6e2d45d607d66a0dd87a85173dd76ed76259b"
+url = "https://github.com/Unique-Divine/jiyuu/releases/download/mori/v0.14.6/mori-0.14.6-darwin-x64.tar.gz"
+url_api = "https://api.github.com/repos/Unique-Divine/jiyuu/releases/assets/810573699"
 provenance = "github-attestations"
 
 [[tools."github:mbrt/gmailctl"]]
@@ -426,3 +426,24 @@ checksum = "sha256:81b811b57e4624df7ed3aac148e0359100d9962f3d9dce00aec533dc2e086
 url = "https://github.com/astral-sh/uv/releases/download/0.13.7/uv-aarch64-apple-darwin.tar.gz"
 url_api = "https://api.github.com/repos/astral-sh/uv/releases/assets/704009442"
 provenance = "github-attestations"
+
+[[tools.zig]]
+version = "0.16.0"
+backend = "core:zig"
+specifiers = ["0.16.0"]
+
+[tools.zig."platforms.linux-arm64"]
+checksum = "sha256:ea4b09bfb22ec6f6c6ceac57ab63efb6b46e17ab08d21f69f3a48b38e1534f17"
+url = "https://ziglang.org/download/0.16.0/zig-aarch64-linux-0.16.0.tar.xz"
+
+[tools.zig."platforms.linux-x64"]
+checksum = "sha256:70e49664a74374b48b51e6f3fdfbf437f6395d42509050588bd49abe52ba3d00"
+url = "https://ziglang.org/download/0.16.0/zig-x86_64-linux-0.16.0.tar.xz"
+
+[tools.zig."platforms.macos-arm64"]
+checksum = "sha256:b23d70deaa879b5c2d486ed3316f7eaa53e84acf6fc9cc747de152450d401489"
+url = "https://ziglang.org/download/0.16.0/zig-aarch64-macos-0.16.0.tar.xz"
+
+[tools.zig."platforms.macos-x64"]
+checksum = "sha256:0387557ed1877bc6a2e1802c8391953baddba76081876301c522f52977b52ba7"
+url = "https://ziglang.org/download/0.16.0/zig-x86_64-macos-0.16.0.tar.xz"

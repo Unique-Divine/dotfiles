@@ -1,10 +1,14 @@
 import { createHash } from "node:crypto"
+import { constants } from "node:fs"
 import {
+  access,
   chmod,
   copyFile,
+  lstat,
   mkdir,
   mkdtemp,
   readFile,
+  realpath,
   rename,
   rm,
 } from "node:fs/promises"
@@ -14,6 +18,7 @@ import { fileURLToPath } from "node:url"
 import { bash } from "@uniquedivine/bash"
 
 export const REPO = "Unique-Divine/dotfiles"
+const SYNC_VERSION = "0.9.7"
 export const ASSETS = [
   "herdr-linux-x86_64",
   "herdr-linux-aarch64",
@@ -54,13 +59,17 @@ export function platformAsset(
   return `herdr-${os}-${cpu}`
 }
 export function parseArgs(args: string[]): {
-  mode: "source" | "get" | "install"
+  mode: "source" | "get" | "install" | "check" | "sync"
   version?: string
 } {
   if (!args.length) return { mode: "source" }
+  if (args.length === 1 && args[0] === "--sync")
+    return { mode: "sync", version: SYNC_VERSION }
+  if (args.length === 1 && args[0] === "--check")
+    return { mode: "check", version: SYNC_VERSION }
   if (args.length !== 2 || !["--ver", "--get"].includes(args[0]!)) {
     throw new Error(
-      "Usage: just herdr-install [--ver VERSION|source | --get VERSION]",
+      "Usage: just herdr-install [--ver VERSION|source | --get VERSION | --check | --sync]",
     )
   }
   if (args[0] === "--ver" && args[1] === "source") return { mode: "source" }
@@ -213,6 +222,32 @@ export async function installRelease(
     await rm(staging, { recursive: true, force: true })
   }
 }
+async function matchesRelease(
+  destination: string,
+  expectedHash: string,
+): Promise<boolean> {
+  try {
+    const installed = await lstat(destination)
+    if (!installed.isFile()) return false
+    await access(destination, constants.X_OK)
+    return (await digest(destination)) === expectedHash
+  } catch {
+    return false
+  }
+}
+async function requireManagedPath(destination: string): Promise<void> {
+  const pathBinary = Bun.which("herdr")
+  if (!pathBinary) {
+    throw new Error(
+      `herdr is missing from PATH. Add ${dirname(destination)} to PATH.`,
+    )
+  }
+  if (await realpath(pathBinary) !== await realpath(destination)) {
+    throw new Error(
+      `PATH selects ${pathBinary}. Put ${dirname(destination)} before it.`,
+    )
+  }
+}
 export async function main(args: string[]): Promise<void> {
   const options = parseArgs(args)
   if (options.mode === "source") {
@@ -227,16 +262,41 @@ export async function main(args: string[]): Promise<void> {
     process.env.XDG_CACHE_HOME || join(homedir(), ".cache"),
     "herdr-ud",
   )
-  const binary = await getRelease(version, platformAsset(), cacheRoot)
+  const asset = platformAsset()
+  const destination = join(homedir(), ".local", "bin", "herdr")
+  if (options.mode === "check") {
+    const cacheDir = join(cacheRoot, version, asset)
+    const metadata = await verify(cacheDir, version, asset).catch(() => {
+      throw new Error(
+        `Herdr ${version} release cache unavailable. Run just sync.`,
+      )
+    })
+    if (!(await matchesRelease(destination, metadata.assets[asset]!))) {
+      throw new Error(
+        `Expected the verified Herdr ${version} at ${destination}. Run just sync.`,
+      )
+    }
+    await requireManagedPath(destination)
+    return
+  }
+  const binary = await getRelease(version, asset, cacheRoot)
   if (options.mode === "get") {
     console.log(binary)
     return
   }
-  const destination = join(homedir(), ".local", "bin", "herdr")
-  await installRelease(binary, destination, version)
-  console.log(
-    `Installed ${destination}. Existing Herdr sessions keep their running binary.`,
-  )
+  if (
+    options.mode !== "sync" ||
+    !(await matchesRelease(destination, await digest(binary)))
+  ) {
+    await installRelease(binary, destination, version)
+    console.log(
+      `Installed ${destination}. Existing Herdr sessions keep their running binary.`,
+    )
+  }
+  if (options.mode === "sync") {
+    await requireManagedPath(destination)
+    return
+  }
   const pathBinary = await run("command -v herdr || true")
   if (pathBinary && resolve(pathBinary) !== resolve(destination)) {
     console.warn(`PATH selects ${pathBinary} before ${destination}`)

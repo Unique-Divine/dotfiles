@@ -106,24 +106,24 @@ afterEach(async () => {
 })
 
 describe("sync-jiyuu.sh", () => {
-  test("initializes Jiyuu on main at the latest remote commit", async () => {
+  test("keeps Jiyuu at the Boku pin on first and subsequent syncs", async () => {
     const { boku, latest, root } = await createFixture()
-    const result = await run(root, `bash ${scriptPath}`, {
-      GIT_ALLOW_PROTOCOL: "file",
-      REPO: root,
-    })
+    const pinned = await expectOk(boku, "git rev-parse HEAD:jiyuu")
+    expect(pinned).not.toBe(latest)
 
-    expect(result.exitCode, result.stderr).toBe(0)
-    expect(await expectOk(boku, "git -C jiyuu rev-parse HEAD")).toBe(latest)
-    expect(await expectOk(boku, "git -C jiyuu branch --show-current")).toBe(
-      "main",
-    )
+    for (const attempt of ["initial", "repeat"]) {
+      const result = await syncOnce(root)
+      expect(result.exitCode, `${attempt}: ${result.stderr}`).toBe(0)
+      expect(await expectOk(boku, "git -C jiyuu rev-parse HEAD")).toBe(pinned)
+      expect(await expectOk(boku, "git -C jiyuu branch --show-current")).toBe("")
+      expect(await expectOk(boku, "git status --porcelain")).toBe("")
+    }
   })
 
   test("merges origin/main into the branch Jiyuu is on", async () => {
     const { boku, root, source } = await createFixture()
     await syncOnce(root)
-    await expectOk(boku, "git -C jiyuu switch -q -c feature")
+    await expectOk(boku, "git -C jiyuu switch -q -c feature origin/main")
     await expectOk(
       boku,
       "printf mine > jiyuu/MINE && git -C jiyuu add MINE && git -C jiyuu commit -qm mine",
@@ -145,7 +145,7 @@ describe("sync-jiyuu.sh", () => {
   test("a conflict leaves Jiyuu as it was and the sync continues", async () => {
     const { boku, root, source } = await createFixture()
     await syncOnce(root)
-    await expectOk(boku, "git -C jiyuu switch -q -c feature")
+    await expectOk(boku, "git -C jiyuu switch -q -c feature origin/main")
     await expectOk(
       boku,
       "printf mine > jiyuu/gh-rev/LATEST && git -C jiyuu commit -qam mine",
@@ -165,7 +165,7 @@ describe("sync-jiyuu.sh", () => {
   test("a rebase in progress in Jiyuu is left alone and the sync continues", async () => {
     const { boku, root, source } = await createFixture()
     await syncOnce(root)
-    await expectOk(boku, "git -C jiyuu switch -q -c feature")
+    await expectOk(boku, "git -C jiyuu switch -q -c feature origin/main")
     await expectOk(
       boku,
       "printf mine > jiyuu/gh-rev/LATEST && git -C jiyuu commit -qam mine",

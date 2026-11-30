@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from "bun:test"
-import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises"
+import { mkdtemp, mkdir, readFile, rm, symlink, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 
@@ -23,19 +23,28 @@ async function fixture(installer: string) {
   return { home, bin, url: `file://${installerPath}` }
 }
 
-// Mirrors what the real installer leaves: a codex command in ~/.local/bin.
+// Mirrors the standalone install's command symlink and companion layout.
 const workingInstaller = `
-mkdir -p "$HOME/.local/bin"
-printf '#!/bin/sh\\necho "codex-cli 9.9.9"\\n' > "$HOME/.local/bin/codex"
-chmod +x "$HOME/.local/bin/codex"
+package="$HOME/.codex/packages/standalone/current"
+mkdir -p "$package/bin" "$package/codex-path" "$package/codex-resources"
+printf '#!/bin/sh\\necho "codex-cli 9.9.9"\\n' > "$package/bin/codex"
+touch "$package/bin/codex-code-mode-host" "$package/bin/codex-exec-server"
+touch "$package/codex-path/rg" "$package/codex-resources/bwrap"
+printf '{"execServer":"bin/codex-exec-server"}\\n' > "$package/codex-package.json"
+chmod +x "$package/bin/"* "$package/codex-path/rg" "$package/codex-resources/bwrap"
+ln -sfn "$package/bin/codex" "$HOME/.local/bin/codex"
 echo "noninteractive=$CODEX_NON_INTERACTIVE" > "$HOME/installer.log"
 `
 
-async function run(f: { home: string; bin: string; url: string }, mode: string) {
+async function run(
+  f: { home: string; bin: string; url: string },
+  mode: string,
+  path = `${f.bin}:/usr/bin:/bin`,
+) {
   const proc = Bun.spawn(["bash", script, mode], {
     env: {
       HOME: f.home,
-      PATH: `${f.bin}:/usr/bin:/bin`,
+      PATH: path,
       CODEX_INSTALL_URL: f.url,
     },
     stdout: "pipe",
@@ -62,8 +71,55 @@ test("--run leaves a working codex alone", async () => {
   await writeFile(join(f.bin, "codex"), "#!/bin/sh\necho codex-cli 1.0.0\n", {
     mode: 0o755,
   })
+  await writeFile(join(f.bin, "codex-code-mode-host"), "", { mode: 0o755 })
   expect(await run(f, "--run")).toEqual({ code: 0, stderr: "" })
   expect(await Bun.file(join(f.home, "installer.log")).exists()).toBe(false)
+})
+
+test("--check requires Codex on PATH even when --run can install it", async () => {
+  const f = await fixture(workingInstaller)
+  const pathWithoutLauncher = "/usr/bin:/bin"
+  expect(await run(f, "--run", pathWithoutLauncher)).toEqual({
+    code: 0, stderr: "",
+  })
+  const hidden = await run(f, "--check", pathWithoutLauncher)
+  expect(hidden.code).toBe(1)
+  expect(hidden.stderr).toContain("PATH")
+  expect(await run(f, "--check")).toEqual({ code: 0, stderr: "" })
+})
+
+test("--check rejects a bare Codex binary and --run repairs it", async () => {
+  const f = await fixture(workingInstaller)
+  await writeFile(join(f.bin, "codex"), "#!/bin/sh\necho codex-cli 1.0.0\n", {
+    mode: 0o755,
+  })
+  expect((await run(f, "--check")).code).toBe(1)
+  expect(await run(f, "--run")).toEqual({ code: 0, stderr: "" })
+})
+
+test("--check requires the package's declared exec server", async () => {
+  const f = await fixture(workingInstaller)
+  expect(await run(f, "--run")).toEqual({ code: 0, stderr: "" })
+  const bin = join(f.home, ".codex/packages/standalone/current/bin")
+  await rm(join(bin, "codex-exec-server"))
+  expect((await run(f, "--check")).code).toBe(1)
+  await symlink("codex-code-mode-host", join(bin, "codex-exec-server"))
+  expect(await run(f, "--check")).toEqual({ code: 0, stderr: "" })
+})
+
+test("--check requires the standalone manifest and bundled tools", async () => {
+  const f = await fixture(workingInstaller)
+  const packageDir = join(f.home, ".codex/packages/standalone/current")
+  const files = ["codex-package.json", "codex-path/rg"]
+  if (process.platform === "linux") files.push("codex-resources/bwrap")
+  for (const file of files) {
+    expect((await run(f, "--run")).code).toBe(0)
+    await rm(join(packageDir, file))
+    expect((await run(f, "--check")).code).toBe(1)
+    await mkdir(join(packageDir, file))
+    expect((await run(f, "--check")).code).toBe(1)
+    await rm(join(packageDir, file), { recursive: true })
+  }
 })
 
 test("--check reports a missing codex without installing", async () => {

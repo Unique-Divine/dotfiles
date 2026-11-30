@@ -155,9 +155,9 @@ const readJsonl = (file: string): Event[] => {
 const str = (v: unknown): string | null => (typeof v === "string" ? v : null)
 const num = (v: unknown): number | null => (typeof v === "number" ? v : null)
 
-const isShepherdRun = (event: Event): boolean =>
-  event.v === 1 && event.source === "shepherd"
-    && (event.tool === "shepherd-agent" || event.tool === "shepherd-job")
+const isStarkRun = (event: Event): boolean =>
+  event.v === 1 && event.source === "stark"
+    && (event.tool === "stark-agent" || event.tool === "stark-job")
 
 /** Status of a run with no `end`: alive with the same start, or not. */
 export const liveStatus = (
@@ -200,7 +200,7 @@ export const summarizeEvents = (
     exit: end ? num(end.exit) : null,
     status: end
       ? str(end.status) ?? "ok"
-      : isShepherdRun(start) ? "managed" : noEnd(start),
+      : isStarkRun(start) ? "managed" : noEnd(start),
     warns: num(end?.warns) ?? count("warn"),
     errors: num(end?.errors) ?? count("error"),
     agent,
@@ -251,9 +251,9 @@ const indexSummaries = (
 ): RunSummary[] => {
   const byId = new Map<string, RunSummary>()
   for (const line of readJsonl(indexPath(home, day))) {
-    // A reindexed Shepherd run may finish later. Prefer its journal to an
+    // A reindexed Stark run may finish later. Prefer its journal to an
     // index entry written before it ended, including entries by older readers.
-    if (ignoreOpenManaged && isShepherdRun(line)
+    if (ignoreOpenManaged && isStarkRun(line)
       && (line.status === "managed" || line.status === "incomplete")) continue
     const summary = summaryFromIndex(line)
     if (summary && !byId.has(summary.runId)) byId.set(summary.runId, summary)
@@ -273,7 +273,7 @@ export const indexIncomplete = (home: string, day: string): boolean => {
 /**
  * Every run, oldest first. Today and yesterday are read from run files.
  * Older days come from their index, with journals for missing runs and open
- * Shepherd runs.
+ * Stark runs.
  */
 export const loadRuns = (
   home: string, now: Date = new Date(), probe: LiveProbe = systemProbe(),
@@ -1259,7 +1259,7 @@ export const createProgram = (env: Env = process.env): Command => {
   const program = new Command()
   const home = (): string => bokuHome(env)
   const managedHelp = "\nA managed run is open in the journal. Check its state "
-    + "with shepherd agent status <run-id> or shepherd job status <job-id>."
+    + "with stark agent status <run-id> or stark job status <job-id>."
   const listAction = (opts: { limit: string }) => guard(() => {
     const runs = loadRuns(home())
     if (!topLevelRuns(runs).length) {
