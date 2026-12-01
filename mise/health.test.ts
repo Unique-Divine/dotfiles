@@ -1,4 +1,7 @@
 import { describe, expect, test } from "bun:test"
+import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
 import { shadowProblems, toolProblems, type MiseLs } from "./health"
 
 describe("toolProblems", () => {
@@ -69,5 +72,23 @@ describe("shadowProblems", () => {
         `or an active executable: ${active}`,
     ])
     expect(shadowProblems(shimDir, commands, () => active)).toEqual([])
+  })
+
+  test("accepts the binary behind mise's active Zig symlink", async () => {
+    const root = await mkdtemp(join(tmpdir(), "mise-zig-health-"))
+    try {
+      const bin = join(root, "bin")
+      const executable = join(root, "zig")
+      const linkedExecutable = join(bin, "zig")
+      await mkdir(bin)
+      await writeFile(executable, "#!/bin/sh\n", { mode: 0o755 })
+      await symlink("../zig", linkedExecutable)
+      const commands = new Map([["zig", [linkedExecutable]]])
+      const resolve = (name: string) => Bun.which(name, { PATH: root })
+      expect(resolve("zig")).toBe(executable)
+      expect(shadowProblems(shimDir, commands, resolve)).toEqual([])
+    } finally {
+      await rm(root, { recursive: true, force: true })
+    }
   })
 })

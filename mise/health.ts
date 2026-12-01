@@ -8,7 +8,7 @@
  * or when another copy of a command (apt, cargo, ~/go/bin, brew) shadows
  * its mise shim.
  */
-import { lstatSync, readlinkSync } from "node:fs"
+import { lstatSync, readlinkSync, realpathSync } from "node:fs"
 import { homedir } from "node:os"
 import { join } from "node:path"
 import { activeCommands } from "./commands"
@@ -48,6 +48,14 @@ export function toolProblems(ls: MiseLs): string[] {
   return problems
 }
 
+function realPath(path: string): string | undefined {
+  try {
+    return realpathSync(path)
+  } catch {
+    return undefined
+  }
+}
+
 /**
  * A mise-started process can find an active executable directly on PATH,
  * as when running `just` through its shim.
@@ -62,13 +70,15 @@ export function shadowProblems(
   for (const [command, paths] of sorted) {
     const shim = join(shimDir, command)
     const actual = resolve(command)
-    if (actual === null || (actual !== shim && !paths.includes(actual))) {
-      problems.push(
-        `${command}: resolves to ${actual ?? "nothing"}. ` +
-          `Expected the mise shim ${shim} or an active executable: ` +
-          paths.join(", "),
-      )
-    }
+    if (actual === shim || (actual !== null && paths.includes(actual))) continue
+    const actualPath = actual === null ? undefined : realPath(actual)
+    if (actualPath && paths.some((path) => realPath(path) === actualPath)) continue
+
+    problems.push(
+      `${command}: resolves to ${actual ?? "nothing"}. ` +
+        `Expected the mise shim ${shim} or an active executable: ` +
+        paths.join(", "),
+    )
   }
   return problems
 }
