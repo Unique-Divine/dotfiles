@@ -27,7 +27,12 @@ export XDG_DATA_HOME="$HOME/.local/share"
 export XDG_STATE_HOME="$HOME/.local/state"
 
 # Googlebox's /tmp is on the 48 GB boot disk; scratch goes on the data disk.
-[[ -d /srv/workstation/tmp ]] && export TMPDIR=/srv/workstation/tmp
+if [[ -d /srv/workstation/tmp ]]; then
+  export TMPDIR=/srv/workstation/tmp
+  # Claude Code writes task output under /tmp/claude-UID unless told otherwise,
+  # and refuses a symlinked directory there.
+  export CLAUDE_CODE_TMPDIR=/srv/workstation/tmp
+fi
 
 export EDITOR="nvim"
 export VISUAL="$EDITOR"
