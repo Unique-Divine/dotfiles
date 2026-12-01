@@ -32,7 +32,8 @@ The tests hold the closing owner while its interrupt reply is outstanding,
 attempt successor admission and duplicate close, and check the original
 shell's exit and unread PTY input. They also exercise a disconnect after
 unrelated settlement events and an exited original shell. Fixture cleanup
-uses only the captured pidfds.
+uses the captured pidfds, including escalation when a fixture child
+ignores SIGTERM.
 
 ## Dependencies for a Live Runtime
 

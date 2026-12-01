@@ -13,9 +13,10 @@ import signal
 import tempfile
 import threading
 import unittest
+from unittest.mock import patch
 import uuid
 
-from owner import Refused, TIMEOUT, fixture_owner
+from owner import Child, Refused, TIMEOUT, fixture_owner
 
 CODEX = shutil.which("codex")
 
@@ -188,3 +189,16 @@ class ManagedOwnerTests(unittest.TestCase):
             self.assert_tty_input(slave, b"queued before refusal\n")
             with self.assertRaisesRegex(Refused, "admission"):
                 owner.start_turn("successor")
+
+    def test_fixture_cleanup_reaps_child_that_ignores_term(self):
+        child = Child(
+            ["/bin/sh", "-c", 'trap "" TERM; printf "ready\\n"; read control'],
+            Path.cwd(),
+            {},
+        )
+        try:
+            self.assertEqual(child.output.get(timeout=TIMEOUT), b"ready\n")
+        finally:
+            with patch("owner.TIMEOUT", 0.2):
+                child.dispose_fixture()
+        self.assertEqual(child.process.returncode, -signal.SIGKILL)

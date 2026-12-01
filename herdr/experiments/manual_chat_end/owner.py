@@ -59,14 +59,22 @@ class Child:
     def dispose_fixture(self) -> None:
         try:
             if self.process.poll() is None:
-                try:
-                    self.terminate()
-                except ProcessLookupError:
-                    pass
-            self.process.wait(timeout=TIMEOUT)
+                self.signal_fixture(signal.SIGTERM)
+            try:
+                self.process.wait(timeout=TIMEOUT)
+            except subprocess.TimeoutExpired:
+                self.signal_fixture(signal.SIGKILL)
+                self.process.wait(timeout=TIMEOUT)
         finally:
             self.input.close()
-            os.close(self.pidfd)
+            if self.process.returncode is not None:
+                os.close(self.pidfd)
+
+    def signal_fixture(self, sig: signal.Signals) -> None:
+        try:
+            signal.pidfd_send_signal(self.pidfd, sig)
+        except ProcessLookupError:
+            pass
 
 
 class Provider:
