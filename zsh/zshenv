@@ -26,6 +26,9 @@ export XDG_CACHE_HOME="${XDG_CACHE_HOME:-$HOME/.cache}"
 export XDG_DATA_HOME="$HOME/.local/share"
 export XDG_STATE_HOME="$HOME/.local/state"
 
+# Googlebox's /tmp is on the 48 GB boot disk; scratch goes on the data disk.
+[[ -d /srv/workstation/tmp ]] && export TMPDIR=/srv/workstation/tmp
+
 export EDITOR="nvim"
 export VISUAL="$EDITOR"
 
