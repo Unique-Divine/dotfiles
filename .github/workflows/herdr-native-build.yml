@@ -40,7 +40,7 @@ jobs:
       LIBGHOSTTY_VT_SIMD: "true"
       HERDR_BUILD_COMMIT: ${{ inputs.source_sha }}
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
           ref: ${{ inputs.source_sha }}
