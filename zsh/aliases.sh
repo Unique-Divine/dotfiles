@@ -55,7 +55,6 @@ _dotfiles_optional_aliases() {
   _dotfiles_alias "$mode" vv "nvim -" nvim
   _dotfiles_alias "$mode" jqvv "jq | nvim -" jq nvim
 
-  _dotfiles_alias "$mode" grep "rg --color=auto" rg
   _dotfiles_alias "$mode" diff "diff --color=auto" diff
   _dotfiles_alias "$mode" df "df -h" df
 
@@ -67,6 +66,15 @@ _dotfiles_optional_aliases() {
   _dotfiles_alias "$mode" tuicr "XDG_SESSION_TYPE=x11 tuicr" tuicr
 }
 _dotfiles_optional_aliases
+
+# Keep grep as a function so Grok can define its own wrapper after startup.
+function grep {
+  if _dotfiles_has_command rg; then
+    command rg --color=auto "$@"
+  else
+    command grep "$@"
+  fi
+}
 
 _dotfiles_trash_rm() {
   if ! _dotfiles_has_command trash; then

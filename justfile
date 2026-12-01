@@ -255,7 +255,7 @@ sync:
   # Refresh inactive repositories in the same cache used by Mori's MCP server.
   # Mori replays each client's saved targets during reindexing. Run an explicit
   # link command with those targets when index_status reports a stale client.
-  mori_state="$HOME/.cache/mori-0144"
+  mori_state="$HOME/.cache/mori-0145"
   if mori_bin=$(mise which mori 2>/dev/null); then
     if [[ -f "$mori_state/accepted" && -d "$mori_state/cache" &&
           -d "$mori_state/runtime" ]]; then
@@ -501,8 +501,7 @@ bun-health:
 bun-lock:
   bun --no-install bun/sync.ts --lock
 
-# Use this, never `bun add -g`, which writes ranges and paths into git.
-# Pin an exact registry release in the global manifest and refresh the lock.
+# Pin an exact registry release globally and refresh the lock (use this, never `bun add -g`).
 bun-add SPEC:
   bun --no-install bun/sync.ts --add {{quote(SPEC)}}
 
@@ -577,12 +576,23 @@ nvim-mason-restore:
 cbm-reindex *ARGS:
   @bun run cbm/reindex.ts --run {{ARGS}}
 
+# Serve the cross-repo map of Codebase Memory projects (default port 9750).
+cbm-map *ARGS:
+  @bun run cbm/xrepo.ts --serve {{ARGS}}
+
+# Manage the always-indexed repos and their .cbmignore files (cbm/repos.json; --capture, --add, --restore).
+cbm-repos *ARGS:
+  @bun run cbm/repos.ts {{ARGS}}
+
+# Build Codebase Memory from the fork's ud/main and install it (--run applies; --rollback restores).
+cbm-install *ARGS:
+  @bun run cbm/install.ts {{ARGS}}
+
 # Print the last cbm-reindex run's result, or that one is running.
 cbm-status:
   @bun run cbm/reindex.ts --status
 
-# Preview or apply the MCP union; --from selects directional correction.
-# --export and --import move Codex servers between machines.
+# Preview or apply the MCP union (--from picks direction; --export/--import move Codex servers).
 mcp-sync *ARGS:
   #!/usr/bin/env bash
   set -Eeuo pipefail
