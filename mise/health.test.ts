@@ -29,10 +29,15 @@ describe("toolProblems", () => {
 describe("shadowProblems", () => {
   const shimDir = "/home/u/.local/share/mise/shims"
   const installsDir = "/home/u/.local/share/mise/installs"
+  const commands = new Map([
+    ["rg", [`${installsDir}/ripgrep/15.2.0/bin/rg`]],
+    ["just", [`${installsDir}/just/1.59.0/just`]],
+    ["gh", [`${installsDir}/gh/2.103.3/bin/gh`]],
+  ])
 
   test("accepts commands that resolve to their shims", () => {
     const resolve = (command: string) => `${shimDir}/${command}`
-    expect(shadowProblems(shimDir, installsDir, ["rg", "gh"], resolve)).toEqual([])
+    expect(shadowProblems(shimDir, commands, resolve)).toEqual([])
   })
 
   test("reports commands shadowed by another copy or missing from PATH", () => {
@@ -42,15 +47,27 @@ describe("shadowProblems", () => {
       rg: null,
     }
     const resolve = (command: string) => paths[command] ?? null
-    expect(shadowProblems(shimDir, installsDir, ["rg", "just", "gh"], resolve)).toEqual([
-      `just: resolves to /home/u/.cargo/bin/just, not the mise shim ${shimDir}/just`,
-      `rg: resolves to nothing, not the mise shim ${shimDir}/rg`,
+    expect(shadowProblems(shimDir, commands, resolve)).toEqual([
+      `just: resolves to /home/u/.cargo/bin/just. Expected the mise shim ${shimDir}/just ` +
+        `or an active executable: ${installsDir}/just/1.59.0/just`,
+      `rg: resolves to nothing. Expected the mise shim ${shimDir}/rg ` +
+        `or an active executable: ${installsDir}/ripgrep/15.2.0/bin/rg`,
     ])
   })
 
   test("accepts install paths a mise-started process sees", () => {
-    const resolve = (command: string) =>
-      `${installsDir}/ripgrep/15.2.0/ripgrep-15.2.0-aarch64-unknown-linux-gnu/${command}`
-    expect(shadowProblems(shimDir, installsDir, ["rg"], resolve)).toEqual([])
+    const resolve = (command: string) => commands.get(command)?.[0] ?? null
+    expect(shadowProblems(shimDir, commands, resolve)).toEqual([])
+  })
+
+  test("rejects Zig 0.15.2 shadowing the active Zig 0.16.0", () => {
+    const active = `${installsDir}/zig/0.16.0/bin/zig`
+    const shadow = `${installsDir}/zig/0.15.2/bin/zig`
+    const commands = new Map([["zig", [active]]])
+    expect(shadowProblems(shimDir, commands, () => shadow)).toEqual([
+      `zig: resolves to ${shadow}. Expected the mise shim ${shimDir}/zig ` +
+        `or an active executable: ${active}`,
+    ])
+    expect(shadowProblems(shimDir, commands, () => active)).toEqual([])
   })
 })
