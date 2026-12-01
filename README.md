@@ -84,6 +84,9 @@ checks, vendor updates, sign-in, and first-launch verification.
 Run this in the first Bash session on Ubuntu 24.04. The account needs access
 to the private Boku repository and its submodules. An unattended SSH setup
 needs non-interactive sudo for the system package and Homebrew installs.
+For a disposable recovery test, use a recursive Boku seed that pins the
+reviewed dotfiles commit and set `REVIEWED_DOTFILES_SHA` to its full SHA
+before setup.
 
 ```bash
 sudo apt-get update
@@ -92,6 +95,13 @@ sudo apt-get install -y ca-certificates curl git
 # Clone the Boku workspace and its required submodules.
 git clone --recurse-submodules git@github.com:Unique-Divine/boku.git "$HOME/boku"
 cd "$HOME/boku/dotfiles"
+
+# Check the recovery pin before installing tools.
+if [[ -n "${REVIEWED_DOTFILES_SHA:-}" ]] &&
+    [[ "$(git rev-parse HEAD)" != "$REVIEWED_DOTFILES_SHA" ]]; then
+  printf 'Dotfiles checkout differs from the reviewed revision.\n' >&2
+  exit 1
+fi
 
 # Install Just, Neovim, and the other CLI tools pinned in mise/mise.lock.
 curl -fsSL https://mise.run | MISE_VERSION=v2026.11.5 sh
@@ -171,12 +181,51 @@ sudo -n chsh -s "$(command -v zsh)" "$(id -un)"
 ```
 
 Open a fresh login session, return to the dotfiles checkout, and run
-`just health`.
+`just health`. On Ubuntu, `getent passwd "$(id -un)" | cut -d: -f7` checks
+the account's configured login shell.
 
-On systems running systemd, enable the shared SSH agent once with
-`systemctl --user enable --now ssh-agent.service`. The first interactive
-terminal after a reboot prompts to unlock the SSH keys. Run `ssh_setup` in
-that terminal to retry.
+### Verify Recovery After Reboot
+
+A recursive Boku clone uses the dotfiles revision in Boku's submodule
+gitlink. Before a recovery test, verify the checkout matches the intended
+revision and record it with the results.
+
+```bash
+git -C "$HOME/boku" rev-parse HEAD:dotfiles
+git -C "$HOME/boku/dotfiles" rev-parse HEAD
+```
+
+On systems running systemd, enable the shared SSH agent once from the
+target user's login.
+
+```bash
+systemctl --user daemon-reload
+systemctl --user enable --now ssh-agent.service
+```
+
+Record the output of `cat /proc/sys/kernel/random/boot_id` before a planned
+reboot. Reconnect with a fresh SSH login through the workstation's usual
+route and confirm the boot ID changed. From that Zsh login, check the SSH
+agent and run health again.
+
+```bash
+cat /proc/sys/kernel/random/boot_id
+systemctl --user is-enabled ssh-agent.service
+systemctl --user is-active ssh-agent.service
+socket_exit=0
+test -S "${SSH_AUTH_SOCK:-}" || socket_exit=$?
+agent_exit=0
+ssh-add -l || agent_exit=$?
+printf 'SSH agent socket check exit=%s, ssh-add -l exit=%s\n' "$socket_exit" "$agent_exit"
+cd "$HOME/boku/dotfiles" && just health
+```
+
+For `ssh-add -l`, exit 0 lists loaded identities, exit 1 means the agent
+answered with no identities, and exit 2 means the agent was unreachable.
+An empty agent is expected on a credential-free VM. To unlock local keys
+after reboot, open an interactive Zsh terminal and respond to the
+passphrase prompt. Run `ssh_setup` in that terminal to retry.
+[Disposable VM Recovery](https://github.com/Unique-Divine/dotfiles/issues/95)
 
 
 ## Symlink Philosophy
