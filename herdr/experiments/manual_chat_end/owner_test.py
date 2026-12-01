@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path
 import pty
+import queue
 import select
 import shutil
 import signal
@@ -98,15 +99,15 @@ class ManagedOwnerTests(unittest.TestCase):
             entered = threading.Event()
             release = threading.Event()
             failures = []
-            settle = owner._provider.settle_interrupt
+            receive = owner._provider.receive
 
-            def pause_before_observing_completion(thread, turn):
+            def pause_before_interrupt_reply(deadline):
                 entered.set()
                 if not release.wait(TIMEOUT):
-                    raise RuntimeError("test did not release settlement")
-                settle(thread, turn)
+                    raise RuntimeError("test did not release interrupt reply")
+                return receive(deadline)
 
-            owner._provider.settle_interrupt = pause_before_observing_completion
+            owner._provider.receive = pause_before_interrupt_reply
 
             def end():
                 try:
@@ -157,12 +158,30 @@ class ManagedOwnerTests(unittest.TestCase):
             turn_id = owner.start_turn("isolated fixture")
             self.assertTrue(streaming.wait(TIMEOUT))
 
-            def refuse_settlement(_thread, _turn):
-                raise Refused("test did not observe matching settlement")
+            request = owner._provider.request
+            thread_id = owner.identity[1]
 
-            owner._provider.settle_interrupt = refuse_settlement
+            def disconnect_after_interrupt(method, params):
+                result = request(method, params)
+                self.assertEqual(method, "turn/interrupt")
+                owner._provider.events = [
+                    {"method": "turn/completed", "params": {
+                        "threadId": wrong_thread,
+                        "turn": {"id": wrong_turn, "status": "interrupted"},
+                    }}
+                    for wrong_thread, wrong_turn in [
+                        (str(uuid.uuid4()), turn_id),
+                        (thread_id, "stale turn"),
+                    ]
+                ]
+                disconnected = queue.Queue()
+                disconnected.put(b"")
+                owner._provider.child.output = disconnected
+                return result
+
+            owner._provider.request = disconnect_after_interrupt
             os.write(master, b"queued before refusal\n")
-            with self.assertRaisesRegex(Refused, "matching settlement"):
+            with self.assertRaisesRegex(Refused, "provider disconnected"):
                 owner.end(owner.identity, turn_id)
             self.assertIsNone(owner._shell.process.poll())
             self.assertIsNone(owner._provider.child.process.poll())

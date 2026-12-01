@@ -28,10 +28,11 @@ From the dotfiles root, run the experiment against an existing Codex CLI:
 python3 -B -m unittest discover -s herdr/experiments/manual_chat_end -p '*_test.py'
 ```
 
-The tests hold the closing owner before it consumes settlement, attempt
-successor admission and duplicate close, and check the original shell's
-exit and unread PTY input. They also exercise missing settlement and an
-exited original shell. Fixture cleanup uses only the captured pidfds.
+The tests hold the closing owner while its interrupt reply is outstanding,
+attempt successor admission and duplicate close, and check the original
+shell's exit and unread PTY input. They also exercise a disconnect after
+unrelated settlement events and an exited original shell. Fixture cleanup
+uses only the captured pidfds.
 
 ## Dependencies for a Live Runtime
 
