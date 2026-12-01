@@ -13,11 +13,11 @@ test.skipIf(process.platform !== "linux")(
       const workstationTmp = join(home, "workstation-tmp")
       const override = join(home, "caller-tmp")
       const fragment = join(home, "bash-login.sh")
-      // Substitute only the host path so the actual hook runs in the fixture.
+      // Keep the fixture path out of the shell source.
       const hook = readFileSync(join(import.meta.dir, "bash-login.sh"), "utf8")
-      writeFileSync(
-        fragment, hook.replaceAll("/srv/workstation/tmp", workstationTmp),
-      )
+      writeFileSync(fragment, hook.replaceAll(
+        "/srv/workstation/tmp", '"$DOTFILES_TEST_WORKSTATION_TMP"',
+      ))
       writeFileSync(join(home, ".profile"), '. "$1"\n')
       mkdirSync(workstationTmp)
       mkdirSync(override)
@@ -29,6 +29,7 @@ test.skipIf(process.platform !== "linux")(
         ], {
           env: {
             HOME: home, PATH: "/usr/bin:/bin",
+            DOTFILES_TEST_WORKSTATION_TMP: workstationTmp,
             ...(explicit === undefined ? {} : { TMPDIR: explicit }),
           },
         })
