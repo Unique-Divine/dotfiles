@@ -16,6 +16,7 @@ auto_install = false
 not_found_auto_install = false
 
 [tools]
+zig = "0.16.0"
 gh = "2.103.3"
 ripgrep = "15.2.0"
 jq = "1.8.2"
@@ -38,7 +39,7 @@ grok = "1.0.77"
 uv = "0.13.7"
 
 [tools."github:Unique-Divine/dotfiles"]
-version = "0.2.0"
+version = "0.3.0"
 version_prefix = "herdr-tmux/v"
 os = ["linux", "macos"]
 

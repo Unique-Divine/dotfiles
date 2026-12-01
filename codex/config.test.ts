@@ -141,7 +141,7 @@ describe("codex config", () => {
       const text = `# Portable preferences\n${[
         'personality = "pragmatic"',
         'approvals_reviewer = "user"',
-        'model = "gpt-6-luna"',
+        'model = "gpt-6.2-sol"',
         'model_reasoning_effort = "medium"',
         'approval_policy = "never"',
         'sandbox_mode = "danger-full-access"',
@@ -255,7 +255,7 @@ describe("codex config", () => {
       await writeFile(
         runtimePath,
         text
-          .replace('model = "gpt-6-luna"', 'model = "other-model"')
+          .replace('model = "gpt-6.2-sol"', 'model = "other-model"')
           .replace(
             'model_reasoning_effort = "medium"',
             'model_reasoning_effort = "high"',

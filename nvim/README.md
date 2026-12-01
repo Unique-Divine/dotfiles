@@ -261,16 +261,20 @@ just nvim-mason-restore
 The `just nvim-mason-restore` command starts Neovim with the normal
 configuration, runs `:MasonRestore`, waits for headless installs to finish,
 and exits with a failure status if the restore cannot match the lock file.
-The wrapper installs and selects NVM release line `lts/krypton` so Mason
-packages that use npm have Node.js available. It derives `GOROOT` from the
-selected `go` executable, verifies that directory exists, and exports it for
-Go-based package installers.
+Install Go with `just i-brew` and make it available on PATH for the Delve and
+gopls installers. The wrapper uses the selected Go toolchain's `GOROOT` and
+exports it for Mason. JavaScript tools come from the Bun lockfile through
+`just bun-sync`.
 
 The `just health` command performs a read-only check against `mason.lock`. It
 reports missing packages and version mismatches as errors, and reports extra
-installed packages as warnings. The check loads only `mason-health.lua`, so it
-does not trigger the configuration's automatic
-LSP installation while checking the lock file.
+installed packages as warnings. A fresh noninteractive Zsh login checks that
+Mason's bin directory provides the executables listed in the locked receipts.
+Run `just health` from managed Zsh to also check the PATH headless Neovim
+inherits, including changes made during interactive startup. Earlier tools on
+PATH keep their precedence. Stock Bash can still run the receipt, installer,
+and noninteractive Zsh checks during setup. The checker runs without loading
+the Neovim configuration or installing language servers.
 
 A typical setup or update looks like this:
 

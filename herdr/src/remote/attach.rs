@@ -2699,11 +2699,10 @@ fn reattach_command(
 ) -> String {
     let program = crate::platform::remote_reattach_program(program);
     let target = crate::platform::remote_reattach_argument(target);
-    let mut command = format!("{program} --remote {target}");
-    if keybindings != RemoteKeybindings::Local {
-        command.push_str(" --remote-keybindings ");
-        command.push_str(keybindings.as_str());
-    }
+    let mut command = format!(
+        "{program} --remote {target} --remote-keybindings {}",
+        keybindings.as_str()
+    );
     if live_handoff {
         command.push_str(" --handoff");
     }
@@ -4236,7 +4235,7 @@ mod tests {
         assert_eq!(cleaned, vec!["herdr", "--help"]);
         let remote = remote.unwrap();
         assert_eq!(remote.target, "dev");
-        assert_eq!(remote.keybindings, RemoteKeybindings::Local);
+        assert_eq!(remote.keybindings, RemoteKeybindings::Server);
     }
 
     #[test]
@@ -4246,7 +4245,7 @@ mod tests {
         assert_eq!(cleaned, vec!["herdr"]);
         let remote = remote.unwrap();
         assert_eq!(remote.target, "user@host");
-        assert_eq!(remote.keybindings, RemoteKeybindings::Local);
+        assert_eq!(remote.keybindings, RemoteKeybindings::Server);
     }
 
     #[test]
@@ -4265,16 +4264,16 @@ mod tests {
     }
 
     #[test]
-    fn extract_remote_args_accepts_remote_keybindings_space_form() {
+    fn extract_remote_args_accepts_explicit_local_keybindings() {
         let args = vec![
             "herdr".into(),
             "--remote=dev".into(),
             "--remote-keybindings".into(),
-            "server".into(),
+            "local".into(),
         ];
         let (cleaned, remote) = extract_remote_args(&args).unwrap();
         assert_eq!(cleaned, vec!["herdr"]);
-        assert_eq!(remote.unwrap().keybindings, RemoteKeybindings::Server);
+        assert_eq!(remote.unwrap().keybindings, RemoteKeybindings::Local);
     }
 
     #[test]
@@ -4795,7 +4794,7 @@ function Get-Process {
                 RemoteKeybindings::Local,
                 false,
             ),
-            "target/release/herdr --remote user@host --session work"
+            "target/release/herdr --remote user@host --remote-keybindings local --session work"
         );
         assert_eq!(
             reattach_command(
@@ -4805,17 +4804,7 @@ function Get-Process {
                 RemoteKeybindings::Local,
                 false,
             ),
-            "herdr --remote 'host name'"
-        );
-        assert_eq!(
-            reattach_command(
-                "herdr",
-                "host",
-                crate::session::DEFAULT_SESSION_NAME,
-                RemoteKeybindings::Server,
-                false,
-            ),
-            "herdr --remote host --remote-keybindings server"
+            "herdr --remote 'host name' --remote-keybindings local"
         );
         assert_eq!(
             reattach_command(
@@ -4825,8 +4814,36 @@ function Get-Process {
                 RemoteKeybindings::Local,
                 true,
             ),
-            "herdr --remote host --handoff"
+            "herdr --remote host --remote-keybindings local --handoff"
         );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn reattach_command_round_trips_local_and_server_keybindings() {
+        for (mode, flag) in [
+            (RemoteKeybindings::Local, "local"),
+            (RemoteKeybindings::Server, "server"),
+        ] {
+            let command = reattach_command(
+                "herdr",
+                "host",
+                crate::session::DEFAULT_SESSION_NAME,
+                mode,
+                false,
+            );
+            assert_eq!(
+                command,
+                format!("herdr --remote host --remote-keybindings {flag}")
+            );
+            let args = command
+                .split_ascii_whitespace()
+                .map(str::to_owned)
+                .collect::<Vec<_>>();
+            let (cleaned, remote) = extract_remote_args(&args).unwrap();
+            assert_eq!(cleaned, ["herdr"]);
+            assert_eq!(remote.unwrap().keybindings, mode);
+        }
     }
 
     #[cfg(windows)]
@@ -4842,7 +4859,7 @@ function Get-Process {
                 false,
             ),
             format!(
-                "& '{}' --remote 'host''name' --session 'work''name'",
+                "& '{}' --remote 'host''name' --remote-keybindings local --session 'work''name'",
                 executable.display().to_string().replace('\'', "''")
             )
         );

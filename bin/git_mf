@@ -52,7 +52,7 @@ Options:
                 origin/TARGET (a git_mf run inside it), then commit the
                 submodules' new heads and merge the superproject. Use it to
                 move work between machine branches, such as
-                git_mf ud/main --subs in boku on homebox. Stops at the
+                git_mf ud/userbox --subs in boku on homebox. Stops at the
                 first submodule that needs judgment.
   --json        Print this run's events to stdout as JSONL. Command output
                 moves to stderr. The agent's own events (from ud boku runs

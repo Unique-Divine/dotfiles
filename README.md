@@ -78,39 +78,58 @@ for native build and publishing rules.
 
 ## Quick Setup
 
+See [Agent CLI Onboarding](docs/agent-cli-onboarding.md) for executable
+checks, vendor updates, sign-in, and first-launch verification.
+
+Run this in the first Bash session on Ubuntu 24.04. The account needs access
+to the private Boku repository and its submodules. An unattended SSH setup
+needs non-interactive sudo for the system package and Homebrew installs.
+For a disposable recovery test, use a recursive Boku seed that pins the
+reviewed dotfiles commit and set `REVIEWED_DOTFILES_SHA` to its full SHA
+before setup.
+
 ```bash
+sudo apt-get update
+sudo apt-get install -y ca-certificates curl git
+
 # Clone the Boku workspace and its required submodules.
 git clone --recurse-submodules git@github.com:Unique-Divine/boku.git "$HOME/boku"
 cd "$HOME/boku/dotfiles"
 
-# Install system packages used by the shell.
-# - build-essential: Used in almost everything
-# - wslu: Provides `wslview` (Example: gh pr view --web). This fixes the error,
-#   > exec: "xdg-open,x-www-browser,www-browser,wslview": executable file not found in $PATH
-sudo apt install build-essential wslu
+# Check the recovery pin before installing tools.
+if [[ -n "${REVIEWED_DOTFILES_SHA:-}" ]] &&
+    [[ "$(git rev-parse HEAD)" != "$REVIEWED_DOTFILES_SHA" ]]; then
+  printf 'Dotfiles checkout differs from the reviewed revision.\n' >&2
+  exit 1
+fi
 
-# Install mise and the CLI tools pinned in mise/mise.lock: gh, ripgrep, jq,
-# just, bat, sd, tree-sitter (for nvim-treesitter's `main` branch), buf,
-# lychee, gmailctl, fzf, eza, Neovim and Mori (codebase-memory-mcp). See
-# mise/README.md.
+# Install Just, Neovim, and the other CLI tools pinned in mise/mise.lock.
 curl -fsSL https://mise.run | MISE_VERSION=v2026.11.5 sh
-mkdir -p ~/.config && ln -sfn "$PWD/mise" ~/.config/mise
-~/.local/bin/mise install --locked
+mkdir -p "$HOME/.config"
+ln -sfn "$PWD/mise" "$HOME/.config/mise"
+export PATH="$HOME/.local/share/mise/shims:$HOME/.local/bin:$HOME/.bun/bin:$PATH"
+mise trust "$PWD/mise/config.toml"
+mise install --locked
 
-# Rust toolchain for the dotfiles' own crates. The command comes from
-# https://rustup.rs/
-curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
+# Install the remaining Ubuntu packages and Bun.
+just i-bash
 
-# Homebrew/Linuxbrew must be on PATH, then install formulas from Brewfile.
+# Install Rust for the dotfiles' own crates and activate Cargo in Bash.
+curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y
+. "$HOME/.cargo/env"
+
+# Install Homebrew and the formulas in Brewfile, including Go for Mason.
+if ! command -v brew >/dev/null; then
+  NONINTERACTIVE=1 bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
+  eval "$(/home/linuxbrew/.linuxbrew/bin/brew shellenv)"
+fi
 just i-brew
 
-# Install development tools
-bun install
-
-# Create and repair configuration links. Command `just sync` merges Jiyuu's
-# `origin/main` into its current branch before building `gh-rev`.
+# Install and reconcile the workstation tools and settings.
 just sync
-just list
+
+# Build and install the Boku, EVM, and CW3 plugins for the core ud CLI.
+(cd "$HOME/boku" && just ud-plugin-install)
 ```
 
 - [ ] Make the `kubectl` installation reproducible in dotfiles.
@@ -126,14 +145,87 @@ just list
   - [ ] Pin or document client-version compatibility with the GKE control
     plane.
 
+On Ubuntu, `just sync` adds a PATH fragment to the stock Bash login profile.
+A fresh Bash login can then find managed Bun global commands and the Go
+installed by Homebrew. If you use a custom Bash login file, load the fragment
+with `. "$HOME/.config/dotfiles/bash-login.sh"` after your own PATH setup.
+
 After installing `nvim`, restore Neovim plugins from the lazy.nvim lockfile:
 
 ```bash
-nvim --headless "+Lazy! restore" +qa
+just nvim-lazy-restore
 
 # Restore external Neovim tools from nvim/mason.lock.
 just nvim-mason-restore
 ```
+
+The plugin restore retries incomplete Git operations and verifies each
+installed commit against the checked-in lockfile. It keeps its working
+lockfile separate from the checkout. After checking the pins, it builds and
+verifies LuaSnip's jsregexp and Telescope's FZF library. Each build has a
+five-minute deadline. Rerun the recipe to repair missing or unloadable
+artifacts.
+
+Choose zsh as the login shell once packages are installed. Run `chsh` from
+an interactive terminal if the account requires a password.
+
+```bash
+chsh -s "$(command -v zsh)"
+```
+
+For an unattended SSH setup with passwordless sudo, set the login shell for
+the current account explicitly.
+
+```bash
+sudo -n chsh -s "$(command -v zsh)" "$(id -un)"
+```
+
+Open a fresh login session, return to the dotfiles checkout, and run
+`just health`. On Ubuntu, `getent passwd "$(id -un)" | cut -d: -f7` checks
+the account's configured login shell.
+
+### Verify Recovery After Reboot
+
+A recursive Boku clone uses the dotfiles revision in Boku's submodule
+gitlink. Before a recovery test, verify the checkout matches the intended
+revision and record it with the results.
+
+```bash
+git -C "$HOME/boku" rev-parse HEAD:dotfiles
+git -C "$HOME/boku/dotfiles" rev-parse HEAD
+```
+
+On systems running systemd, enable the shared SSH agent once from the
+target user's login.
+
+```bash
+systemctl --user daemon-reload
+systemctl --user enable --now ssh-agent.service
+```
+
+Record the output of `cat /proc/sys/kernel/random/boot_id` before a planned
+reboot. Reconnect with a fresh SSH login through the workstation's usual
+route and confirm the boot ID changed. From that Zsh login, check the SSH
+agent and run health again.
+
+```bash
+cat /proc/sys/kernel/random/boot_id
+systemctl --user is-enabled ssh-agent.service
+systemctl --user is-active ssh-agent.service
+socket_exit=0
+test -S "${SSH_AUTH_SOCK:-}" || socket_exit=$?
+agent_exit=0
+ssh-add -l || agent_exit=$?
+printf 'SSH agent socket check exit=%s, ssh-add -l exit=%s\n' "$socket_exit" "$agent_exit"
+cd "$HOME/boku/dotfiles" && just health
+```
+
+For `ssh-add -l`, exit 0 lists loaded identities, exit 1 means the agent
+answered with no identities, and exit 2 means the agent was unreachable.
+An empty agent is expected on a credential-free VM. To unlock local keys
+after reboot, open an interactive Zsh terminal and respond to the
+passphrase prompt. Run `ssh_setup` in that terminal to retry.
+[Disposable VM Recovery](https://github.com/Unique-Divine/dotfiles/issues/95)
 
 
 ## Symlink Philosophy
@@ -193,10 +285,28 @@ Codex works the same way: `just sync` and `just codex-install` install the
 standalone CLI with OpenAI's installer when it's missing
 ([`codex/native.sh`](codex/native.sh)).
 
-`just sync` also merges `origin/main` into whatever branch Jiyuu is on, using
-[`git_mf main`](bin/git_mf). Uncommitted changes, a conflict, or a
-`main` that has diverged from `origin` leave Jiyuu untouched with a warning, and
-the rest of the sync still runs. A failed fetch from `origin` stops the sync.
+`just sync` installs the Cursor CLI before configuring its integrations.
+Use `just cursor-install` to repair it and `just cursor-health` to check
+the executable without signing in. See [Cursor CLI Config](cursor/README.md).
+
+On Linux, `just sync` installs the pinned
+[moshi-hook](https://getmoshi.app/docs/install-moshi-hook) and keeps its
+systemd user service running. It turns the daemon's automatic updates
+down to `ask`, so the pin decides the version. Pairing the host and writing
+agent hook configs stay manual. A Moshi failure does not stop the sync. See [Moshi Hook](moshi/README.md).
+
+Ubuntu's `just i-bash` installs the system Bubblewrap package for Codex.
+On Ubuntu 24.04 with AppArmor active and the stock user namespace restriction
+enabled, `just sync` enables Ubuntu's scoped Bubblewrap profile if the host has
+no Bubblewrap policy of its own. AppArmor loads the profile again on reboot.
+Sync leaves the user namespace sysctl and local profile overrides in place.
+Run `just health` from a login shell to check the sandbox.
+
+`just sync` initializes Jiyuu at the commit pinned by Boku and leaves a clean
+detached checkout at that pin. For other checkouts, sync runs
+[`git_mf main`](bin/git_mf). Uncommitted changes, a conflict, or a `main` branch
+that diverged from `origin` leave Jiyuu untouched with a warning. A failed
+fetch from `origin` stops the sync.
 
 ### Merging From main
 

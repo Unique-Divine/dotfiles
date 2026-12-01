@@ -18,7 +18,7 @@
 import { lstat, mkdir, readdir, readlink, symlink, unlink } from "node:fs/promises"
 import { homedir } from "node:os"
 import { join } from "node:path"
-import { activeCommandNames } from "./commands"
+import { activeCommands } from "./commands"
 
 const repair = "repair: just mise-install"
 
@@ -153,12 +153,12 @@ if (import.meta.main) {
   }
   try {
     const home = homedir()
-    const names = activeCommandNames(join(home, ".local", "bin", "mise"))
+    const commands = activeCommands(join(home, ".local", "bin", "mise"))
     process.exit(await reconcileLinks(
       mode,
       join(home, ".local", "share", "mise", "shims"),
       join(home, ".local", "bin"),
-      names,
+      [...commands.keys()].sort(),
     ))
   } catch (error) {
     console.error(`mise: ${error} (${repair})`)

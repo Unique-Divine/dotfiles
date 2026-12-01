@@ -359,9 +359,9 @@ describe("skills-sync", () => {
     await makeSkill(codexDir, "private-skill")
     await makeSkill(codexDir, "keeper-skill")
 
-    expect((await run(homeDir, repoDir, ["--run"])).stdout).toContain(
-      "requires migration",
-    )
+    const pendingMigration = await run(homeDir, repoDir, ["--run"])
+    expect(pendingMigration.stdout).toContain("requires migration")
+    expect(pendingMigration.stdout).toContain("linked into Cursor and Claude Code")
     expect((await lstat(codexDir)).isDirectory()).toBe(true)
 
     expect(await run(homeDir, repoDir, ["--run", "--migrate"])).toMatchObject({
@@ -378,7 +378,8 @@ describe("skills-sync", () => {
     expect(await run(homeDir, repoDir, ["--health"])).toMatchObject({
       exitCode: 1,
     })
-    expect(await run(homeDir, repoDir, ["--run"])).toMatchObject({
+    const applied = await run(homeDir, repoDir, ["--run"])
+    expect(applied).toMatchObject({
       exitCode: 0,
       stderr: "",
     })
@@ -386,6 +387,8 @@ describe("skills-sync", () => {
     for (const name of ["public-skill", "private-skill", "keeper-skill"]) {
       expect(await readlink(join(claudeDir, name))).toBe(join(privateDir, name))
     }
+    expect(applied.stdout).toContain("skills linked into Cursor, Codex, and Claude Code")
+    expect(applied.stdout).not.toContain("Missing runtime skill")
     expect((await lstat(join(syncedSkill, "SKILL.md"))).isFile()).toBe(true)
     expect(await run(homeDir, repoDir, ["--health"])).toMatchObject({
       exitCode: 0,

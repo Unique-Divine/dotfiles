@@ -95,7 +95,7 @@ const plantRun = (
     2000 + Number(runId.slice(0, 2)), Number(runId.slice(2, 4)) - 1,
     Number(runId.slice(4, 6)), 12,
   ))
-  const writer = opts.source === "shepherd" ? {} : {
+  const writer = opts.source === "stark" ? {} : {
     pid: opts.pid ?? 999999, pid_start: opts.pidStart ?? 1,
   }
   const lines = [buildEvent(id, "start", {
@@ -903,15 +903,15 @@ describe("reader", () => {
     expect(list.stdout).toMatch(/incomplete .*sync-bbbb/)
   }))
 
-  test("open Shepherd runs stay managed until their journal records an end",
+  test("open Stark runs stay managed until their journal records an end",
     withHome(async (home) => {
       const today = dayAgo(0)
       const past = dayAgo(10)
-      const agent = `${stampFor(today)}-shepherd-agent-aaaa`
-      const job = `${stampFor(past)}-shepherd-job-bbbb`
-      const other = `${stampFor(past)}-shepherd-job-cccc`
-      plantRun(home, agent, { source: "shepherd" })
-      plantRun(home, job, { source: "shepherd", indexed: true })
+      const agent = `${stampFor(today)}-stark-agent-aaaa`
+      const job = `${stampFor(past)}-stark-job-bbbb`
+      const other = `${stampFor(past)}-stark-job-cccc`
+      plantRun(home, agent, { source: "stark" })
+      plantRun(home, job, { source: "stark", indexed: true })
       plantRun(home, other)
 
       const before = await runCli(["list"], baseEnv(home))

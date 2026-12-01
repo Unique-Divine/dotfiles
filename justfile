@@ -121,7 +121,7 @@ gh-rev-install:
   cargo install --path "$gh_rev_dir" --locked --root "$HOME/.local"
   "$HOME/.local/bin/gh-rev" --help >/dev/null
 
-# Install source or a release with --ver VERSION; cache with --get VERSION.
+# Install Herdr source or a release, or check the managed release with --check.
 herdr-install *ARGS:
   bun run herdr-release/install.ts {{ARGS}}
 
@@ -146,22 +146,10 @@ herdr-install-source:
   fi
   herdr_zig="${ZIG:-}"
   if [[ -z "$herdr_zig" ]]; then
-    herdr_machine="$(uname -m)"
-    for herdr_candidate in \
-      "$HOME/.local/share/zig/zig-${herdr_machine}-linux-0.16.0/zig" \
-      /home/linuxbrew/.linuxbrew/opt/zig/bin/zig \
-      /opt/homebrew/opt/zig/bin/zig \
-      /usr/local/opt/zig/bin/zig \
-      "$(command -v zig || true)"; do
-      if [[ -x "$herdr_candidate" ]] && \
-        [[ "$("$herdr_candidate" version)" == 0.16.0 ]]; then
-        herdr_zig="$herdr_candidate"
-        break
-      fi
-    done
+    herdr_zig="$("$HOME/.local/bin/mise" which zig 2>/dev/null || true)"
   fi
   if [[ -z "$herdr_zig" ]] || [[ "$("$herdr_zig" version)" != 0.16.0 ]]; then
-    echo "Zig 0.16.0 is required; run brew install zig@0.16 or set ZIG" >&2
+    echo "Zig 0.16.0 is required; run just mise-install or set ZIG" >&2
     exit 1
   fi
   ZIG="$herdr_zig" cargo install --path herdr --locked --root "$HOME/.local" --force
@@ -184,6 +172,11 @@ sync:
   # Covers the shell bootstrap, global Cargo config, portable Codex, Cursor
   # CLI, Claude Code, and Grok config, and the managed AI skills.
   set -Eeuo pipefail
+  dotfiles_dir={{quote(justfile_directory())}}
+  export DOTFILES="${DOTFILES:-$dotfiles_dir}"
+  source zsh/bashlib.sh
+  export REPO="$(dotfiles_repo_root "$DOTFILES")"
+  export BOKU="${BOKU:-${REPO%/}/boku}"
   export BUN_INSTALL="${BUN_INSTALL:-$HOME/.bun}"
   export PATH="$BUN_INSTALL/bin:$HOME/.local/bin:$PATH"
   # Each step goes to the Boku run log (ud boku runs show last --tree).
@@ -206,40 +199,37 @@ sync:
   runlog_trap_signals
   i_bash_stamp="${XDG_CACHE_HOME:-$HOME/.cache}/dotfiles/i-bash.stamp"
   i_bash_max_age_seconds=$((24 * 60 * 60))
-  if [[ ! -f "$i_bash_stamp" ]] || (( $(date +%s) \
-    - $(stat --format='%Y' "$i_bash_stamp") >= i_bash_max_age_seconds )); then
+  if [[ ! -f "$i_bash_stamp" || ! -x /usr/bin/bwrap ]] || (( $(date +%s) \
+    - $(stat --format='%Y' "$i_bash_stamp") >= i_bash_max_age_seconds )) ||
+    bash codex/noble-apparmor.sh --needed; then
     runlog_step i-bash just i-bash
   else
     runlog_event step name=i-bash msg=skipped
   fi
-  if ! command -v bun >/dev/null 2>&1; then
-    (
-      export SHELL=/bin/sh
-      curl -fsSL https://bun.com/install | bash
-    )
-    runlog_event step name=bun-bootstrap msg=done
-  fi
+  runlog_step bun-bootstrap just bun-bootstrap
   runlog_step codex-install just codex-install
   runlog_step bun-install bun install
   # Functions and sourced files run unwrapped: wrapping them in runlog_step
   # would turn off set -e inside them and change variable scope.
-  source zsh/bashlib.sh
   main_bash_setup
   runlog_event step name=main-bash-setup msg=done
   source symlinks.sh
   runlog_event step name=symlinks msg=done
+  if [[ "$OSTYPE" == linux* ]]; then
+    runlog_step bash-login just bash-login-install
+  fi
   runlog_step mise-install just mise-install
   # Jiyuu provides gh-rev and the public skills that later steps install.
   runlog_step i-jiyuu just i-jiyuu
   runlog_step bun-sync just bun-sync
   runlog_step claude-install just claude-install
+  runlog_step cursor-install just cursor-install
   runlog_step grok-install just grok-install
+  # The vendor removes old releases, so a stale pin fails on a machine that
+  # still needs the download. Moshi must never stop the rest of the sync.
+  runlog_step moshi-install just moshi-install || true
   runlog_step ud-install just ud-install
-  if ! command -v herdr >/dev/null 2>&1; then
-    runlog_step herdr-install just herdr-install
-  else
-    runlog_event step name=herdr-install msg=skipped
-  fi
+  runlog_step herdr-install just herdr-install --sync
   runlog_step herdr-tmux-register just herdr-tmux-register
   runlog_step i-zinit just i-zinit
   runlog_step gh-rev-install just gh-rev-install
@@ -316,16 +306,18 @@ herdr-tmux-register:
       (.[0] | .plugin_root == $root and .source.kind == "local" and
         .enabled == true))
   ' <<<"$existing" >/dev/null; then
-    herdr_tmux=$("$HOME/.local/bin/mise" which herdr-tmux \
-      --tool github:Unique-Divine/dotfiles)
-    install_dir="$(dirname "$(dirname "$herdr_tmux")")"
-    install_root="$(cd -P -- "$install_dir" && pwd -P)/"
-    if jq -e --arg root "$install_root" '
+    mise_bin="$HOME/.local/bin/mise"
+    tool=github:Unique-Divine/dotfiles
+    herdr_tmux=$("$mise_bin" which herdr-tmux --tool "$tool")
+    current="$(cd -P -- "$(dirname "$herdr_tmux")" && pwd -P)/${herdr_tmux##*/}"
+    install_dir=$("$mise_bin" where "$tool")
+    install_dir="$(cd -P -- "$install_dir" && pwd -P)"
+    # The old manifest may outlive the 0.2.0 executable after mise pruning.
+    previous="${install_dir%/*}/0.2.0/herdr-tmux"
+    if jq -e --arg current "$current" --arg previous "$previous" '
       length == 0 or (.[0]
         | [(.actions // [])[], (.panes // [])[] | .command[0]]
-        | length > 0 and all(.[];
-          type == "string" and startswith($root) and
-          (ltrimstr($root) | test("^[^./][^/]*/herdr-tmux$"))))
+        | length > 0 and (all(.[]; . == $current) or all(.[]; . == $previous)))
     ' <<<"$existing" >/dev/null; then
       XDG_DATA_HOME="$plugin_data" "$herdr_tmux" plugin register
       exit 0
@@ -533,6 +525,14 @@ claude-install:
 claude-health:
   bash claude/native.sh --check
 
+# Install or verify the Cursor CLI without signing in.
+cursor-install:
+  bash cursor/native.sh --run
+
+# Verify the Cursor CLI without changing operator settings.
+cursor-health:
+  @bash cursor/native.sh --check
+
 # Install the standalone Codex CLI when it's missing, then verify it runs.
 codex-install:
   bash codex/native.sh --run
@@ -541,24 +541,30 @@ codex-install:
 grok-install:
   bash grok/native.sh --run
 
+# Install the pinned moshi-hook on Linux and keep its user service running.
+moshi-install:
+  bun moshi/install.ts --run
+
+# Report what moshi-install would change, without changing it.
+moshi-health:
+  bun moshi/install.ts --check
+
+# Restore Neovim plugins at the revisions in nvim/lazy-lock.json.
+nvim-lazy-restore:
+  python3 -I nvim/lazy_restore.py
+
 # Restore missing Neovim tools from nvim/mason.lock.
 nvim-mason-restore:
   #!/usr/bin/env bash
   set -Eeuo pipefail
-  export NVM_DIR="${NVM_DIR:-$HOME/.nvm}"
-  if [[ ! -s "$NVM_DIR/nvm.sh" ]]; then
-    printf 'NVM is not installed at %s\n' "$NVM_DIR/nvm.sh" >&2
-    exit 1
-  fi
-  source "$NVM_DIR/nvm.sh"
-  nvm install --lts=krypton
-  nvm alias default lts/krypton
-  nvm use --silent lts/krypton
   if ! command -v go >/dev/null 2>&1; then
-    printf 'Go is not installed or is missing from PATH\n' >&2
+    printf 'Mason needs Go for Delve and gopls. Install Go with just i-brew.\n' >&2
     exit 1
   fi
-  go_root="$(env -u GOROOT go env GOROOT)"
+  if ! go_root="$(env -u GOROOT go env GOROOT)"; then
+    printf 'Could not read GOROOT from go env GOROOT.\n' >&2
+    exit 1
+  fi
   if [[ ! -d "$go_root" ]]; then
     printf 'Go installation root is missing: %s\n' "$go_root" >&2
     exit 1
@@ -637,7 +643,7 @@ grok *ARGS:
 i-zinit:
   bash zsh/zinit-install.sh
 
-# Initialize Jiyuu and refresh it to the latest published main branch.
+# Initialize the pinned Jiyuu submodule and refresh local branches.
 [private]
 i-jiyuu:
   bash zsh/sync-jiyuu.sh
@@ -645,6 +651,80 @@ i-jiyuu:
 # Install Homebrew packages from the checked-in Brewfile.
 i-brew:
   brew bundle --file Brewfile
+
+# Add the managed PATH fragment to the stock Bash login profile.
+[private]
+bash-login-install:
+  #!/usr/bin/env bash
+  set -Eeuo pipefail
+  profile="$HOME/.profile"
+  for override in "$HOME/.bash_profile" "$HOME/.bash_login"; do
+    if [[ -e "$override" || -L "$override" ]]; then exit 0; fi
+  done
+  if [[ -L "$profile" || ( -e "$profile" && ! -f "$profile" ) ]]; then exit 0; fi
+  line='[ -z "${BASH_VERSION:-}" ] || [ ! -r "$HOME/.config/dotfiles/bash-login.sh" ] || . "$HOME/.config/dotfiles/bash-login.sh"'
+  if ! grep -Fxq -- "$line" "$profile" 2>/dev/null; then
+    printf '\n%s\n' "$line" >> "$profile"
+  fi
+
+# Install Bun if needed and expose the installed binary to login shells.
+[private]
+bun-bootstrap:
+  #!/usr/bin/env bash
+  set -Eeuo pipefail
+  export BUN_INSTALL="${BUN_INSTALL:-$HOME/.bun}"
+  export PATH="$BUN_INSTALL/bin:$HOME/.local/bin:$PATH"
+  if ! command -v bun >/dev/null 2>&1; then
+    curl -fsSL https://bun.com/install | SHELL=/bin/sh bash
+  fi
+  bun_bin="$BUN_INSTALL/bin/bun"
+  if [[ "$bun_bin" != /* ]]; then
+    bun_bin="$PWD/$bun_bin"
+  fi
+  # A stable private target distinguishes our public link from user links.
+  link="$HOME/.local/bin/bun"
+  managed="$HOME/.local/lib/dotfiles/bun"
+  default_bin="$HOME/.bun/bin/bun"
+  [[ -f "$bun_bin" && -x "$bun_bin" ]] || exit 0
+  current=
+  if [[ -L "$link" ]]; then
+    current="$(readlink "$link")"
+    if [[ "$current" != "$managed" && "$current" != "$default_bin" ]]; then
+      exit 0
+    fi
+  elif [[ -e "$link" ]]; then
+    exit 0
+  fi
+  # Check each symlink in the selected path for cycles without comparing executables by inode.
+  uses_managed=false
+  target="$bun_bin"
+  while [[ -L "$target" ]]; do
+    target_dir="${target%/*}"
+    if [[ "${target##*/}" == bun ]]; then
+      [[ ! "$target_dir" -ef "${link%/*}" ]] || exit 0
+      if [[ "$target_dir" -ef "${managed%/*}" ]]; then
+        uses_managed=true
+      fi
+    fi
+    # Keep filename newlines that Bash would strip from a bare command substitution.
+    target="$(readlink "$target" && printf '.')"
+    target="${target%$'\n.'}"
+    [[ "$target" == /* ]] || target="$target_dir/$target"
+  done
+  if [[ "$uses_managed" == false &&
+    ( ! -L "$managed" || "$(readlink "$managed")" != "$bun_bin" ) ]]; then
+    if [[ ( -e "$managed" || -L "$managed" ) &&
+      ( ! -L "$managed" || "$current" != "$managed" ) ]]; then
+      printf 'Bun link target is occupied: %s\n' "$managed" >&2
+      exit 1
+    fi
+    mkdir -p -- "${managed%/*}"
+    ln -sfn -- "$bun_bin" "$managed"
+  fi
+  if [[ "$current" != "$managed" ]]; then
+    mkdir -p -- "${link%/*}"
+    ln -sfn -- "$managed" "$link"
+  fi
 
 # Install baseline Ubuntu/WSL shell dependencies.
 i-bash:
@@ -656,10 +736,15 @@ i-bash:
   # mise (just mise-install).
   # Ask for sudo only when a package is missing, so a set-up machine syncs
   # without a password prompt (and over SSH without a terminal).
-  # bubblewrap: Codex's sandbox; its AppArmor profile lets it run on Ubuntu
-  # 24.04, which blocks unprivileged user namespaces by default.
-  apt_packages=(build-essential wslu openssh-server ca-certificates gnupg \
-    curl trash-cli clang-format sqlite3 pass unzip bubblewrap)
+  apt_packages=(build-essential openssh-server ca-certificates gnupg \
+    curl trash-cli clang-format sqlite3 pass unzip bubblewrap rsync zsh)
+  source zsh/bashlib.sh
+  if is_wsl >/dev/null; then
+    apt_packages+=(wslu)
+  fi
+  if bash codex/noble-apparmor.sh --needed; then
+    apt_packages+=(apparmor-profiles)
+  fi
   missing=()
   for pkg in "${apt_packages[@]}"; do
     # db:Status-Status is "installed" whatever the selection (install,
@@ -671,17 +756,19 @@ i-bash:
   done
   if (( ${#missing[@]} > 0 )); then
     echo "i-bash: installing ${missing[*]}"
-    sudo apt install -y "${missing[@]}"
+    sudo apt-get update
+    sudo apt-get install -y "${missing[@]}"
   fi
+  if [[ ! -x /usr/bin/bwrap ]]; then
+    echo "i-bash: repairing the Bubblewrap executable"
+    sudo apt-get install -y --reinstall bubblewrap
+    test -x /usr/bin/bwrap
+  fi
+  bash codex/noble-apparmor.sh --apply
   if ! command -v tailscale >/dev/null 2>&1; then
     curl -fsSL https://tailscale.com/install.sh | sh
   fi
-  if ! command -v bun >/dev/null 2>&1; then
-    (
-      export SHELL=/bin/sh
-      curl -fsSL https://bun.com/install | bash
-    )
-  fi
+  just bun-bootstrap
   bash codex/native.sh --run
   i_bash_cache_dir="${XDG_CACHE_HOME:-$HOME/.cache}/dotfiles"
   mkdir -p "$i_bash_cache_dir"

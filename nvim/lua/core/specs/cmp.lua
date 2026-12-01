@@ -87,7 +87,11 @@ local plugin_spec = {
   dependencies = {
     'hrsh7th/cmp-nvim-lsp',
     'hrsh7th/cmp-path',
-    { 'L3MON4D3/LuaSnip', version = 'v2.*', build = 'make install_jsregexp' },
+    {
+      'L3MON4D3/LuaSnip',
+      version = 'v2.*',
+      build = not vim.env.DOTFILES_NVIM_RESTORE_LOCK and 'make install_jsregexp' or false,
+    },
     'saadparwaiz1/cmp_luasnip',
     'rafamadriz/friendly-snippets',
   },
