@@ -1,4 +1,10 @@
 # Sourced by the stock Bash login profile after the user's PATH setup.
+# Keep Bash login scratch on the workstation disk when the caller has no path.
+if [[ -d /srv/workstation/tmp && -w /srv/workstation/tmp &&
+    -x /srv/workstation/tmp ]]; then
+  export TMPDIR="${TMPDIR:-/srv/workstation/tmp}"
+fi
+
 _dotfiles_bun_bin="${BUN_INSTALL_BIN:-${BUN_INSTALL:-$HOME/.bun}/bin}"
 if [[ -z "${BUN_INSTALL_BIN:-}" ]]; then
   _dotfiles_state_home="${XDG_STATE_HOME:-}"
