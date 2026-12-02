@@ -582,6 +582,7 @@ fn main() -> io::Result<()> {
                 std::process::exit(2);
             }
         };
+        platform::end_cli_output();
         match update::self_update(options) {
             Ok(_) => return Ok(()),
             Err(e) => {
