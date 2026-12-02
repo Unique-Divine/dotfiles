@@ -607,7 +607,7 @@ fn main() -> io::Result<()> {
         println!("       herdr completion zsh");
         println!("       herdr update [--handoff]");
         println!("       herdr build-info [--json]");
-        println!("       herdr channel set <stable|preview>");
+        println!("       herdr channel set stable");
         println!("       herdr machine <subcommand> ...");
         println!("       herdr server stop");
         println!("       herdr server reload-config");
@@ -635,15 +635,18 @@ fn main() -> io::Result<()> {
                 "herdr build-info",
                 "Show local binary source and fork update provider",
             ),
-            ("herdr update", "Install an upstream release"),
+            (
+                "herdr update",
+                "Install a stable Herdr UD release from Dotfiles",
+            ),
             ("herdr completion zsh", "Generate shell completions for zsh"),
             (
                 "herdr server stop",
                 "Stop the running server via the API socket",
             ),
             (
-                "herdr channel set <stable|preview>",
-                "Choose the stable or preview update channel",
+                "herdr channel set stable",
+                "Reset the update channel to stable",
             ),
             (
                 "herdr server reload-config",
@@ -655,7 +658,7 @@ fn main() -> io::Result<()> {
             ),
             (
                 "herdr channel <subcommand>",
-                "Manage the stable or preview update channel",
+                "Manage the stable Herdr UD update channel",
             ),
             ("herdr machine <subcommand>", "Manage saved SSH machines"),
             (

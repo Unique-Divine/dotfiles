@@ -149,15 +149,17 @@ fn config_command() -> Command {
 
 fn channel_command() -> Command {
     Command::new("channel")
-        .about("Manage upstream stable and preview update channels")
-        .subcommand(Command::new("show").about("Print the configured update channel"))
+        .about("Manage the stable Herdr UD update channel")
+        .subcommand(Command::new("show").about("Print the effective Herdr UD update channel"))
         .subcommand(
-            Command::new("set").about("Choose the update channel").arg(
-                Arg::new("channel")
-                    .value_name("CHANNEL")
-                    .required(true)
-                    .value_parser(["stable", "preview"]),
-            ),
+            Command::new("set")
+                .about("Reset the channel to stable in config.toml")
+                .arg(
+                    Arg::new("channel")
+                        .value_name("CHANNEL")
+                        .required(true)
+                        .value_parser(["stable"]),
+                ),
         )
 }
 

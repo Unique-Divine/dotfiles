@@ -8,7 +8,8 @@ param(
     [string]$LocalPackagePath,
     [string]$LocalPackageFormat,
     [string]$LocalPackageIdentity,
-    [string]$LocalPackageSha256
+    [string]$LocalPackageSha256,
+    [string]$LocalPackageCommit
 )
 
 Set-StrictMode -Version Latest
@@ -34,6 +35,30 @@ if ($localPackageValueCount -notin @(0, 4)) {
 $useLocalPackage = $localPackageValueCount -eq 4
 if ($useLocalPackage -and $LocalPackageFormat -notin @("zip", "exe")) {
     throw "Local Herdr package has unsupported format '$LocalPackageFormat'."
+}
+
+$verifyLocalProvenance = -not [string]::IsNullOrWhiteSpace($LocalPackageCommit)
+if ($verifyLocalProvenance -and (
+    -not $useLocalPackage -or $LocalPackageFormat -ne "zip" -or
+    $Channel -ne "stable" -or $LocalPackageCommit -cnotmatch '^[a-f0-9]{40}$' -or
+    $LocalPackageIdentity -cnotmatch '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$'
+)) {
+    throw "Herdr UD provenance verification requires a stable local ZIP, version, and source commit."
+}
+
+function Test-HerdrUdProvenance {
+    param([string]$Executable)
+    try {
+        $output = & $Executable build-info --json
+        if ($LASTEXITCODE -ne 0) { return $false }
+        $info = $output | ConvertFrom-Json
+        return ($info.source -ceq "Unique-Divine/dotfiles" -and
+            $info.channel -ceq "stable" -and
+            $info.version -ceq $LocalPackageIdentity -and
+            $info.commit -ceq $LocalPackageCommit)
+    } catch {
+        return $false
+    }
 }
 
 function Write-Step {
@@ -753,6 +778,7 @@ if (-not [string]::IsNullOrWhiteSpace($commandHerdr) -and $null -eq $existingHer
 }
 
 if ($useLocalPackage) {
+    Test-FileDigest -Path $LocalPackagePath -ExpectedDigest $LocalPackageSha256
     $versionIdentity = $LocalPackageIdentity
     $asset = [PSCustomObject]@{
         Sha256 = $LocalPackageSha256
@@ -827,7 +853,9 @@ try {
     $userPathChanged = Invoke-WithInstallLock -LockPath $lockPath -Script {
         Remove-StaleInstallArtifacts -ReleasesDir $releasesDir
 
-        if (-not (Test-HerdrReleaseComplete -ReleaseDir $releaseDir -Format $asset.Format)) {
+        $releaseHerdr = Join-Path $releaseDir "herdr.exe"
+        if (-not (Test-HerdrReleaseComplete -ReleaseDir $releaseDir -Format $asset.Format) -or
+            ($verifyLocalProvenance -and -not (Test-HerdrUdProvenance -Executable $releaseHerdr))) {
             $downloadPath = if ($useLocalPackage) {
                 $LocalPackagePath
             } else {
@@ -837,8 +865,8 @@ try {
             if (-not $useLocalPackage) {
                 Write-Step "Downloading Herdr"
                 Invoke-CurlDownload -Uri $asset.Url -Destination $downloadPath
+                Test-FileDigest -Path $downloadPath -ExpectedDigest $asset.Sha256
             }
-            Test-FileDigest -Path $downloadPath -ExpectedDigest $asset.Sha256
 
             if ($asset.Format -eq "zip") {
                 Expand-Archive -LiteralPath $downloadPath -DestinationPath $stagingDir
@@ -850,9 +878,15 @@ try {
                 throw "Downloaded Herdr package is incomplete or failed ConPTY verification."
             }
             $stagedHerdr = Join-Path $stagingDir "herdr.exe"
-            & $stagedHerdr --version *> $null
-            if ($LASTEXITCODE -ne 0) {
-                throw "Downloaded Herdr command failed verification: $stagedHerdr --version"
+            if ($verifyLocalProvenance) {
+                if (-not (Test-HerdrUdProvenance -Executable $stagedHerdr)) {
+                    throw "Downloaded Herdr provenance mismatch. Expected stable Herdr UD $LocalPackageIdentity at commit $LocalPackageCommit."
+                }
+            } else {
+                & $stagedHerdr --version *> $null
+                if ($LASTEXITCODE -ne 0) {
+                    throw "Downloaded Herdr command failed verification: $stagedHerdr --version"
+                }
             }
             $backupDir = $null
             if (Test-Path -LiteralPath $releaseDir) {
