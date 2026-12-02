@@ -2251,7 +2251,7 @@ mod tests {
 
         let unknown_release = ReleaseInfo {
             target_endpoint_generation: None,
-            ..release.clone()
+            ..fake_release("0.5.6", Some(4))
         };
         assert!(update_requires_server_restart(
             &compatible,
