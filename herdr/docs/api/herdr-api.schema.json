@@ -1228,10 +1228,34 @@
     },
     "request": {
       "$defs": {
+        "AgentPromptGuard": {
+          "additionalProperties": false,
+          "properties": {
+            "agent": {
+              "type": "string"
+            },
+            "chat_id": {
+              "type": "string"
+            },
+            "pane_id": {
+              "type": "string"
+            },
+            "terminal_id": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "pane_id",
+            "terminal_id",
+            "agent",
+            "chat_id"
+          ],
+          "type": "object"
+        },
         "AgentPromptParams": {
           "properties": {
             "target": {
-              "type": "string"
+              "$ref": "#/schemas/request/$defs/AgentPromptTarget"
             },
             "text": {
               "type": "string"
@@ -1252,6 +1276,16 @@
             "text"
           ],
           "type": "object"
+        },
+        "AgentPromptTarget": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "$ref": "#/schemas/request/$defs/AgentPromptGuard"
+            }
+          ]
         },
         "AgentPromptWaitOptions": {
           "properties": {
@@ -10508,6 +10542,11 @@
         },
         "ServerCapabilities": {
           "properties": {
+            "agent_prompt_guard": {
+              "default": false,
+              "description": "Understands guarded prompt requests. An individual agent may still lack composer support.",
+              "type": "boolean"
+            },
             "detached_server_daemon": {
               "default": false,
               "type": "boolean"

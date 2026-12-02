@@ -182,7 +182,9 @@ pub(super) fn prompt_agent(
     event_hub: &EventHub,
     running: &Arc<AtomicBool>,
 ) -> std::io::Result<Option<String>> {
-    let Some(wait) = params.wait.clone() else {
+    let (crate::api::schema::AgentPromptTarget::Regular(target), Some(wait)) =
+        (&params.target, params.wait.clone())
+    else {
         return Ok(Some(dispatch_to_app_with_timeout(
             Request {
                 id: request_id,
@@ -194,23 +196,18 @@ pub(super) fn prompt_agent(
     };
 
     let wait_started = std::time::Instant::now();
-    let before_prompt = match agent_get_for_prompt(
-        &request_id,
-        &params.target,
-        api_tx,
-        wait.timeout_ms,
-        wait_started,
-    ) {
-        Ok(agent) => agent,
-        Err(response) => {
-            return serde_json::to_string(&response)
-                .map(Some)
-                .map_err(std::io::Error::other);
-        }
-    };
+    let before_prompt =
+        match agent_get_for_prompt(&request_id, target, api_tx, wait.timeout_ms, wait_started) {
+            Ok(agent) => agent,
+            Err(response) => {
+                return serde_json::to_string(&response)
+                    .map(Some)
+                    .map_err(std::io::Error::other);
+            }
+        };
     let prompt_started_working =
         before_prompt.agent_status == crate::api::schema::AgentStatus::Working;
-    let target = params.target.clone();
+    let target = target.clone();
     if let Some(prompt_wait) = params.wait.as_mut() {
         prompt_wait.submission_deadline = wait
             .timeout_ms

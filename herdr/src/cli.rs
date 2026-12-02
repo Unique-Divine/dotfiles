@@ -4,8 +4,8 @@ use serde::Serialize;
 
 use crate::api::client::{ApiClient, ApiClientError};
 use crate::api::schema::{
-    AgentStatus, ClientWindowTitleSetParams, EmptyParams, Method, PaneAgentState, ReadFormat,
-    ReadSource, Request, SplitDirection,
+    AgentPromptParams, AgentPromptTarget, AgentStatus, ClientWindowTitleSetParams, EmptyParams,
+    Method, PaneAgentState, ReadFormat, ReadSource, Request, SplitDirection,
 };
 
 macro_rules! print {
@@ -747,10 +747,38 @@ pub(super) fn send_ok_request(method: Method) -> std::io::Result<i32> {
 
 pub(super) fn send_request(request: &Request) -> std::io::Result<serde_json::Value> {
     let client = target::api_client()?;
-    ensure_server_protocol_compatible(&client, &request.id)?;
-    client
+    let status = ensure_server_protocol_compatible(&client, &request.id)?;
+    let guarded = matches!(
+        &request.method,
+        Method::AgentPrompt(AgentPromptParams {
+            target: AgentPromptTarget::Guarded(_),
+            ..
+        })
+    );
+    let unsupported = || {
+        serde_json::json!({
+            "id": request.id,
+            "error": {
+                "code": "agent_prompt_guard_unsupported",
+                "message": "the Herdr server does not support guarded prompts"
+            }
+        })
+    };
+    if guarded
+        && !status
+            .capabilities
+            .is_some_and(|caps| caps.agent_prompt_guard)
+    {
+        return Ok(unsupported());
+    }
+    let response = client
         .request_value(request)
-        .map_err(|err| map_server_not_running_or_io(err, &request.id, &client))
+        .map_err(|err| map_server_not_running_or_io(err, &request.id, &client))?;
+    // A replacement peer may have received the request after the capability check.
+    if guarded && response["id"] == request.id && response["error"]["code"] == "invalid_request" {
+        return Ok(unsupported());
+    }
+    Ok(response)
 }
 
 pub(super) fn send_request_unchecked(request: &Request) -> std::io::Result<serde_json::Value> {
@@ -760,7 +788,10 @@ pub(super) fn send_request_unchecked(request: &Request) -> std::io::Result<serde
         .map_err(|err| map_server_not_running_or_io(err, &request.id, &client))
 }
 
-fn ensure_server_protocol_compatible(client: &ApiClient, request_id: &str) -> std::io::Result<()> {
+fn ensure_server_protocol_compatible(
+    client: &ApiClient,
+    request_id: &str,
+) -> std::io::Result<crate::api::RuntimeStatus> {
     let status = target::server_status(client)
         .map_err(|err| map_server_not_running_or_io(err, request_id, client))?;
     let server_protocol = status
@@ -769,7 +800,7 @@ fn ensure_server_protocol_compatible(client: &ApiClient, request_id: &str) -> st
     let Some(response) =
         protocol_guard::mismatch_response(request_id, server_protocol, &target::restart_guidance())
     else {
-        return Ok(());
+        return Ok(status);
     };
 
     eprintln!(
