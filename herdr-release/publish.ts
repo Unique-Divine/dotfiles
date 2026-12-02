@@ -38,6 +38,7 @@ export async function writeMetadata(
   tag: string,
   commit: string,
   upstream: string,
+  notes = "",
 ): Promise<void> {
   const version = normalizeVersion(tag)
   if (!/^[a-f0-9]{40}$/.test(commit)) throw new Error("Invalid source commit")
@@ -72,7 +73,9 @@ export async function writeMetadata(
   )
   await writeFile(
     join(dir, "build-info.md"),
-    `# Herdr UD ${version}\n\nTag: \`${tag}\`\n\nDotfiles commit: \`${commit}\`\n\n` +
+    `# Herdr UD ${version}\n\n` +
+      (notes.trim() ? `${notes.trim()}\n\n## Build Provenance\n\n` : "") +
+      `Tag: \`${tag}\`\n\nDotfiles commit: \`${commit}\`\n\n` +
       `Upstream base:\n\n${upstream}\n\nBuilt from the recorded vendored Rust source commit.\n`,
   )
 }
@@ -139,7 +142,10 @@ export async function publish(dir: string, tag: string): Promise<void> {
     await run(`gh api repos/${REPO}/releases/${releaseId}`),
   )
   await checkUploadedAssets(dir, remote.assets)
-  await run(`gh release edit ${args} --draft=false --latest=false`)
+  await run(
+    `gh release edit ${args} --draft=false --latest=false ` +
+      `--notes-file ${quote(join(dir, "build-info.md"))}`,
+  )
 }
 if (import.meta.main) {
   const [command, tag, dir = "release-assets"] = process.argv.slice(2)
@@ -151,7 +157,8 @@ if (import.meta.main) {
     if (command !== "prepare" && command !== "publish")
       throw new Error("Expected validate, prepare, or publish")
     if (!tag) throw new Error("Expected a release tag")
-    await validateTag(tag)
+    const version = await validateTag(tag)
+    const notes = Bun.file(new URL(`./notes/${version}.md`, import.meta.url))
     const commit = await run("git rev-parse HEAD")
     const upstream = await readFile("herdr/UPSTREAM.md", "utf8")
     await writeMetadata(
@@ -159,6 +166,7 @@ if (import.meta.main) {
       tag,
       commit,
       upstream.split("## Local changes")[0]!.trim(),
+      (await notes.exists()) ? await notes.text() : "",
     )
     if (command === "publish") await publish(dir, tag)
   })().catch((error) => {

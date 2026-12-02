@@ -4239,17 +4239,14 @@ mod tests {
 
         state.handle_app_event(AppEvent::UpdateReady {
             version: "0.5.0".into(),
-            install_command: "brew update && brew upgrade herdr".into(),
+            install_command: "custom update command".into(),
         });
 
-        assert_eq!(
-            state.update_install_command,
-            "brew update && brew upgrade herdr"
-        );
+        assert_eq!(state.update_install_command, "custom update command");
         let toast = state.toast.as_ref().expect("update toast");
         assert_eq!(
             toast.context,
-            "detach, run `brew update && brew upgrade herdr`, then run Herdr again to reconnect"
+            "detach, run `custom update command`, then run Herdr again to reconnect"
         );
     }
 

@@ -146,12 +146,8 @@ $stableManifest = @{
 } | ConvertTo-Json -Depth 5
 $previewManifestPath = Join-Path $webRoot "preview.json"
 $stableManifestPath = Join-Path $webRoot "latest.json"
-$customPreviewManifestPath = Join-Path $webRoot "candidate.json"
-$customPreviewManifest = $previewManifest | ConvertFrom-Json
-$customPreviewManifest.PSObject.Properties.Remove("channel")
 $previewManifest | Out-File -LiteralPath $previewManifestPath -Encoding utf8
 $legacyStableManifest | Out-File -LiteralPath $stableManifestPath -Encoding utf8
-$customPreviewManifest | ConvertTo-Json -Depth 5 | Out-File -LiteralPath $customPreviewManifestPath -Encoding utf8
 
 $server = $null
 $oldHerdrHome = $env:HERDR_HOME
@@ -306,10 +302,8 @@ try {
     try {
         $env:HERDR_CONFIG_PATH = Join-Path $root "preview-config.toml"
         "[update]`nchannel = `"preview`"" | Out-File -LiteralPath $env:HERDR_CONFIG_PATH -Encoding ascii
-        & $installerPath `
-            -ManifestUrl "http://127.0.0.1:$port/candidate.json" `
-            -InstallDir $installDir `
-            -ExpectedBuildId "installer-test"
+        $stableManifest | Out-File -LiteralPath $stableManifestPath -Encoding utf8
+        & $installerPath -ManifestUrl $stableManifestUrl -InstallDir $installDir
     } finally {
         if ($null -eq $oldConfigPath) {
             Remove-Item Env:HERDR_CONFIG_PATH -ErrorAction SilentlyContinue
@@ -318,10 +312,12 @@ try {
         }
     }
     if ($null -eq (Get-ChildItem -LiteralPath $releasesDir -Directory |
-        Where-Object { $_.Name.StartsWith("0.0.0-preview.installer-test-") } |
+        Where-Object { $_.Name.StartsWith("0.0.1-") } |
         Select-Object -First 1)) {
-        throw "installer did not discover the preview channel through the current junction"
+        throw "installer did not discover stable through the junction with a legacy preview config"
     }
+
+    & $installerPath -Channel preview -ManifestUrl $previewManifestUrl -InstallDir $installDir
 
     Remove-Item -LiteralPath (Join-Path $releaseDir.FullName "conpty\conpty.dll") -Force
 
