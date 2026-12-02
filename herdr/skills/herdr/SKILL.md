@@ -7,6 +7,19 @@ description: "Control Herdr, a terminal multiplexer for coding agents. Use only 
 
 Herdr organizes terminals into workspaces, tabs, and panes, recognizes coding agents running inside panes, and exposes the current session through the `herdr` CLI.
 
+## Update Herdr UD
+
+Run `herdr build-info --json` to check the installed source and version. For
+Herdr UD 0.9.9 or later, detach and run `herdr update` to install the latest
+stable Dotfiles release. The in-app notice and `herdr channel set stable`
+leave installation to that command.
+
+From the Dotfiles checkout on Linux or macOS, `just herdr-install` builds and
+installs source. Use `just herdr-install --ver VERSION` to install a published
+release, including when upgrading from Herdr UD 0.9.8 or earlier.
+
+## Control a Running Session
+
 Before issuing any control command, verify that this agent is running inside a Herdr-managed pane:
 
 ```bash

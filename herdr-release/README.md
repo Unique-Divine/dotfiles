@@ -1,7 +1,8 @@
 # Herdr fork releases
 
-Run these commands from the dotfiles root. Fork version 0.9.8 is based on
-upstream v0.9.3.
+Run these commands from the dotfiles root. Herdr UD 0.9.9 is based on upstream
+v0.9.3 and adds the built-in Dotfiles updater. See the [release
+note](notes/0.9.9.md).
 
 Version 0.9.8 adds Vim jumps to the native agent navigator opened with
 `prefix+A`. Press `gg` to select the first agent and `G` to select the last.
@@ -18,7 +19,7 @@ such as `2026-notes` stay unchanged.
 Version 0.9.5 fixes zero-based name suggestions in the keyboard and context-menu
 tab-creation dialogs. See [issue #57](https://github.com/Unique-Divine/dotfiles/issues/57).
 
-## Install or download
+## Install or Download
 
 ```bash
 just herdr-install                     # Build and install source
@@ -54,11 +55,12 @@ Installation checks the executable version and atomically replaces
 Put `~/.local/bin` early in `PATH`. Existing sessions keep their loaded binary;
 these commands do not restart them.
 
-Run `herdr build-info --json` to identify the binary. Fields
-`update_provider` and `update_command` refer to updating the fork. The built-in
-update notice and command `herdr update` point to upstream Herdr. Changing the
-channel with `herdr channel set` can also invoke the upstream updater.
-Use the versioned installation command for fork updates on Unix.
+Run `herdr build-info --json` to see the installed version, source commit,
+and update provider. Starting with Herdr UD 0.9.9, the in-app notice uses the
+latest stable Herdr UD release from Dotfiles. Detach and run `herdr update`
+to verify and install it. On Windows the updater installs the complete ZIP
+with its bundled ConPTY runtime. Run `herdr channel set stable` to reset a
+legacy preview setting without installing an update.
 
 The latest published Windows fork package is 0.9.8. Download it from the
 [dotfiles release](https://github.com/Unique-Divine/dotfiles/releases/tag/herdr-ud/v0.9.8)
@@ -69,15 +71,17 @@ Extract to a separate directory before replacing an installed copy.
 Run `herdr.exe build-info --json` and compare its commit with the published
 release metadata.
 
-## Publish a release
+## Publish a Release
 
 Update the Herdr package version in `herdr/Cargo.toml` and `herdr/Cargo.lock`,
-commit the change, and open a release PR. After merging it, wait for the merged
+add user-facing notes under `herdr-release/notes/VERSION.md`, and open a
+release PR. The publisher combines those notes with the build provenance
+for the GitHub release body and the uploaded `build-info.md`. After merging it, wait for the merged
 `main` checks, then tag that merged commit from an up-to-date `main` checkout:
 
 ```bash
-git tag -a herdr-ud/v0.9.8 -m "Herdr UD 0.9.8"
-git push origin herdr-ud/v0.9.8
+git tag -a herdr-ud/v0.9.9 -m "Herdr UD 0.9.9"
+git push origin herdr-ud/v0.9.9
 ```
 
 Workflow `Herdr UD release` requires matching tag and Cargo versions. It builds
@@ -91,7 +95,7 @@ Publication uses a draft after all build and packaging checks pass. Reruns can
 finish a draft, but cannot overwrite published assets. These releases do not
 become the dotfiles repository's general latest release.
 
-## Verify a release candidate before merge
+## Verify a Release Candidate Before Merge
 
 PRs and main pushes use `.github/filters.yml` to select affected components.
 Herdr Rust, vendored code, embedded assets, packaging inputs, and the native
@@ -120,18 +124,18 @@ GitHub, run these commands from the source checkout:
 
 ```bash
 bun run herdr-release/publish.ts validate
-bun run herdr-release/publish.ts prepare herdr-ud/v0.9.8 release-assets
+bun run herdr-release/publish.ts prepare herdr-ud/v0.9.9 release-assets
 ```
 
 The first command prints the validated Cargo version. The second writes
 checksums, release metadata, and build information using the checkout's commit.
 It fails if the version does not match or any expected package is missing.
 
-## Verify tooling
+## Verify Tooling
 
 ```bash
 bun test herdr-release
-bun run herdr-release/publish.ts validate herdr-ud/v0.9.8
+bun run herdr-release/publish.ts validate herdr-ud/v0.9.9
 just test
 bunx github-actionlint .github/workflows/ci.yml
 ```
