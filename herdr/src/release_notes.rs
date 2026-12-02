@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
-const PENDING_RELEASE_NOTES_PATH: &str = "release-notes.json";
+const PENDING_RELEASE_NOTES_PATH: &str = "herdr-ud-release-notes.json";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ReleaseNotes {
