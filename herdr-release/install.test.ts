@@ -103,7 +103,7 @@ test("platform selection", () => {
 })
 test("managed sync replaces stale or foreign files without reinstalling a match", async () => {
   const root = await temp()
-  const version = "0.9.7"
+  const version = "0.9.8"
   const asset = platformAsset()
   const cacheRoot = join(root, "cache")
   const release = join(cacheRoot, "herdr-ud", version, asset)
@@ -124,7 +124,7 @@ test("managed sync replaces stale or foreign files without reinstalling a match"
     })
   for (const existing of [
     null,
-    versionScript("0.9.6"),
+    versionScript("0.9.7"),
     `${versionScript(version)}# same version from a different build\n`,
   ]) {
     if (existing !== null) {
@@ -370,9 +370,10 @@ test("native release checks prepare all five assets while only tag pushes publis
   expect(native.jobs.build.steps.find((step: any) => step.uses === "dtolnay/rust-toolchain@stable").with.toolchain).toBe("1.96.1")
   expect(native.jobs.build.steps.find((step: any) => step.uses === "vercel-labs/setup-zig@v1.0.2").with.version).toBe("0.16.0")
   for (const name of ["prepare", "publish"]) {
-    expect(workflow.jobs[name].steps.find((step: any) => step.uses === "actions/checkout@v6").with.ref).toBe(
-      "${{ needs.validate.outputs.source_sha }}",
+    const checkout = workflow.jobs[name].steps.find(
+      (step: { uses?: string }) => step.uses?.startsWith("actions/checkout@"),
     )
+    expect(checkout?.with?.ref).toBe("${{ needs.validate.outputs.source_sha }}")
   }
   const prepareSteps = workflow.jobs.prepare.steps
   expect(prepareSteps.some((step: any) =>

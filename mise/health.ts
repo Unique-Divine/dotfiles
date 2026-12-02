@@ -1,6 +1,6 @@
 /**
  * Check that the CLI tools pinned in mise/config.toml are installed and that
- * every mise shim wins on PATH.
+ * PATH selects the active executable or its mise shim.
  *
  * Usage: bun mise/health.ts --check
  *
@@ -8,10 +8,10 @@
  * or when another copy of a command (apt, cargo, ~/go/bin, brew) shadows
  * its mise shim.
  */
-import { lstatSync, readlinkSync } from "node:fs"
+import { lstatSync, readlinkSync, realpathSync } from "node:fs"
 import { homedir } from "node:os"
 import { join } from "node:path"
-import { activeCommandNames } from "./commands"
+import { activeCommands } from "./commands"
 
 const repair = "repair: just mise-install"
 
@@ -48,29 +48,37 @@ export function toolProblems(ls: MiseLs): string[] {
   return problems
 }
 
+function realPath(path: string): string | undefined {
+  try {
+    return realpathSync(path)
+  } catch {
+    return undefined
+  }
+}
+
 /**
- * Returns a problem line for each shim whose command resolves outside mise,
- * given `resolve` (for example `Bun.which`). A command may resolve to its
- * shim, or, inside a process mise started (such as a `just` recipe, since
- * `just` is itself a shim), directly to a binary under the installs dir.
+ * A mise-started process can find an active executable directly on PATH,
+ * as when running `just` through its shim.
  */
 export function shadowProblems(
   shimDir: string,
-  installsDir: string,
-  shims: string[],
+  commands: Map<string, string[]>,
   resolve: (command: string) => string | null,
 ): string[] {
   const problems: string[] = []
-  for (const shim of [...shims].sort()) {
-    const expected = join(shimDir, shim)
-    const actual = resolve(shim)
-    const fromMise =
-      actual === expected || (actual !== null && actual.startsWith(installsDir + "/"))
-    if (!fromMise) {
-      problems.push(
-        `${shim}: resolves to ${actual ?? "nothing"}, not the mise shim ${expected}`,
-      )
-    }
+  const sorted = [...commands].sort(([a], [b]) => a.localeCompare(b))
+  for (const [command, paths] of sorted) {
+    const shim = join(shimDir, command)
+    const actual = resolve(command)
+    if (actual === shim || (actual !== null && paths.includes(actual))) continue
+    const actualPath = actual === null ? undefined : realPath(actual)
+    if (actualPath && paths.some((path) => realPath(path) === actualPath)) continue
+
+    problems.push(
+      `${command}: resolves to ${actual ?? "nothing"}. ` +
+        `Expected the mise shim ${shim} or an active executable: ` +
+        paths.join(", "),
+    )
   }
   return problems
 }
@@ -90,13 +98,16 @@ async function check(): Promise<number> {
 
   const miseData = join(homedir(), ".local", "share", "mise")
   const shimDir = join(miseData, "shims")
-  const shims = activeCommandNames(mise)
+  const commands = activeCommands(mise)
   problems.push(
-    ...shadowProblems(shimDir, join(miseData, "installs"), shims, (command) => {
+    ...shadowProblems(shimDir, commands, (command) => {
       // A ~/.local/bin link to the shim (mise/links.ts) counts as the shim;
       // bash and sh find tools through it.
       const found = Bun.which(command)
-      if (found && lstatSync(found).isSymbolicLink() && readlinkSync(found) === join(shimDir, command)) {
+      if (
+        found && lstatSync(found).isSymbolicLink() &&
+        readlinkSync(found) === join(shimDir, command)
+      ) {
         return join(shimDir, command)
       }
       return found

@@ -47,7 +47,7 @@ Run this from a separate terminal, then reopen Herdr with `herdr`:
 ```bash
 ~/.local/bin/herdr server live-handoff \
   --import-exe "$HOME/.local/bin/herdr" \
-  --expected-protocol 22 --expected-version 0.9.7
+  --expected-protocol 22 --expected-version 0.9.8
 ```
 
 The tab-creation and rename dialogs run in the TUI client. Reconnect with the
@@ -174,21 +174,23 @@ They validate the selected pane or agent before focusing it.
 ### Use the Shortcuts Over SSH
 
 From a standalone terminal, including a phone terminal, attach with
-`ssh -t googlebox herdr --session googlebox`. Press Ctrl+B once, then `a`
-or `A`. From inside a local Herdr pane, press Ctrl+B twice before the
+`ssh -t googlebox herdr --session googlebox`. Press Ctrl+B once, then
+`a`, `A`, or `t`. From inside a local Herdr pane, press Ctrl+B twice before the
 shortcut. The outer Herdr uses the first press to enter prefix mode and
 passes the second press to the SSH terminal.
 
-The current fork's native SSH client uses the endpoint's keymap by default,
-including its tab numbering and custom shortcuts.
+For native SSH attach, select the endpoint keymap to use its built-in
+shortcuts, tab numbering, and custom commands, including plugin actions.
 
 ```bash
-herdr --remote googlebox --session googlebox
+herdr --remote googlebox --session googlebox --remote-keybindings server
 ```
 
-Use `--remote-keybindings local` to keep your client shortcuts. Use
-`--remote-keybindings server` explicitly when attaching from a release that
-defaults to local keybindings.
+The current fork defaults to the endpoint keymap. The published 0.9.7 client
+defaults to local mode, so pass `--remote-keybindings server` explicitly
+with that release. The option `--remote-keybindings local` keeps the client's
+built-in bindings and tab numbering. It clears custom command bindings
+from both the client and the endpoint.
 
 If `Ctrl-b a` appears to do nothing even from a standalone terminal, run these
 commands on the endpoint. The action list should include
@@ -201,9 +203,9 @@ herdr --session googlebox plugin action list
 herdr --session googlebox agent list
 ```
 
-The laptop's lowercase `Ctrl-b t` opens the tab editor.
-[Issue #226](https://github.com/Unique-Divine/dotfiles/issues/226) tracks the
-plugin release and binding for managed installs.
+With the managed herdr-tmux 0.3.0 plugin registered on the endpoint,
+`Ctrl-b t` opens the tab editor.
+[Tab Editor Verification](https://github.com/Unique-Divine/dotfiles/issues/226)
 
 For local development, `--socket-path`, `--tab-id`, and `--pane-id` override
 Herdr's injected environment.

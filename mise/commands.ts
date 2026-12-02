@@ -1,8 +1,8 @@
 /** Discover executables owned by the active mise configuration. */
-export function parseCommandNames(json: string): string[] {
+export function parseCommands(json: string): Map<string, string[]> {
   const entries: unknown = JSON.parse(json)
   if (!Array.isArray(entries)) throw new Error("expected an executable array")
-  const names = new Set<string>()
+  const commands = new Map<string, string[]>()
   for (const entry of entries) {
     if (
       !entry || typeof entry !== "object" ||
@@ -14,16 +14,21 @@ export function parseCommandNames(json: string): string[] {
     ) {
       throw new Error("invalid mise executable entry")
     }
-    names.add(entry.name)
+    const paths = commands.get(entry.name)
+    if (paths) {
+      paths.push(entry.path)
+    } else {
+      commands.set(entry.name, [entry.path])
+    }
   }
-  return [...names].sort()
+  return commands
 }
 
 /** Fail closed: stale global shims never substitute for failed discovery. */
-export function activeCommandNames(mise: string): string[] {
+export function activeCommands(mise: string): Map<string, string[]> {
   const proc = Bun.spawnSync([mise, "bin-paths", "--json"])
   if (proc.exitCode !== 0) {
     throw new Error(`mise bin-paths failed: ${proc.stderr.toString().trim()}`)
   }
-  return parseCommandNames(proc.stdout.toString())
+  return parseCommands(proc.stdout.toString())
 }

@@ -25,7 +25,7 @@ jobs:
       validate: ${{ steps.decision.outputs.validate }}
       publish: ${{ steps.decision.outputs.publish }}
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - uses: dorny/paths-filter@v3
@@ -113,7 +113,7 @@ jobs:
     if: needs.changes.outputs.bun == 'true'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
       - uses: taiki-e/install-action@just
       - uses: oven-sh/setup-bun@v2
         with:
@@ -130,7 +130,7 @@ jobs:
     if: needs.changes.outputs.rust == 'true'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
       - uses: taiki-e/install-action@just
       # `ud fs` backlinks search with ripgrep, which the runner image lacks.
@@ -145,7 +145,7 @@ jobs:
       CARGO_TERM_COLOR: always
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
 
       - name: Install Rust
         uses: dtolnay/rust-toolchain@stable
@@ -180,7 +180,7 @@ jobs:
       run:
         working-directory: herdr-tmux
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy
@@ -202,7 +202,7 @@ jobs:
     if: needs.changes.outputs.windows_setup == 'true'
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - name: Verify Terminal and PowerShell profile setup
@@ -221,7 +221,7 @@ jobs:
         os: [ubuntu-latest, windows-latest]
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - uses: actions/setup-python@v6
@@ -235,7 +235,7 @@ jobs:
     name: Windows desktop package smoke test
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - uses: actions/setup-dotnet@v5
@@ -260,7 +260,7 @@ jobs:
       tag: ${{ steps.candidate.outputs.tag }}
       source_sha: ${{ steps.candidate.outputs.source_sha }}
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
@@ -290,7 +290,7 @@ jobs:
     needs: [validate, build]
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
           ref: ${{ needs.validate.outputs.source_sha }}
@@ -323,7 +323,7 @@ jobs:
         if: needs.changes.outputs.publish != 'true'
         run: echo "Publication only runs for a matching herdr-ud tag push."
       - if: needs.changes.outputs.publish == 'true'
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
         with:
           persist-credentials: false
           ref: ${{ needs.validate.outputs.source_sha }}
