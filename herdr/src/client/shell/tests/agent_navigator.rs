@@ -153,7 +153,8 @@ fn agent_navigator_vim_jumps_respect_search_and_overlay_scope() {
     state.open_navigator_overlay();
     state.handle_input_bytes(shifted_g);
     assert_eq!(selected_pane(&state), "pane_0");
-    state.handle_input_bytes(b"G");
+    // A bare G byte decodes with Shift. CSI-u can send uppercase G unmodified.
+    state.handle_input_bytes(b"\x1b[71u");
     assert_eq!(selected_pane(&state), "pane_2");
     state.open_navigator_overlay();
     state.handle_input_bytes(b"\x1b[F");
