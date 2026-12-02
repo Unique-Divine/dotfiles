@@ -115,6 +115,38 @@ fn agent_navigator_numbers_only_ready_noncurrent_rows_without_reordering() {
 }
 
 #[test]
+fn agent_navigator_vim_jumps_only_apply_outside_search() {
+    let mut state = state_with_agents(&[Some(AgentStatus::Idle); 3]);
+    let selected_pane = |state: &ClientShellState| {
+        let Some(ClientShellOverlay::Navigator(navigator)) = state.overlay.as_ref() else {
+            panic!("expected navigator");
+        };
+        let target =
+            super::super::aggregate_navigation::selected_navigator_target(&rows(state), navigator);
+        match target {
+            Some(ClientNavigatorTarget::Pane { pane_id, .. }) => pane_id,
+            target => panic!("expected pane, got {target:?}"),
+        }
+    };
+
+    state.handle_input_bytes(b"G");
+    assert_eq!(selected_pane(&state), "pane_2");
+    state.handle_input_bytes(b"g");
+    assert_eq!(selected_pane(&state), "pane_2");
+    state.handle_input_bytes(b"g");
+    assert_eq!(selected_pane(&state), "pane_0");
+
+    state.handle_input_bytes(b"Ggkg");
+    assert_eq!(selected_pane(&state), "pane_1");
+
+    state.handle_input_bytes(b"/ggG");
+    let Some(ClientShellOverlay::Navigator(navigator)) = state.overlay.as_ref() else {
+        panic!("expected navigator");
+    };
+    assert_eq!(navigator.query.as_str(), "ggG");
+}
+
+#[test]
 fn agent_navigator_shortcuts_follow_filter_and_status_updates_and_search_digits_are_text() {
     let mut state = state_with_agents(&[Some(AgentStatus::Idle); 3]);
     state.handle_input_bytes(b"/");

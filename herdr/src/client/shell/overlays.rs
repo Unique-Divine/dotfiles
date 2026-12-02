@@ -1056,7 +1056,7 @@ fn render_navigator_overlay(
         if n.search_focused {
             " search type · move ↑↓/ctrl+n/p · open enter · back esc"
         } else if n.agents_only {
-            " 0-9 ready · ↑↓/j/k rows · ←→ workspace · / search · a/b/w/i/d filter · enter open · esc close"
+            " 0-9 ready · ↑↓/j/k rows · gg/G top/bottom · ←→ workspace · / search · a/b/w/i/d filter · enter open · esc close"
         } else {
             " ↑↓/j/k rows · ←→ workspace · / search · a/b/w/i/d filter · enter open · esc close"
         },
