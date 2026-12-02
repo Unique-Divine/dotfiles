@@ -150,16 +150,23 @@ jobs:
               throw "Installed package is missing $file"
             }
           }
-          $package.LocalPackageCommit = "0" * 40
-          $rejected = $false
-          try {
-            & ./distribution/install.ps1 @package
-          } catch {
-            if ($_.Exception.Message -notlike "Downloaded Herdr provenance mismatch*") { throw }
-            $rejected = $true
-          }
-          if (-not $rejected -or (Get-FileHash -LiteralPath $exe).Hash -ne $installedHash) {
-            throw "Wrong provenance did not preserve the installed executable"
+          $checks = @(
+            @{ Key = "LocalPackageCommit"; Value = ("0" * 40); Error = "Downloaded Herdr provenance mismatch*" },
+            @{ Key = "LocalPackageSha256"; Value = ("0" * 64); Error = "Downloaded Herdr checksum did not match*" }
+          )
+          foreach ($check in $checks) {
+            $badPackage = $package.Clone()
+            $badPackage[$check.Key] = $check.Value
+            $rejected = $false
+            try {
+              & ./distribution/install.ps1 @badPackage
+            } catch {
+              if ($_.Exception.Message -notlike $check.Error) { throw }
+              $rejected = $true
+            }
+            if (-not $rejected -or (Get-FileHash -LiteralPath $exe).Hash -ne $installedHash) {
+              throw "$($check.Key) validation did not preserve the installed executable"
+            }
           }
       - uses: actions/upload-artifact@v7
         with:

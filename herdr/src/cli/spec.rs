@@ -120,7 +120,7 @@ fn write_requested_help(
 
 fn update_command() -> Command {
     Command::new("update")
-        .about("Install an upstream release. Run `herdr build-info` for fork update guidance")
+        .about("Install the latest stable Herdr UD release from Unique-Divine/dotfiles")
         .arg(flag("handoff").help("Try live handoff after installing"))
 }
 
