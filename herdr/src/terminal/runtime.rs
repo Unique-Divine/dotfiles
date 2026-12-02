@@ -481,7 +481,7 @@ impl TerminalRuntime {
     #[cfg(target_os = "linux")]
     pub(crate) fn write_guarded_codex_input(
         &self,
-        encode_composer: impl FnOnce() -> Option<Bytes>,
+        encode_composer: impl FnOnce() -> std::io::Result<Bytes>,
     ) -> std::io::Result<()> {
         self.0.write_guarded_codex_input(encode_composer)
     }

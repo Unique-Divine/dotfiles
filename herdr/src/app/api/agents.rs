@@ -286,17 +286,20 @@ impl App {
             }
             // Application state stays fixed while the writer checks the same terminal revision.
             match runtime.write_guarded_codex_input(|| {
-                (runtime.bracketed_paste_enabled()
-                    && codex_composer_ready(
-                        &runtime.detection_text(),
-                        &runtime.recent_unwrapped_ansi_snapshot(8).text,
-                        &guard.chat_id,
-                    ))
-                .then(|| {
-                    Bytes::from(crate::app::api_helpers::encode_api_submission(
-                        runtime, text,
-                    ))
-                })
+                check_codex_composer(
+                    &runtime.detection_text(),
+                    &runtime.recent_unwrapped_ansi_snapshot(8).text,
+                    &guard.chat_id,
+                )?;
+                if !runtime.bracketed_paste_enabled() {
+                    return Err(std::io::Error::new(
+                        std::io::ErrorKind::PermissionDenied,
+                        "guarded Codex composer has no bracketed paste",
+                    ));
+                }
+                Ok(Bytes::from(crate::app::api_helpers::encode_api_submission(
+                    runtime, text,
+                )))
             }) {
                 Ok(()) => encode_success(id, ResponseResult::AgentPrompted { agent }),
                 Err(err) => {
@@ -306,6 +309,7 @@ impl App {
                             "agent_prompt_guard_mismatch"
                         }
                         ErrorKind::Unsupported => "agent_prompt_guard_unsupported",
+                        ErrorKind::NotFound => "agent_prompt_guard_footer_missing",
                         _ => "agent_prompt_guard_unconfirmed",
                     };
                     encode_error(id, code, err.to_string())
@@ -502,29 +506,70 @@ const CODEX_EMPTY_COMPOSER: &str =
     "\x1b[0m\x1b[1m›\x1b[0m \x1b[0m\x1b[2mAsk Codex to do anything\x1b[0m";
 
 #[cfg(target_os = "linux")]
-fn codex_composer_ready(screen: &str, styled: &str, chat_id: &str) -> bool {
-    // A SessionStart report may still name the old chat after /new paints a fresh composer.
+fn check_codex_composer(screen: &str, styled: &str, chat_id: &str) -> std::io::Result<()> {
+    use std::io::{Error, ErrorKind};
+    let mismatch = || {
+        Error::new(
+            ErrorKind::PermissionDenied,
+            "guarded Codex composer unavailable or changed",
+        )
+    };
+    let placeholder = "› Ask Codex to do anything";
     let mut bottom = screen
         .lines()
         .rev()
         .map(str::trim)
         .filter(|line| !line.is_empty());
-    bottom.next().is_some_and(|line| {
+    if !bottom.next().is_some_and(|line| {
         line.starts_with("← for agents · ? for shortcuts")
             && line
                 .split_once("Vim: ")
                 .is_none_or(|(_, mode)| mode.split_whitespace().next() == Some("Insert"))
-    }) && bottom.next().is_some_and(|line| {
-        line.split_once(" · Context ").is_some_and(|(shown_chat, suffix)| {
-            shown_chat == chat_id
-                && suffix
-                    .strip_suffix("% used")
-                    .is_some_and(|value| value.parse::<u8>().is_ok_and(|percent| percent <= 100))
+    }) {
+        return Err(mismatch());
+    }
+    let (status, offset) = match bottom.next() {
+        Some(line) if line == placeholder => ("", 1),
+        Some(line) if bottom.next() == Some(placeholder) => (line, 2),
+        _ => return Err(mismatch()),
+    };
+    // A real draft can have the same text as the dim placeholder.
+    if styled
+        .lines()
+        .rev()
+        .map(str::trim)
+        .filter(|line| !line.is_empty())
+        .nth(offset)
+        != Some(CODEX_EMPTY_COMPOSER)
+    {
+        return Err(mismatch());
+    }
+    let shown_chat = status.split_once(" · ").map_or(status, |(id, _)| id);
+    if shown_chat.len() != 36
+        || !shown_chat.bytes().enumerate().all(|(i, b)| {
+            if matches!(i, 8 | 13 | 18 | 23) {
+                b == b'-'
+            } else {
+                b.is_ascii_hexdigit()
+            }
         })
-    }) && bottom.next() == Some("› Ask Codex to do anything")
-        // A real draft can have the same text as the dim placeholder.
-        && styled.lines().rev().map(str::trim).filter(|line| !line.is_empty()).nth(2)
-            == Some(CODEX_EMPTY_COMPOSER)
+    {
+        return Err(Error::new(
+            ErrorKind::NotFound,
+            "Codex status line does not show a full native chat ID",
+        ));
+    }
+    // A SessionStart report may still name the old chat after /new paints a fresh composer.
+    if status
+        .strip_prefix(chat_id)
+        .and_then(|line| line.strip_prefix(" · Context "))
+        .and_then(|line| line.strip_suffix("% used"))
+        .is_some_and(|value| value.parse::<u8>().is_ok_and(|percent| percent <= 100))
+    {
+        Ok(())
+    } else {
+        Err(mismatch())
+    }
 }
 
 #[cfg(test)]
@@ -562,21 +607,51 @@ mod tests {
         let placeholder = "› Ask Codex to do anything";
         let composer = format!("{placeholder}\n\n  {chat} · Context 2% used\n  ← for agents · ? for shortcuts   Vim: Insert\n");
         let styled = composer.replace(placeholder, CODEX_EMPTY_COMPOSER);
-        assert!(codex_composer_ready(&composer, &styled, chat));
-        assert!(!codex_composer_ready(&composer, &composer, chat));
-        assert!(!codex_composer_ready(
-            &composer,
-            &styled,
-            "replacement-chat"
-        ));
+        use std::io::ErrorKind::{NotFound, PermissionDenied};
+        assert!(check_codex_composer(&composer, &styled, chat).is_ok());
+        assert_eq!(
+            check_codex_composer(&composer, &composer, chat)
+                .unwrap_err()
+                .kind(),
+            PermissionDenied
+        );
+        assert_eq!(
+            check_codex_composer(&composer, &styled, "01a23845-9ab8-7430-b567-5be73672a071")
+                .unwrap_err()
+                .kind(),
+            PermissionDenied
+        );
         for changed in [
             format!("{composer}\nSelect Model and Effort\n"),
             composer.replace(placeholder, "› /model"),
             composer.replace("← for agents", "← for picker"),
             composer.replace("Vim: Insert", "Vim: Normal"),
-            composer.replace(&format!("{chat} · "), ""),
         ] {
-            assert!(!codex_composer_ready(&changed, &styled, chat));
+            assert_eq!(
+                check_codex_composer(&changed, &styled, chat)
+                    .unwrap_err()
+                    .kind(),
+                PermissionDenied
+            );
+        }
+        for missing in [
+            composer.replace(&format!("{chat} · "), ""),
+            composer.replace(&format!("  {chat} · Context 2% used\n"), ""),
+            composer.replace(chat, "01a23845-9ab8…"),
+        ] {
+            let styled_missing = missing.replace(placeholder, CODEX_EMPTY_COMPOSER);
+            assert_eq!(
+                check_codex_composer(&missing, &styled_missing, chat)
+                    .unwrap_err()
+                    .kind(),
+                NotFound
+            );
+            assert_eq!(
+                check_codex_composer(&missing, &missing, chat)
+                    .unwrap_err()
+                    .kind(),
+                PermissionDenied
+            );
         }
     }
 

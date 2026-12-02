@@ -3523,7 +3523,7 @@ impl PaneRuntime {
     #[cfg(target_os = "linux")]
     pub(crate) fn write_guarded_codex_input(
         &self,
-        encode_composer: impl FnOnce() -> Option<Bytes>,
+        encode_composer: impl FnOnce() -> std::io::Result<Bytes>,
     ) -> std::io::Result<()> {
         use std::io::{Error, ErrorKind};
         #[cfg(not(test))]
@@ -3554,7 +3554,7 @@ impl PaneRuntime {
         if !revision.is_multiple_of(2) || self.terminal.synchronized_output_active() {
             return Err(refused());
         }
-        let bytes = encode_composer().ok_or_else(refused)?;
+        let bytes = encode_composer()?;
         let content_seq = Arc::clone(&self.content_seq);
         actor.write_guarded_input(bytes, write_seq, move |pty| {
             crate::platform::foreground_job(child_pid).as_ref() == Some(&foreground)
