@@ -3526,15 +3526,15 @@ impl PaneRuntime {
         encode_composer: impl FnOnce() -> Option<Bytes>,
     ) -> std::io::Result<()> {
         use std::io::{Error, ErrorKind};
-        let actor = match &self.io {
-            PaneRuntimeIo::Actor(actor) => actor,
-            #[cfg(test)]
-            PaneRuntimeIo::TestChannel { .. } => {
-                return Err(Error::new(
-                    ErrorKind::Unsupported,
-                    "guarded PTY writer unavailable",
-                ));
-            }
+        #[cfg(not(test))]
+        let PaneRuntimeIo::Actor(actor) = &self.io;
+        #[cfg(test)]
+        let PaneRuntimeIo::Actor(actor) = &self.io
+        else {
+            return Err(Error::new(
+                ErrorKind::Unsupported,
+                "guarded PTY writer unavailable",
+            ));
         };
         let write_seq = actor.input_write_seq();
         let revision = self.content_seq();

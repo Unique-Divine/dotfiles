@@ -82,7 +82,7 @@ enum PtyIoDataCommand {
         reply: std_mpsc::Sender<std::io::Result<()>>,
     },
     #[cfg(target_os = "linux")]
-    GuardedInput {
+    GuardedWrite {
         bytes: Bytes,
         write_seq: u64,
         deadline: Instant,
@@ -148,7 +148,7 @@ impl PtyIoActorHandle {
                 ));
             }
             self.data_tx
-                .try_send(PtyIoDataCommand::GuardedInput {
+                .try_send(PtyIoDataCommand::GuardedWrite {
                     bytes,
                     write_seq,
                     deadline: Instant::now() + timeout,
@@ -746,7 +746,7 @@ impl PtyIoActorRunner {
                 }
             }
             #[cfg(target_os = "linux")]
-            PtyIoDataCommand::GuardedInput {
+            PtyIoDataCommand::GuardedWrite {
                 bytes,
                 write_seq,
                 deadline,
@@ -1082,7 +1082,7 @@ impl PtyIoActorRunner {
                     let _ = reply.send(Err(input_submission_closed_error()));
                 }
                 #[cfg(target_os = "linux")]
-                PtyIoDataCommand::GuardedInput { reply, .. } => {
+                PtyIoDataCommand::GuardedWrite { reply, .. } => {
                     let _ = reply.send(Err(std::io::Error::new(
                         std::io::ErrorKind::WouldBlock,
                         "PTY stopped before guarded input",
