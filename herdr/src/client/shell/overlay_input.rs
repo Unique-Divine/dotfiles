@@ -201,6 +201,7 @@ impl ClientShellState {
     fn open_navigator_overlay_with_scope(&mut self, agents_only: bool) {
         let mut navigator = ClientNavigatorOverlay {
             agents_only,
+            pending_g: false,
             query: TextEditor::default(),
             search_focused: false,
             selected: None,
@@ -705,15 +706,19 @@ impl ClientShellState {
         if self.route_worktree_overlay_key(key, outcome) {
             return;
         }
-        if matches!(self.overlay, Some(ClientShellOverlay::Navigator(_))) {
+        if let Some(ClientShellOverlay::Navigator(navigator)) = self.overlay.as_mut() {
             let (code, modifiers) = crate::config::normalize_key_combo((key.code, key.modifiers));
-            let search_focused = matches!(
-                self.overlay,
-                Some(ClientShellOverlay::Navigator(ClientNavigatorOverlay {
-                    search_focused: true,
-                    ..
-                }))
-            );
+            let agents_only = navigator.agents_only;
+            let search_focused = navigator.search_focused;
+            let is_g = agents_only
+                && !search_focused
+                && code == KeyCode::Char('g')
+                && modifiers.is_empty();
+            let jump_to_first = is_g && navigator.pending_g;
+            navigator.pending_g = is_g && !jump_to_first;
+            if navigator.pending_g {
+                return;
+            }
             if code == KeyCode::Esc {
                 if search_focused {
                     if let Some(ClientShellOverlay::Navigator(navigator)) = self.overlay.as_mut() {
@@ -777,7 +782,7 @@ impl ClientShellState {
                 outcome.repaint = true;
                 return;
             }
-            if code == KeyCode::Home && modifiers.is_empty() {
+            if jump_to_first || code == KeyCode::Home && modifiers.is_empty() {
                 if let Some(ClientShellOverlay::Navigator(navigator)) = self.overlay.as_mut() {
                     navigator.selected = None;
                     navigator.scroll = 0;
@@ -785,7 +790,13 @@ impl ClientShellState {
                 outcome.repaint = true;
                 return;
             }
-            if matches!(code, KeyCode::End | KeyCode::Char('G')) && modifiers.is_empty() {
+            if matches!(code, KeyCode::End | KeyCode::Char('G')) && modifiers.is_empty()
+                || agents_only
+                    && crate::config::terminal_key_matches_combo(
+                        key,
+                        (KeyCode::Char('g'), KeyModifiers::SHIFT),
+                    )
+            {
                 let last = self.overlay.as_ref().and_then(|overlay| match overlay {
                     ClientShellOverlay::Navigator(navigator) => render::client_navigator_rows(
                         &self.endpoints,

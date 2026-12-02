@@ -35,12 +35,13 @@ fn projection(statuses: &[Option<AgentStatus>]) -> ClientShellSnapshot {
 }
 
 fn state_with_agents(statuses: &[Option<AgentStatus>]) -> ClientShellState {
-    let mut state = ClientShellState::new(ClientShellConfig::from_config(&Config::default()));
+    let config: Config = toml::from_str("[keys]\ngoto_agents = \"prefix+A\"\n").unwrap();
+    let mut state = ClientShellState::new(ClientShellConfig::from_config(&config));
     state.set_snapshot(Box::new(projection(statuses)));
     let mut frame = surface();
     frame.panes[0].pane_id = "pane_0".into();
     state.set_pane_surface(frame);
-    state.open_agent_navigator_overlay();
+    state.handle_input_bytes(b"\x02A");
     state
 }
 
@@ -112,6 +113,52 @@ fn agent_navigator_numbers_only_ready_noncurrent_rows_without_reordering() {
             .collect::<Vec<_>>(),
         (0..10).collect::<Vec<_>>()
     );
+}
+
+#[test]
+fn agent_navigator_vim_jumps_respect_search_and_overlay_scope() {
+    let mut state = state_with_agents(&[Some(AgentStatus::Idle); 3]);
+    let selected_pane = |state: &ClientShellState| {
+        let Some(ClientShellOverlay::Navigator(navigator)) = state.overlay.as_ref() else {
+            panic!("expected navigator");
+        };
+        let target =
+            super::super::aggregate_navigation::selected_navigator_target(&rows(state), navigator);
+        match target {
+            Some(ClientNavigatorTarget::Pane { pane_id, .. }) => pane_id,
+            target => panic!("expected pane, got {target:?}"),
+        }
+    };
+
+    state.handle_input_bytes(b"G");
+    assert_eq!(selected_pane(&state), "pane_2");
+    state.handle_input_bytes(b"g");
+    assert_eq!(selected_pane(&state), "pane_2");
+    state.handle_input_bytes(b"g");
+    assert_eq!(selected_pane(&state), "pane_0");
+
+    let shifted_g = b"\x1b[103;2u";
+    state.handle_input_bytes(shifted_g);
+    assert_eq!(selected_pane(&state), "pane_2");
+
+    state.handle_input_bytes(b"Ggkg");
+    assert_eq!(selected_pane(&state), "pane_1");
+
+    state.handle_input_bytes(b"/ggG");
+    let Some(ClientShellOverlay::Navigator(navigator)) = state.overlay.as_ref() else {
+        panic!("expected navigator");
+    };
+    assert_eq!(navigator.query.as_str(), "ggG");
+
+    state.open_navigator_overlay();
+    state.handle_input_bytes(shifted_g);
+    assert_eq!(selected_pane(&state), "pane_0");
+    // A bare G byte decodes with Shift. CSI-u can send uppercase G unmodified.
+    state.handle_input_bytes(b"\x1b[71u");
+    assert_eq!(selected_pane(&state), "pane_2");
+    state.open_navigator_overlay();
+    state.handle_input_bytes(b"\x1b[F");
+    assert_eq!(selected_pane(&state), "pane_2");
 }
 
 #[test]
