@@ -24,12 +24,12 @@ tab-creation dialogs. See [issue #57](https://github.com/Unique-Divine/dotfiles/
 ```bash
 just herdr-install                     # Build and install source
 just herdr-install --ver source        # Explicit source installation
-just herdr-install --get 0.9.8         # Cache a runnable release; print its path
-just herdr-install --ver 0.9.8         # Install a verified release
+just herdr-install --get 0.9.9         # Cache a runnable release; print its path
+just herdr-install --ver 0.9.9         # Install a verified release
 just herdr-install --check             # Check the sync version and PATH
 ```
 
-Release commands accept `0.9.8`, `v0.9.8`, or `herdr-ud/v0.9.8`. They require
+Release commands accept `0.9.9`, `v0.9.9`, or `herdr-ud/v0.9.9`. They require
 Bun and dependencies from `bun install`. Configured GitHub CLI authentication
 is used when available. Public releases also support downloads without login.
 Private repository access requires GitHub CLI and `gh auth login`. Cargo and
@@ -37,7 +37,7 @@ Zig are unnecessary for downloads.
 Source installation requires Cargo and Zig 0.16.0. Run `just mise-install`
 to install Zig, or set `ZIG` to a Zig 0.16.0 executable.
 No arguments selects source installation. Command `just sync` installs the
-verified fork release 0.9.8. A later sync reuses a matching executable.
+verified fork release 0.9.9. A later sync reuses a matching executable.
 
 Downloads support Linux, WSL, and macOS on x86_64 and ARM64. Cached releases
 live in `${XDG_CACHE_HOME:-$HOME/.cache}/herdr-ud/VERSION/ASSET/`.
@@ -62,8 +62,8 @@ to verify and install it. On Windows the updater installs the complete ZIP
 with its bundled ConPTY runtime. Run `herdr channel set stable` to reset a
 legacy preview setting without installing an update.
 
-The latest published Windows fork package is 0.9.8. Download it from the
-[dotfiles release](https://github.com/Unique-Divine/dotfiles/releases/tag/herdr-ud/v0.9.8)
+The latest published Windows fork package is 0.9.9. Download it from the
+[dotfiles release](https://github.com/Unique-Divine/dotfiles/releases/tag/herdr-ud/v0.9.9)
 and verify the
 `herdr-windows-x86_64.zip` SHA-256 against `checksums.txt` from the same
 dotfiles release. Keep `herdr.exe` and its bundled ConPTY files together.
