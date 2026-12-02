@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Guarded `agent prompt` checks the requested pane, terminal and native chat, then writes only to a matching observed Codex composer on Linux. The write acknowledgment covers Herdr input only. Clients must inspect the native transcript for receipt.
+- Guarded `agent prompt` checks the requested pane, terminal and native chat, then writes only to a matching empty Codex composer on Linux. Configure `tui.status_line = ["thread-id", "context-used"]` to show the active chat in the composer. The write acknowledgment covers Herdr input only. Inspect the native transcript for receipt.
 
 ## [0.9.3] - 2026-09-29
 

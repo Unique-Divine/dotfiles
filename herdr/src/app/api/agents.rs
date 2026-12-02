@@ -287,7 +287,11 @@ impl App {
             // Application state stays fixed while the writer checks the same terminal revision.
             match runtime.write_guarded_codex_input(|| {
                 (runtime.bracketed_paste_enabled()
-                    && codex_composer_ready(&runtime.detection_text()))
+                    && codex_composer_ready(
+                        &runtime.detection_text(),
+                        &runtime.recent_unwrapped_ansi_snapshot(8).text,
+                        &guard.chat_id,
+                    ))
                 .then(|| {
                     Bytes::from(crate::app::api_helpers::encode_api_submission(
                         runtime, text,
@@ -494,8 +498,12 @@ fn agent_not_found(id: String, target: &str) -> String {
 }
 
 #[cfg(target_os = "linux")]
-fn codex_composer_ready(screen: &str) -> bool {
-    // A history prompt or a picker with a prompt still visible is insufficient.
+const CODEX_EMPTY_COMPOSER: &str =
+    "\x1b[0m\x1b[1m›\x1b[0m \x1b[0m\x1b[2mAsk Codex to do anything\x1b[0m";
+
+#[cfg(target_os = "linux")]
+fn codex_composer_ready(screen: &str, styled: &str, chat_id: &str) -> bool {
+    // A SessionStart report may still name the old chat after /new paints a fresh composer.
     let mut bottom = screen
         .lines()
         .rev()
@@ -507,12 +515,16 @@ fn codex_composer_ready(screen: &str) -> bool {
                 .split_once("Vim: ")
                 .is_none_or(|(_, mode)| mode.split_whitespace().next() == Some("Insert"))
     }) && bottom.next().is_some_and(|line| {
-        line.rsplit_once(" · Context ").is_some_and(|(_, suffix)| {
-            suffix
-                .strip_suffix("% used")
-                .is_some_and(|value| value.parse::<u8>().is_ok_and(|percent| percent <= 100))
+        line.split_once(" · Context ").is_some_and(|(shown_chat, suffix)| {
+            shown_chat == chat_id
+                && suffix
+                    .strip_suffix("% used")
+                    .is_some_and(|value| value.parse::<u8>().is_ok_and(|percent| percent <= 100))
         })
     }) && bottom.next() == Some("› Ask Codex to do anything")
+        // A real draft can have the same text as the dim placeholder.
+        && styled.lines().rev().map(str::trim).filter(|line| !line.is_empty()).nth(2)
+            == Some(CODEX_EMPTY_COMPOSER)
 }
 
 #[cfg(test)]
@@ -546,20 +558,26 @@ mod tests {
     #[cfg(target_os = "linux")]
     #[test]
     fn guarded_codex_composer_requires_empty_prompt_and_live_footer() {
-        let composer = "› Ask Codex to do anything\n\n  /work · GPT-6.2-Sol medium · branch · Context 2% used\n  ← for agents · ? for shortcuts   Vim: Insert\n";
-        assert!(codex_composer_ready(composer));
-        assert!(!codex_composer_ready(&format!(
-            "{composer}\nSelect Model and Effort\n"
-        )));
+        let chat = "01a23845-9ab8-7430-b567-5be73672a070";
+        let placeholder = "› Ask Codex to do anything";
+        let composer = format!("{placeholder}\n\n  {chat} · Context 2% used\n  ← for agents · ? for shortcuts   Vim: Insert\n");
+        let styled = composer.replace(placeholder, CODEX_EMPTY_COMPOSER);
+        assert!(codex_composer_ready(&composer, &styled, chat));
+        assert!(!codex_composer_ready(&composer, &composer, chat));
         assert!(!codex_composer_ready(
-            &composer.replace("Ask Codex to do anything", "/model")
+            &composer,
+            &styled,
+            "replacement-chat"
         ));
-        assert!(!codex_composer_ready(
-            &composer.replace("← for agents", "← for picker")
-        ));
-        assert!(!codex_composer_ready(
-            &composer.replace("Vim: Insert", "Vim: Normal")
-        ));
+        for changed in [
+            format!("{composer}\nSelect Model and Effort\n"),
+            composer.replace(placeholder, "› /model"),
+            composer.replace("← for agents", "← for picker"),
+            composer.replace("Vim: Insert", "Vim: Normal"),
+            composer.replace(&format!("{chat} · "), ""),
+        ] {
+            assert!(!codex_composer_ready(&changed, &styled, chat));
+        }
     }
 
     #[cfg(target_os = "linux")]
