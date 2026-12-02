@@ -1,7 +1,11 @@
 # Herdr fork releases
 
-Run these commands from the dotfiles root. Fork version 0.9.7 is based on
+Run these commands from the dotfiles root. Fork version 0.9.8 is based on
 upstream v0.9.3.
+
+Version 0.9.8 adds Vim jumps to the native agent navigator opened with
+`prefix+A`. Press `gg` to select the first agent and `G` to select the last.
+In the search field, `ggG` types those characters.
 
 Version 0.9.7 makes rename suggestions match the displayed tab number in both
 keyboard and context-menu dialogs. Saving an unchanged suggestion preserves
@@ -72,8 +76,8 @@ commit the change, and open a release PR. After merging it, wait for the merged
 `main` checks, then tag that merged commit from an up-to-date `main` checkout:
 
 ```bash
-git tag -a herdr-ud/v0.9.7 -m "Herdr UD 0.9.7"
-git push origin herdr-ud/v0.9.7
+git tag -a herdr-ud/v0.9.8 -m "Herdr UD 0.9.8"
+git push origin herdr-ud/v0.9.8
 ```
 
 Workflow `Herdr UD release` requires matching tag and Cargo versions. It builds
@@ -116,7 +120,7 @@ GitHub, run these commands from the source checkout:
 
 ```bash
 bun run herdr-release/publish.ts validate
-bun run herdr-release/publish.ts prepare herdr-ud/v0.9.7 release-assets
+bun run herdr-release/publish.ts prepare herdr-ud/v0.9.8 release-assets
 ```
 
 The first command prints the validated Cargo version. The second writes
@@ -127,7 +131,7 @@ It fails if the version does not match or any expected package is missing.
 
 ```bash
 bun test herdr-release
-bun run herdr-release/publish.ts validate herdr-ud/v0.9.7
+bun run herdr-release/publish.ts validate herdr-ud/v0.9.8
 just test
 bunx github-actionlint .github/workflows/ci.yml
 ```
