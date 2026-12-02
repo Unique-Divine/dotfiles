@@ -103,7 +103,7 @@ test("platform selection", () => {
 })
 test("managed sync replaces stale or foreign files without reinstalling a match", async () => {
   const root = await temp()
-  const version = "0.9.7"
+  const version = "0.9.8"
   const asset = platformAsset()
   const cacheRoot = join(root, "cache")
   const release = join(cacheRoot, "herdr-ud", version, asset)
@@ -124,7 +124,7 @@ test("managed sync replaces stale or foreign files without reinstalling a match"
     })
   for (const existing of [
     null,
-    versionScript("0.9.6"),
+    versionScript("0.9.7"),
     `${versionScript(version)}# same version from a different build\n`,
   ]) {
     if (existing !== null) {
