@@ -18,7 +18,7 @@ import { fileURLToPath } from "node:url"
 import { bash } from "@uniquedivine/bash"
 
 export const REPO = "Unique-Divine/dotfiles"
-const SYNC_VERSION = "0.9.7"
+const SYNC_VERSION = "0.9.8"
 export const ASSETS = [
   "herdr-linux-x86_64",
   "herdr-linux-aarch64",
