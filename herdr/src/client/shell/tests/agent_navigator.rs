@@ -35,12 +35,13 @@ fn projection(statuses: &[Option<AgentStatus>]) -> ClientShellSnapshot {
 }
 
 fn state_with_agents(statuses: &[Option<AgentStatus>]) -> ClientShellState {
-    let mut state = ClientShellState::new(ClientShellConfig::from_config(&Config::default()));
+    let config: Config = toml::from_str("[keys]\ngoto_agents = \"prefix+A\"\n").unwrap();
+    let mut state = ClientShellState::new(ClientShellConfig::from_config(&config));
     state.set_snapshot(Box::new(projection(statuses)));
     let mut frame = surface();
     frame.panes[0].pane_id = "pane_0".into();
     state.set_pane_surface(frame);
-    state.open_agent_navigator_overlay();
+    state.handle_input_bytes(b"\x02A");
     state
 }
 
