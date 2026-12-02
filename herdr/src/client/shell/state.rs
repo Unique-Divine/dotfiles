@@ -364,6 +364,7 @@ pub(super) struct ClientNavigatorRow {
 #[derive(Debug)]
 pub(super) struct ClientNavigatorOverlay {
     pub(super) agents_only: bool,
+    pub(super) pending_g: bool,
     pub(super) query: TextEditor,
     pub(super) search_focused: bool,
     pub(super) selected: Option<ClientNavigatorTarget>,
