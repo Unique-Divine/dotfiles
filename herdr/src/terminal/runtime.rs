@@ -478,6 +478,14 @@ impl TerminalRuntime {
         self.0.try_send_bytes(bytes)
     }
 
+    #[cfg(target_os = "linux")]
+    pub(crate) fn write_guarded_codex_input(
+        &self,
+        encode_composer: impl FnOnce() -> Option<Bytes>,
+    ) -> std::io::Result<()> {
+        self.0.write_guarded_codex_input(encode_composer)
+    }
+
     pub fn queue_user_input_submission(
         &self,
         text: Bytes,

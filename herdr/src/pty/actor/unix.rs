@@ -7,6 +7,8 @@ use std::{
 };
 
 use bytes::Bytes;
+#[cfg(target_os = "linux")]
+use std::sync::atomic::{AtomicU64, Ordering};
 use tokio::sync::mpsc::{self, error::TryRecvError as DataTryRecvError};
 use tracing::{debug, warn};
 
@@ -79,6 +81,15 @@ enum PtyIoDataCommand {
         delay: Duration,
         reply: std_mpsc::Sender<std::io::Result<()>>,
     },
+    #[cfg(target_os = "linux")]
+    GuardedInput {
+        bytes: Bytes,
+        write_seq: u64,
+        deadline: Instant,
+        cancelled: Arc<Mutex<bool>>,
+        matches: Box<dyn FnOnce(RawFd) -> bool + Send>,
+        reply: std_mpsc::Sender<std::io::Result<()>>,
+    },
 }
 
 enum PtyIoControlCommand {
@@ -98,6 +109,8 @@ pub(crate) struct PtyIoActorHandle {
     user_writes: Arc<Mutex<UserWriteGate>>,
     controls: Arc<Mutex<SharedPtyControls>>,
     response_order: Arc<Mutex<()>>,
+    #[cfg(target_os = "linux")]
+    write_seq: Arc<AtomicU64>,
 }
 
 #[derive(Debug)]
@@ -106,6 +119,63 @@ struct UserWriteGate {
 }
 
 impl PtyIoActorHandle {
+    #[cfg(target_os = "linux")]
+    pub(crate) fn input_write_seq(&self) -> u64 {
+        self.write_seq.load(Ordering::Acquire)
+    }
+
+    #[cfg(target_os = "linux")]
+    pub(crate) fn write_guarded_input(
+        &self,
+        bytes: Bytes,
+        write_seq: u64,
+        matches: impl FnOnce(RawFd) -> bool + Send + 'static,
+    ) -> std::io::Result<()> {
+        use std::io::{Error, ErrorKind};
+        let (reply, result) = std_mpsc::channel();
+        let cancelled = Arc::new(Mutex::new(false));
+        // The app keeps the pane and native identity fixed until this bounded write returns.
+        let timeout = Duration::from_millis(250);
+        {
+            let gate = self
+                .user_writes
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            if !gate.accepting {
+                return Err(Error::new(
+                    ErrorKind::WouldBlock,
+                    "PTY is not accepting input",
+                ));
+            }
+            self.data_tx
+                .try_send(PtyIoDataCommand::GuardedInput {
+                    bytes,
+                    write_seq,
+                    deadline: Instant::now() + timeout,
+                    cancelled: Arc::clone(&cancelled),
+                    matches: Box::new(matches),
+                    reply,
+                })
+                .map_err(|_| {
+                    Error::new(ErrorKind::WouldBlock, "PTY could not queue guarded input")
+                })?;
+            self.wake_actor();
+        }
+        match result.recv_timeout(timeout) {
+            Ok(result) => result,
+            Err(_) => {
+                // Invalidate the write before the app can change the bound recipient.
+                *cancelled
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner) = true;
+                Err(Error::new(
+                    ErrorKind::TimedOut,
+                    "guarded PTY input result unavailable",
+                ))
+            }
+        }
+    }
+
     pub(crate) fn try_write_user_input(
         &self,
         bytes: Bytes,
@@ -393,6 +463,8 @@ impl PtyIoActor {
         }));
         let controls = Arc::new(Mutex::new(SharedPtyControls::default()));
         let response_order = Arc::new(Mutex::new(()));
+        #[cfg(target_os = "linux")]
+        let write_seq = Arc::new(AtomicU64::new(0));
         let handle = PtyIoActorHandle {
             data_tx,
             control_tx,
@@ -400,6 +472,8 @@ impl PtyIoActor {
             user_writes,
             controls: Arc::clone(&controls),
             response_order: Arc::clone(&response_order),
+            #[cfg(target_os = "linux")]
+            write_seq: Arc::clone(&write_seq),
         };
 
         let mut runner = PtyIoActorRunner {
@@ -419,6 +493,8 @@ impl PtyIoActor {
             wake_read_fd: wake_pipe.read_fd,
             controls,
             response_order,
+            #[cfg(target_os = "linux")]
+            write_seq,
             on_read: config.on_read,
             on_reader_exit: config.on_reader_exit,
             poll_observer,
@@ -453,6 +529,8 @@ struct PtyIoActorRunner {
     wake_read_fd: OwnedFd,
     controls: Arc<Mutex<SharedPtyControls>>,
     response_order: Arc<Mutex<()>>,
+    #[cfg(target_os = "linux")]
+    write_seq: Arc<AtomicU64>,
     on_read: ReadCallback,
     on_reader_exit: Option<ReaderExitCallback>,
     poll_observer: Option<std_mpsc::Sender<()>>,
@@ -667,8 +745,85 @@ impl PtyIoActorRunner {
                     )));
                 }
             }
+            #[cfg(target_os = "linux")]
+            PtyIoDataCommand::GuardedInput {
+                bytes,
+                write_seq,
+                deadline,
+                cancelled,
+                matches,
+                reply,
+            } => {
+                let _ = reply.send(
+                    self.write_guarded_input(&bytes, write_seq, deadline, &cancelled, matches),
+                );
+            }
         }
         false
+    }
+
+    #[cfg(target_os = "linux")]
+    fn write_guarded_input(
+        &mut self,
+        bytes: &[u8],
+        write_seq: u64,
+        deadline: Instant,
+        cancelled: &Mutex<bool>,
+        matches: impl FnOnce(RawFd) -> bool,
+    ) -> std::io::Result<()> {
+        use std::io::{Error, ErrorKind};
+        self.apply_pending_controls();
+        if self.state != ActorState::Running
+            || !self.pending_writes.is_empty()
+            || self.write_seq.load(Ordering::Acquire) != write_seq
+            || Instant::now() >= deadline
+            || !matches(self.file.as_raw_fd())
+        {
+            return Err(Error::new(
+                ErrorKind::PermissionDenied,
+                "guarded PTY input changed",
+            ));
+        }
+        let cancelled = cancelled
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let readiness = fd::poll_pty_and_wake(
+            self.file.as_raw_fd(),
+            self.wake_read_fd.as_raw_fd(),
+            true,
+            true,
+            0,
+        )
+        .map_err(|_| Error::new(ErrorKind::WouldBlock, "guarded PTY readiness unavailable"))?;
+        if *cancelled
+            || readiness.pty_read_ready
+            || !readiness.pty_write_ready
+            || Instant::now() >= deadline
+        {
+            return Err(Error::new(
+                ErrorKind::PermissionDenied,
+                "guarded PTY input changed",
+            ));
+        }
+        // A single attempt cannot send Enter after a separately queued paste or retry a partial write.
+        match self.file.write(bytes) {
+            Ok(written) if written > 0 => {
+                self.write_seq.fetch_add(1, Ordering::Release);
+                if written == bytes.len() {
+                    Ok(())
+                } else {
+                    Err(Error::other(
+                        "PTY only wrote part of the guarded submission",
+                    ))
+                }
+            }
+            Ok(_) => Err(Error::new(
+                ErrorKind::WouldBlock,
+                "PTY wrote no guarded input",
+            )),
+            Err(err) if err.kind() == ErrorKind::WouldBlock => Err(err),
+            Err(_) => Err(Error::other("guarded PTY write failed")),
+        }
     }
 
     fn handle_control_command(&mut self, command: PtyIoControlCommand) -> bool {
@@ -922,8 +1077,18 @@ impl PtyIoActorRunner {
         self.data_rx.close();
         self.fail_active_submission(input_submission_closed_error());
         while let Some(command) = self.data_rx.blocking_recv() {
-            if let PtyIoDataCommand::SubmitUserInput { reply, .. } = command {
-                let _ = reply.send(Err(input_submission_closed_error()));
+            match command {
+                PtyIoDataCommand::SubmitUserInput { reply, .. } => {
+                    let _ = reply.send(Err(input_submission_closed_error()));
+                }
+                #[cfg(target_os = "linux")]
+                PtyIoDataCommand::GuardedInput { reply, .. } => {
+                    let _ = reply.send(Err(std::io::Error::new(
+                        std::io::ErrorKind::WouldBlock,
+                        "PTY stopped before guarded input",
+                    )));
+                }
+                PtyIoDataCommand::WriteUserInput(_) => {}
             }
         }
     }
@@ -939,6 +1104,8 @@ impl PtyIoActorRunner {
                     ));
                 }
                 Ok(written) => {
+                    #[cfg(target_os = "linux")]
+                    self.write_seq.fetch_add(1, Ordering::Release);
                     self.current_write_offset += written;
                     if self.current_write_offset >= write.bytes.len() {
                         let completed = self.pending_writes.pop_front().unwrap();
@@ -1109,6 +1276,8 @@ mod tests {
             wake_read_fd: wake_pipe.read_fd,
             controls: Arc::new(Mutex::new(SharedPtyControls::default())),
             response_order: Arc::new(Mutex::new(())),
+            #[cfg(target_os = "linux")]
+            write_seq: Arc::new(AtomicU64::new(0)),
             on_read: Box::new(|_| PtyReadResult::empty()),
             on_reader_exit: None,
             poll_observer: None,
@@ -1123,6 +1292,67 @@ mod tests {
         assert!(!runner.handle_data_command(PtyIoDataCommand::WriteUserInput(Bytes::new())));
 
         assert!(runner.pending_writes.is_empty());
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn guarded_input_refuses_replay_and_unread_picker_before_writing() {
+        let (mut runner, mut peer) = actor_runner_for_unit_test();
+        peer.set_nonblocking(true).unwrap();
+        let deadline = Instant::now() + Duration::from_secs(1);
+        let cancelled = Mutex::new(false);
+        let submission = b"\x1b[200~example\x1b[201~\r";
+        let mut actual = [0; 20];
+
+        runner
+            .write_guarded_input(submission, 0, deadline, &cancelled, |_| true)
+            .unwrap();
+        peer.read_exact(&mut actual[..submission.len()]).unwrap();
+        assert_eq!(&actual[..submission.len()], submission);
+
+        let stale = runner
+            .write_guarded_input(submission, 0, deadline, &cancelled, |_| true)
+            .unwrap_err();
+        assert_eq!(stale.kind(), std::io::ErrorKind::PermissionDenied);
+        assert_eq!(
+            peer.read(&mut actual).unwrap_err().kind(),
+            std::io::ErrorKind::WouldBlock
+        );
+
+        let current = runner.write_seq.load(Ordering::Acquire);
+        let mut transition = peer.try_clone().unwrap();
+        let raced = runner
+            .write_guarded_input(submission, current, deadline, &cancelled, |_| {
+                transition.write_all(b"picker opened").unwrap();
+                true
+            })
+            .unwrap_err();
+        assert_eq!(raced.kind(), std::io::ErrorKind::PermissionDenied);
+        assert_eq!(
+            peer.read(&mut actual).unwrap_err().kind(),
+            std::io::ErrorKind::WouldBlock
+        );
+        assert!(runner.read_once());
+
+        let cancelled_in_flight = Mutex::new(false);
+        let cancelled = runner
+            .write_guarded_input(submission, current, deadline, &cancelled_in_flight, |_| {
+                *cancelled_in_flight.lock().unwrap() = true;
+                true
+            })
+            .unwrap_err();
+        assert_eq!(cancelled.kind(), std::io::ErrorKind::PermissionDenied);
+        assert_eq!(
+            peer.read(&mut actual).unwrap_err().kind(),
+            std::io::ErrorKind::WouldBlock
+        );
+
+        runner.enqueue_write(Bytes::from_static(b"queued raw input"));
+        let queued = runner
+            .write_guarded_input(submission, current, deadline, &Mutex::new(false), |_| true)
+            .unwrap_err();
+        assert_eq!(queued.kind(), std::io::ErrorKind::PermissionDenied);
+        assert_eq!(runner.pending_writes.len(), 1);
     }
 
     #[test]
@@ -1618,6 +1848,8 @@ mod tests {
             user_writes: Arc::new(Mutex::new(UserWriteGate { accepting: true })),
             controls: Arc::clone(&controls),
             response_order: Arc::new(Mutex::new(())),
+            #[cfg(target_os = "linux")]
+            write_seq: Arc::new(AtomicU64::new(0)),
         };
 
         handle.resize(20, 80, 8, 16, vec![Bytes::from_static(b"old")]);
@@ -1680,6 +1912,8 @@ mod tests {
             wake_read_fd: wake_pipe.read_fd,
             controls: Arc::clone(&controls),
             response_order: Arc::clone(&response_order),
+            #[cfg(target_os = "linux")]
+            write_seq: Arc::new(AtomicU64::new(0)),
             on_read: Box::new(move |_| PtyReadResult {
                 terminal_responses: vec![if query_light.load(Ordering::Acquire) {
                     Bytes::from_static(b"query-light")
@@ -1694,6 +1928,8 @@ mod tests {
             data_tx,
             control_tx,
             wake: wake_pipe.writer,
+            #[cfg(target_os = "linux")]
+            write_seq: Arc::clone(&runner.write_seq),
             user_writes: Arc::new(Mutex::new(UserWriteGate { accepting: true })),
             controls,
             response_order,
@@ -1766,6 +2002,8 @@ mod tests {
             user_writes: Arc::new(Mutex::new(UserWriteGate { accepting: true })),
             controls: Arc::new(Mutex::new(SharedPtyControls::default())),
             response_order: Arc::new(Mutex::new(())),
+            #[cfg(target_os = "linux")]
+            write_seq: Arc::new(AtomicU64::new(0)),
         };
 
         let handoff = std::thread::spawn(move || handle.begin_handoff(Duration::from_secs(1)));
@@ -1813,6 +2051,8 @@ mod tests {
             wake_read_fd: fd::create_wake_pipe().expect("wake pipe").read_fd,
             controls: Arc::new(Mutex::new(SharedPtyControls::default())),
             response_order: Arc::new(Mutex::new(())),
+            #[cfg(target_os = "linux")]
+            write_seq: Arc::new(AtomicU64::new(0)),
             on_read: Box::new(|_| PtyReadResult::empty()),
             on_reader_exit: None,
             poll_observer: None,

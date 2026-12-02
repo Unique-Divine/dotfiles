@@ -3520,6 +3520,50 @@ impl PaneRuntime {
         self.io.try_send_bytes(bytes)
     }
 
+    #[cfg(target_os = "linux")]
+    pub(crate) fn write_guarded_codex_input(
+        &self,
+        encode_composer: impl FnOnce() -> Option<Bytes>,
+    ) -> std::io::Result<()> {
+        use std::io::{Error, ErrorKind};
+        let actor = match &self.io {
+            PaneRuntimeIo::Actor(actor) => actor,
+            #[cfg(test)]
+            PaneRuntimeIo::TestChannel { .. } => {
+                return Err(Error::new(
+                    ErrorKind::Unsupported,
+                    "guarded PTY writer unavailable",
+                ));
+            }
+        };
+        let write_seq = actor.input_write_seq();
+        let revision = self.content_seq();
+        let refused = || {
+            Error::new(
+                ErrorKind::PermissionDenied,
+                "Codex composer or foreground changed",
+            )
+        };
+        let child_pid = self.child_pid().ok_or_else(refused)?;
+        let foreground = crate::platform::foreground_job(child_pid)
+            .filter(|job| {
+                crate::detect::identify_agent_in_job(job)
+                    .is_some_and(|(agent, _)| agent == crate::detect::Agent::Codex)
+            })
+            .ok_or_else(refused)?;
+        if !revision.is_multiple_of(2) || self.terminal.synchronized_output_active() {
+            return Err(refused());
+        }
+        let bytes = encode_composer().ok_or_else(refused)?;
+        let content_seq = Arc::clone(&self.content_seq);
+        actor.write_guarded_input(bytes, write_seq, move |pty| {
+            crate::platform::foreground_job(child_pid).as_ref() == Some(&foreground)
+                && content_seq.load(Ordering::Acquire) == revision
+                && crate::platform::foreground_process_group_id_for_tty_fd(pty)
+                    == Some(foreground.process_group_id)
+        })
+    }
+
     pub fn queue_user_input_submission(
         &self,
         text: Bytes,

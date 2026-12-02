@@ -74,6 +74,7 @@ fn default_capabilities() -> Option<ServerCapabilities> {
         surface_interest: true,
         health_check: true,
         ssh_agent_registration: false,
+        agent_prompt_guard: true,
     })
 }
 
@@ -1444,6 +1445,7 @@ mod tests {
                 surface_interest: true,
                 health_check: true,
                 ssh_agent_registration: false,
+                agent_prompt_guard: false,
             }),
             None,
             None,
