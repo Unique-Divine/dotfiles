@@ -116,7 +116,7 @@ fn agent_navigator_numbers_only_ready_noncurrent_rows_without_reordering() {
 }
 
 #[test]
-fn agent_navigator_vim_jumps_only_apply_outside_search() {
+fn agent_navigator_vim_jumps_respect_search_and_overlay_scope() {
     let mut state = state_with_agents(&[Some(AgentStatus::Idle); 3]);
     let selected_pane = |state: &ClientShellState| {
         let Some(ClientShellOverlay::Navigator(navigator)) = state.overlay.as_ref() else {
@@ -137,6 +137,10 @@ fn agent_navigator_vim_jumps_only_apply_outside_search() {
     state.handle_input_bytes(b"g");
     assert_eq!(selected_pane(&state), "pane_0");
 
+    let shifted_g = b"\x1b[103;2u";
+    state.handle_input_bytes(shifted_g);
+    assert_eq!(selected_pane(&state), "pane_2");
+
     state.handle_input_bytes(b"Ggkg");
     assert_eq!(selected_pane(&state), "pane_1");
 
@@ -145,6 +149,15 @@ fn agent_navigator_vim_jumps_only_apply_outside_search() {
         panic!("expected navigator");
     };
     assert_eq!(navigator.query.as_str(), "ggG");
+
+    state.open_navigator_overlay();
+    state.handle_input_bytes(shifted_g);
+    assert_eq!(selected_pane(&state), "pane_0");
+    state.handle_input_bytes(b"G");
+    assert_eq!(selected_pane(&state), "pane_2");
+    state.open_navigator_overlay();
+    state.handle_input_bytes(b"\x1b[F");
+    assert_eq!(selected_pane(&state), "pane_2");
 }
 
 #[test]

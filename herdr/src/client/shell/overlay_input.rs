@@ -708,8 +708,9 @@ impl ClientShellState {
         }
         if let Some(ClientShellOverlay::Navigator(navigator)) = self.overlay.as_mut() {
             let (code, modifiers) = crate::config::normalize_key_combo((key.code, key.modifiers));
+            let agents_only = navigator.agents_only;
             let search_focused = navigator.search_focused;
-            let is_g = navigator.agents_only
+            let is_g = agents_only
                 && !search_focused
                 && code == KeyCode::Char('g')
                 && modifiers.is_empty();
@@ -789,11 +790,12 @@ impl ClientShellState {
                 outcome.repaint = true;
                 return;
             }
-            if (code == KeyCode::End && modifiers.is_empty())
-                || crate::config::terminal_key_matches_combo(
-                    key,
-                    (KeyCode::Char('g'), KeyModifiers::SHIFT),
-                )
+            if matches!(code, KeyCode::End | KeyCode::Char('G')) && modifiers.is_empty()
+                || agents_only
+                    && crate::config::terminal_key_matches_combo(
+                        key,
+                        (KeyCode::Char('g'), KeyModifiers::SHIFT),
+                    )
             {
                 let last = self.overlay.as_ref().and_then(|overlay| match overlay {
                     ClientShellOverlay::Navigator(navigator) => render::client_navigator_rows(
