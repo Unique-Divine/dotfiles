@@ -18,6 +18,7 @@ def main(executable: str) -> None:
         "source": "Unique-Divine/dotfiles",
         "commit": os.environ["HERDR_BUILD_COMMIT"],
         "update_provider": "dotfiles",
+        "update_command": "herdr update",
         "upstream_baseline": upstream["- Upstream version"],
         "upstream_commit": upstream["- Upstream commit"],
     }

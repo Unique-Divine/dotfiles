@@ -103,7 +103,7 @@ test("platform selection", () => {
 })
 test("managed sync replaces stale or foreign files without reinstalling a match", async () => {
   const root = await temp()
-  const version = "0.9.8"
+  const version = "0.9.9"
   const asset = platformAsset()
   const cacheRoot = join(root, "cache")
   const release = join(cacheRoot, "herdr-ud", version, asset)
@@ -124,7 +124,7 @@ test("managed sync replaces stale or foreign files without reinstalling a match"
     })
   for (const existing of [
     null,
-    versionScript("0.9.7"),
+    versionScript("0.9.8"),
     `${versionScript(version)}# same version from a different build\n`,
   ]) {
     if (existing !== null) {
@@ -266,9 +266,10 @@ test("prepare CLI records the candidate commit without publishing", async () => 
   expect(metadata.commit).toBe(commit.stdout.toString().trim())
   expect(Object.keys(metadata.assets)).toEqual(ASSETS)
   await verify(root, version, asset)
-  expect(await readFile(join(root, "build-info.md"), "utf8")).toContain(
-    metadata.commit,
-  )
+  const body = await readFile(join(root, "build-info.md"), "utf8")
+  expect(body).toContain(metadata.commit)
+  const note = Bun.file(new URL(`./notes/${version}.md`, import.meta.url))
+  if (await note.exists()) expect(body).toContain((await note.text()).trim())
 })
 test("just forwards flags", async () => {
   for (const args of [[], ["--ver", "source"], ["--get", "0.9.4"], ["--check"], ["--sync"]]) {

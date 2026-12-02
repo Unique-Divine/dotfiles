@@ -47,7 +47,7 @@ Run this from a separate terminal, then reopen Herdr with `herdr`:
 ```bash
 ~/.local/bin/herdr server live-handoff \
   --import-exe "$HOME/.local/bin/herdr" \
-  --expected-protocol 22 --expected-version 0.9.8
+  --expected-protocol 22 --expected-version 0.9.9
 ```
 
 The tab-creation and rename dialogs run in the TUI client. Reconnect with the
