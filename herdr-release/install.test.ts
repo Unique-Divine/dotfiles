@@ -370,9 +370,10 @@ test("native release checks prepare all five assets while only tag pushes publis
   expect(native.jobs.build.steps.find((step: any) => step.uses === "dtolnay/rust-toolchain@stable").with.toolchain).toBe("1.96.1")
   expect(native.jobs.build.steps.find((step: any) => step.uses === "vercel-labs/setup-zig@v1.0.2").with.version).toBe("0.16.0")
   for (const name of ["prepare", "publish"]) {
-    expect(workflow.jobs[name].steps.find((step: any) => step.uses === "actions/checkout@v6").with.ref).toBe(
-      "${{ needs.validate.outputs.source_sha }}",
+    const checkout = workflow.jobs[name].steps.find(
+      (step: { uses?: string }) => step.uses?.startsWith("actions/checkout@"),
     )
+    expect(checkout?.with?.ref).toBe("${{ needs.validate.outputs.source_sha }}")
   }
   const prepareSteps = workflow.jobs.prepare.steps
   expect(prepareSteps.some((step: any) =>
