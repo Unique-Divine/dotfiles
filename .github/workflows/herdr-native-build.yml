@@ -120,6 +120,47 @@ jobs:
           }
           & $exe --help
           if ($LASTEXITCODE -ne 0) { throw "Windows help smoke test failed" }
+      - name: Verify Windows local ZIP install
+        if: runner.os == 'Windows'
+        shell: powershell
+        env:
+          ASSET: ${{ matrix.asset }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          $root = Join-Path $env:RUNNER_TEMP "herdr-ud-local-install"
+          $env:HERDR_HOME = Join-Path $root "home"
+          $env:HERDR_INSTALL_DIR = Join-Path $root "bin"
+          $package = @{
+            Channel = "stable"
+            LocalPackagePath = (Resolve-Path -LiteralPath $env:ASSET).Path
+            LocalPackageFormat = "zip"
+            LocalPackageIdentity = $env:RELEASE_TAG -replace '^herdr-ud/v', ''
+            LocalPackageSha256 = (Get-FileHash -LiteralPath $env:ASSET).Hash.ToLowerInvariant()
+            LocalPackageCommit = $env:HERDR_BUILD_COMMIT
+          }
+          & ./distribution/install.ps1 @package
+          $exe = Join-Path $env:HERDR_INSTALL_DIR "herdr.exe"
+          python scripts/check_build_info.py $exe
+          if ($LASTEXITCODE -ne 0) { throw "Installed provenance check failed" }
+          $installedHash = (Get-FileHash -LiteralPath $exe).Hash
+          foreach ($file in @("conpty.dll", "x64/OpenConsole.exe", "arm64/OpenConsole.exe")) {
+            $path = Join-Path $env:HERDR_INSTALL_DIR "conpty/$file"
+            if (-not (Test-Path -LiteralPath $path -PathType Leaf)) {
+              throw "Installed package is missing $file"
+            }
+          }
+          $package.LocalPackageCommit = "0" * 40
+          $rejected = $false
+          try {
+            & ./distribution/install.ps1 @package
+          } catch {
+            if ($_.Exception.Message -notlike "Downloaded Herdr provenance mismatch*") { throw }
+            $rejected = $true
+          }
+          if (-not $rejected -or (Get-FileHash -LiteralPath $exe).Hash -ne $installedHash) {
+            throw "Wrong provenance did not preserve the installed executable"
+          }
       - uses: actions/upload-artifact@v7
         with:
           name: ${{ matrix.asset }}
