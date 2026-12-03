@@ -9,8 +9,8 @@ test("register upgrades only an enabled local mise manifest", async () => {
     const data = join(home, "data")
     const root = join(data, "herdr-tmux/plugin")
     const packageDir = join(home, "mise/installs/github-unique-divine-dotfiles")
-    const install = join(packageDir, "0.3.0")
-    const previous = join(packageDir, "0.2.0/herdr-tmux")
+    const install = join(packageDir, "0.3.1")
+    const previous = join(packageDir, "0.3.0/herdr-tmux")
     // The resolved binary can be nested inside the selected install directory.
     const current = join(install, "bin/herdr-tmux")
     const herdr = join(home, "herdr")
@@ -36,6 +36,7 @@ test("register upgrades only an enabled local mise manifest", async () => {
     const cases: [string, object[], boolean][] = [
       ["fresh install", [], true],
       ["pruned prior install", [entry(previous)], true],
+      ["older prior install", [entry(join(packageDir, "0.2.0/herdr-tmux"))], true],
       ["current install", [entry(current)], true],
       ["custom binary", [entry(unrelated)], false],
       ["mixed entrypoints", [entry(previous, current)], false],

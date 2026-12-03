@@ -3,8 +3,8 @@ use std::time::Duration;
 use bytes::Bytes;
 
 use crate::api::schema::{
-    AgentPromptParams, AgentRenameParams, AgentSendKeysParams, AgentStartParams, AgentTarget,
-    PaneReadResult, ResponseResult,
+    AgentPromptGuard, AgentPromptTarget, AgentRenameParams, AgentSendKeysParams, AgentStartParams,
+    AgentTarget, PaneReadResult, ResponseResult,
 };
 use crate::app::App;
 
@@ -87,7 +87,24 @@ impl App {
         let crate::api::schema::Method::AgentPrompt(params) = request.method else {
             return false;
         };
-        match self.queue_agent_prompt(request.id, params) {
+        let target = match params.target {
+            AgentPromptTarget::Regular(target) => target,
+            AgentPromptTarget::Guarded(guard) => {
+                let id = request.id;
+                let response = if params.wait.is_some() {
+                    encode_error(
+                        id,
+                        "agent_prompt_guard_mismatch",
+                        "guarded prompt cannot wait for activity",
+                    )
+                } else {
+                    self.guarded_prompt(id, &guard, &params.text)
+                };
+                let _ = respond_to.send(response);
+                return true;
+            }
+        };
+        match self.queue_agent_prompt(request.id, &target, &params.text, params.wait.as_ref()) {
             Ok((id, agent, completion)) => {
                 std::thread::spawn(move || {
                     let response = match completion.recv() {
@@ -111,7 +128,9 @@ impl App {
     fn queue_agent_prompt(
         &mut self,
         id: String,
-        params: AgentPromptParams,
+        target: &str,
+        text: &str,
+        wait: Option<&crate::api::schema::AgentPromptWaitOptions>,
     ) -> Result<
         (
             String,
@@ -120,14 +139,14 @@ impl App {
         ),
         String,
     > {
-        if params.text.is_empty() {
+        if text.is_empty() {
             return Err(encode_error(
                 id,
                 "empty_agent_prompt",
                 "agent prompt must not be empty",
             ));
         }
-        let resolved = match self.resolve_agent_target(&params.target) {
+        let resolved = match self.resolve_agent_target(target) {
             Ok(resolved) => resolved,
             Err(err) => return Err(encode_error_body(id, self.agent_target_error_body(err))),
         };
@@ -138,47 +157,41 @@ impl App {
             .and_then(|workspace| workspace.terminal_id(resolved.pane_id))
             .cloned()
         else {
-            return Err(agent_not_found(id, &params.target));
+            return Err(agent_not_found(id, target));
         };
         let Some(terminal) = self.state.terminals.get(&terminal_id) else {
-            return Err(agent_not_found(id, &params.target));
+            return Err(agent_not_found(id, target));
         };
         if terminal.state == crate::detect::AgentState::Blocked {
             return Err(encode_error(
                 id,
                 "agent_blocked",
-                format!(
-                    "agent {} is blocked and requires interactive input",
-                    params.target
-                ),
+                format!("agent {target} is blocked and requires interactive input"),
             ));
         }
         let Some(expected_agent) = terminal.effective_known_agent() else {
-            return Err(agent_not_ready(id, &params.target));
+            return Err(agent_not_ready(id, target));
         };
         if terminal.managed_agent_launch_pending() {
-            return Err(agent_not_ready(id, &params.target));
+            return Err(agent_not_ready(id, target));
         }
         let Some(runtime) = self.lookup_runtime_sender(resolved.ws_idx, resolved.pane_id) else {
-            return Err(agent_not_found(id, &params.target));
+            return Err(agent_not_found(id, target));
         };
         if !super::super::agents::runtime_hosts_agent(runtime, expected_agent) {
             return Err(encode_error(
                 id,
                 "agent_not_ready",
-                format!(
-                    "agent {} is no longer the pane foreground process",
-                    params.target
-                ),
+                format!("agent {target} is no longer the pane foreground process"),
             ));
         }
         #[cfg(windows)]
-        let submit_deadline = params
-            .wait
-            .as_ref()
-            .and_then(|wait| wait.submission_deadline);
+        let submit_deadline = wait.and_then(|wait| wait.submission_deadline);
         #[cfg(not(windows))]
-        let submit_deadline = None;
+        let submit_deadline = {
+            let _ = wait;
+            None
+        };
         if expected_agent == crate::detect::Agent::GithubCopilot {
             // Copilot ignores synthetic Enter after focus loss until it receives focus gained.
             let focus = match crate::ghostty::encode_focus(crate::ghostty::FocusEvent::Gained) {
@@ -191,8 +204,7 @@ impl App {
                 return Err(encode_error(id, "agent_prompt_failed", err.to_string()));
             }
         }
-        let (text, enter) =
-            crate::app::api_helpers::encode_api_submission_parts(runtime, &params.text);
+        let (text, enter) = crate::app::api_helpers::encode_api_submission_parts(runtime, text);
         #[cfg(windows)]
         let text = if expected_agent == crate::detect::Agent::Codex {
             let mut text = text;
@@ -202,7 +214,7 @@ impl App {
             text
         };
         let Some(agent) = self.agent_info(resolved.ws_idx, resolved.pane_id) else {
-            return Err(agent_not_found(id, &params.target));
+            return Err(agent_not_found(id, target));
         };
         let completion = runtime
             .queue_user_input_submission(
@@ -213,6 +225,106 @@ impl App {
             )
             .map_err(|err| encode_error(id.clone(), "agent_prompt_failed", err.to_string()))?;
         Ok((id, agent, completion))
+    }
+
+    fn guarded_prompt(&self, id: String, guard: &AgentPromptGuard, text: &str) -> String {
+        let Some((workspace, pane, agent)) = self
+            .parse_current_public_pane_id(&guard.pane_id)
+            .and_then(|(workspace, pane)| {
+                self.agent_info(workspace, pane)
+                    .map(|agent| (workspace, pane, agent))
+            })
+            .filter(|(_, _, agent)| {
+                agent.pane_id == guard.pane_id
+                    && agent.terminal_id == guard.terminal_id
+                    && agent.agent.as_deref() == Some(guard.agent.as_str())
+                    && agent.agent_session.as_ref().is_some_and(|session| {
+                        session.kind == crate::agent_resume::AgentSessionRefKind::Id
+                            && session.agent == guard.agent
+                            && session.source == format!("herdr:{}", guard.agent)
+                            && session.value == guard.chat_id
+                    })
+            })
+        else {
+            return encode_error(
+                id,
+                "agent_prompt_guard_mismatch",
+                "the pane, terminal, or native chat no longer matches the guarded target",
+            );
+        };
+        if guard.agent != "codex" {
+            return encode_error(
+                id,
+                "agent_prompt_guard_unsupported",
+                "guarded prompts require an observed Codex composer on Linux",
+            );
+        }
+        #[cfg(target_os = "linux")]
+        {
+            let Some(runtime) = self.lookup_runtime_sender(workspace, pane) else {
+                return encode_error(
+                    id,
+                    "agent_prompt_guard_mismatch",
+                    "guarded terminal is unavailable",
+                );
+            };
+            if agent.launch_pending
+                || !matches!(
+                    agent.agent_status,
+                    crate::api::schema::AgentStatus::Idle | crate::api::schema::AgentStatus::Done
+                )
+                || text.is_empty()
+                || text
+                    .chars()
+                    .any(|value| value.is_control() && !matches!(value, '\n' | '\t'))
+            {
+                return encode_error(
+                    id,
+                    "agent_prompt_guard_mismatch",
+                    "guarded Codex composer is unavailable",
+                );
+            }
+            // Application state stays fixed while the writer checks the same terminal revision.
+            match runtime.write_guarded_codex_input(|| {
+                check_codex_composer(
+                    &runtime.detection_text(),
+                    &runtime.recent_unwrapped_ansi_snapshot(8).text,
+                    &guard.chat_id,
+                )?;
+                if !runtime.bracketed_paste_enabled() {
+                    return Err(std::io::Error::new(
+                        std::io::ErrorKind::PermissionDenied,
+                        "guarded Codex composer has no bracketed paste",
+                    ));
+                }
+                Ok(Bytes::from(crate::app::api_helpers::encode_api_submission(
+                    runtime, text,
+                )))
+            }) {
+                Ok(()) => encode_success(id, ResponseResult::AgentPrompted { agent }),
+                Err(err) => {
+                    use std::io::ErrorKind;
+                    let code = match err.kind() {
+                        ErrorKind::PermissionDenied | ErrorKind::WouldBlock => {
+                            "agent_prompt_guard_mismatch"
+                        }
+                        ErrorKind::Unsupported => "agent_prompt_guard_unsupported",
+                        ErrorKind::NotFound => "agent_prompt_guard_footer_missing",
+                        _ => "agent_prompt_guard_unconfirmed",
+                    };
+                    encode_error(id, code, err.to_string())
+                }
+            }
+        }
+        #[cfg(not(target_os = "linux"))]
+        {
+            let _ = (workspace, pane, agent, text);
+            encode_error(
+                id,
+                "agent_prompt_guard_unsupported",
+                "guarded prompts are unavailable on this platform",
+            )
+        }
     }
 
     pub(super) fn handle_agent_read(
@@ -389,11 +501,82 @@ fn agent_not_found(id: String, target: &str) -> String {
     )
 }
 
+#[cfg(target_os = "linux")]
+const CODEX_EMPTY_COMPOSER: &str =
+    "\x1b[0m\x1b[1m›\x1b[0m \x1b[0m\x1b[2mAsk Codex to do anything\x1b[0m";
+
+#[cfg(target_os = "linux")]
+fn check_codex_composer(screen: &str, styled: &str, chat_id: &str) -> std::io::Result<()> {
+    use std::io::{Error, ErrorKind};
+    let mismatch = || {
+        Error::new(
+            ErrorKind::PermissionDenied,
+            "guarded Codex composer unavailable or changed",
+        )
+    };
+    let placeholder = "› Ask Codex to do anything";
+    let mut bottom = screen
+        .lines()
+        .rev()
+        .map(str::trim)
+        .filter(|line| !line.is_empty());
+    if !bottom.next().is_some_and(|line| {
+        line.starts_with("← for agents · ? for shortcuts")
+            && line
+                .split_once("Vim: ")
+                .is_none_or(|(_, mode)| mode.split_whitespace().next() == Some("Insert"))
+    }) {
+        return Err(mismatch());
+    }
+    let (status, offset) = match bottom.next() {
+        Some(line) if line == placeholder => ("", 1),
+        Some(line) if bottom.next() == Some(placeholder) => (line, 2),
+        _ => return Err(mismatch()),
+    };
+    // A real draft can have the same text as the dim placeholder.
+    if styled
+        .lines()
+        .rev()
+        .map(str::trim)
+        .filter(|line| !line.is_empty())
+        .nth(offset)
+        != Some(CODEX_EMPTY_COMPOSER)
+    {
+        return Err(mismatch());
+    }
+    let shown_chat = status.split_once(" · ").map_or(status, |(id, _)| id);
+    if shown_chat.len() != 36
+        || !shown_chat.bytes().enumerate().all(|(i, b)| {
+            if matches!(i, 8 | 13 | 18 | 23) {
+                b == b'-'
+            } else {
+                b.is_ascii_hexdigit()
+            }
+        })
+    {
+        return Err(Error::new(
+            ErrorKind::NotFound,
+            "Codex status line does not show a full native chat ID",
+        ));
+    }
+    // A SessionStart report may still name the old chat after /new paints a fresh composer.
+    if status
+        .strip_prefix(chat_id)
+        .and_then(|line| line.strip_prefix(" · Context "))
+        .and_then(|line| line.strip_suffix("% used"))
+        .is_some_and(|value| value.parse::<u8>().is_ok_and(|percent| percent <= 100))
+    {
+        Ok(())
+    } else {
+        Err(mismatch())
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::{
-        api::schema::{AgentStatus, SuccessResponse},
+        api::schema::{AgentPromptParams, AgentStatus, SuccessResponse},
         app::Mode,
         config::Config,
         detect::{Agent, AgentState},
@@ -415,6 +598,104 @@ mod tests {
         app.state.selected = 0;
         app.state.mode = Mode::Terminal;
         app
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn guarded_codex_composer_requires_empty_prompt_and_live_footer() {
+        let chat = "01a23845-9ab8-7430-b567-5be73672a070";
+        let placeholder = "› Ask Codex to do anything";
+        let composer = format!("{placeholder}\n\n  {chat} · Context 2% used\n  ← for agents · ? for shortcuts   Vim: Insert\n");
+        let styled = composer.replace(placeholder, CODEX_EMPTY_COMPOSER);
+        use std::io::ErrorKind::{NotFound, PermissionDenied};
+        assert!(check_codex_composer(&composer, &styled, chat).is_ok());
+        assert_eq!(
+            check_codex_composer(&composer, &composer, chat)
+                .unwrap_err()
+                .kind(),
+            PermissionDenied
+        );
+        assert_eq!(
+            check_codex_composer(&composer, &styled, "01a23845-9ab8-7430-b567-5be73672a071")
+                .unwrap_err()
+                .kind(),
+            PermissionDenied
+        );
+        for changed in [
+            format!("{composer}\nSelect Model and Effort\n"),
+            composer.replace(placeholder, "› /model"),
+            composer.replace("← for agents", "← for picker"),
+            composer.replace("Vim: Insert", "Vim: Normal"),
+        ] {
+            assert_eq!(
+                check_codex_composer(&changed, &styled, chat)
+                    .unwrap_err()
+                    .kind(),
+                PermissionDenied
+            );
+        }
+        for missing in [
+            composer.replace(&format!("{chat} · "), ""),
+            composer.replace(&format!("  {chat} · Context 2% used\n"), ""),
+            composer.replace(chat, "01a23845-9ab8…"),
+        ] {
+            let styled_missing = missing.replace(placeholder, CODEX_EMPTY_COMPOSER);
+            assert_eq!(
+                check_codex_composer(&missing, &styled_missing, chat)
+                    .unwrap_err()
+                    .kind(),
+                NotFound
+            );
+            assert_eq!(
+                check_codex_composer(&missing, &missing, chat)
+                    .unwrap_err()
+                    .kind(),
+                PermissionDenied
+            );
+        }
+    }
+
+    #[cfg(target_os = "linux")]
+    #[tokio::test]
+    async fn guarded_prompt_rejects_chat_replacement_in_the_same_terminal() {
+        let mut app = app_with_agent();
+        let pane = app.state.workspaces[0].tabs[0].root_pane;
+        let terminal = app.state.workspaces[0].tabs[0].panes[&pane]
+            .attached_terminal_id
+            .clone();
+        let pane_id = app.public_pane_id(0, pane).unwrap();
+        let set_chat = |app: &mut App, id, seq| {
+            let terminal = app.state.terminals.get_mut(&terminal).unwrap();
+            terminal.set_detected_state(Some(Agent::Codex), AgentState::Idle);
+            terminal
+                .set_agent_session_ref_for_session_start(
+                    "herdr:codex".into(),
+                    "codex".into(),
+                    crate::agent_resume::AgentSessionRef::id(id),
+                    Some(seq),
+                    Some("startup".into()),
+                )
+                .unwrap();
+        };
+        set_chat(&mut app, "old-chat", 1);
+        let (runtime, mut raw_input) = crate::terminal::TerminalRuntime::test_with_channel(80, 24);
+        app.state.insert_test_runtime(pane, runtime);
+        let guard = AgentPromptGuard {
+            pane_id,
+            terminal_id: terminal.to_string(),
+            agent: "codex".into(),
+            chat_id: "old-chat".into(),
+        };
+        let unsupported = app.guarded_prompt("req".into(), &guard, "example");
+        let response: crate::api::schema::ErrorResponse =
+            serde_json::from_str(&unsupported).unwrap();
+        assert_eq!(response.error.code, "agent_prompt_guard_unsupported");
+
+        set_chat(&mut app, "new-chat", 2);
+        let rejected = app.guarded_prompt("req".into(), &guard, "example");
+        let response: crate::api::schema::ErrorResponse = serde_json::from_str(&rejected).unwrap();
+        assert_eq!(response.error.code, "agent_prompt_guard_mismatch");
+        assert!(raw_input.try_recv().is_err());
     }
 
     fn start_deferred_agent_prompt(
@@ -557,7 +838,7 @@ mod tests {
             &mut app,
             "req",
             AgentPromptParams {
-                target: public_pane_id,
+                target: public_pane_id.into(),
                 text: "A != B".into(),
                 wait: None,
             },

@@ -132,11 +132,11 @@ matches. `F5` refreshes the current view, and Escape goes back or closes it.
 **Diagnostics and logs**, choose **Open logs in Neovim** for the desktop and
 worker logs. The tray menu also has **Doctor in Windows panel**.
 
-Doctor checks Windows SSH and the saved Windows and Ubuntu Herdr servers. It
-checks every minute while Doctor is open
-and pauses during compaction. **Auto-investigate** defaults to **Off**. Choose
-**Codex** or **Claude** to investigate once after two failures for the same
-check. A healthy check resets that incident.
+Doctor checks Windows SSH and the saved Windows and Ubuntu Herdr servers.
+The Windows check uses the `userbox-win` session. Doctor checks every minute
+while open and pauses during compaction. **Auto-investigate** defaults to **Off**.
+Choose **Codex** or **Claude** to investigate once after two failures for the
+same check. A healthy check resets that incident.
 
 Run these commands from Ubuntu:
 

@@ -104,6 +104,12 @@ The configuration key `keys.detach` uses `prefix+d`, matching tmux. Bindings
 `prefix+q` and `prefix+a` invoke the pane and agent picker actions in the
 `unique-divine.herdr-tmux` plugin.
 
+Press `:q` from the result list to close the agent picker (`prefix+a`),
+Go to Agent (`prefix+A`), or Go To (`prefix+g`). Press Tab to leave the
+search field. In the native pickers, Backspace on an already empty
+search also returns to the list. Go to Agent shows the exact CLI pane ID
+to the left of the harness.
+
 ## Install or Update the Plugin
 
 The dotfiles sync installs the release pinned in `mise/mise.lock` and

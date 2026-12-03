@@ -20,7 +20,7 @@ from maintenance_runtime import Journal, WindowsHost
 DISTRO = "Ubuntu-24.04"
 CHECKS = {
     "windows-ssh": ("windows", "Windows SSH responds locally"),
-    "windows-herdr": ("windows", "Windows Herdr session main-ud-win is available"),
+    "windows-herdr": ("windows", "Windows Herdr session userbox-win is available"),
     "ubuntu-herdr": ("ubuntu", "Ubuntu Herdr server is available"),
 }
 RUNNERS = ("codex", "claude")
@@ -269,7 +269,7 @@ def herdr_args(host: WindowsHost, check_id: str) -> tuple[str | Path, ...]:
         exe = Path(os.environ["USERPROFILE"]) / ".local/bin/herdr.exe"
         if not exe.is_file():
             raise RuntimeError("Windows Herdr executable is missing.")
-        return (exe, "--session", "main-ud-win")
+        return (exe, "--session", "userbox-win")
     home = PurePosixPath(distro_home(host))
     exe = str(home / ".local/bin/herdr")
     host.command(
