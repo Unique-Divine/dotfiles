@@ -153,6 +153,27 @@ fn agent_start_and_prompt_requests_round_trip() {
 }
 
 #[test]
+fn guarded_prompt_target_cannot_decode_as_a_regular_target() {
+    let guarded = AgentPromptTarget::Guarded(AgentPromptGuard {
+        pane_id: "w1:p2".into(),
+        terminal_id: "term_23".into(),
+        agent: "codex".into(),
+        chat_id: "native-chat".into(),
+    });
+    let json = serde_json::to_value(&guarded).unwrap();
+    assert_eq!(json["pane_id"], "w1:p2");
+    assert!(serde_json::from_value::<String>(json.clone()).is_err());
+    assert_eq!(
+        serde_json::from_value::<AgentPromptTarget>(json).unwrap(),
+        guarded
+    );
+    assert_eq!(
+        serde_json::to_value(AgentPromptTarget::from("reviewer")).unwrap(),
+        "reviewer"
+    );
+}
+
+#[test]
 fn bundled_protocol_schema_refs_resolve_inside_bundle() {
     fn assert_no_standalone_refs(value: &serde_json::Value) {
         match value {
@@ -727,6 +748,7 @@ fn success_response_round_trips() {
                 surface_interest: true,
                 health_check: true,
                 ssh_agent_registration: false,
+                agent_prompt_guard: false,
             }),
         },
     };
