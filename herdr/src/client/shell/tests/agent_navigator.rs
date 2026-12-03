@@ -268,6 +268,23 @@ fn agent_navigator_renders_digit_badges_and_survives_narrow_resizes() {
 }
 
 #[test]
+fn narrow_agent_navigator_keeps_selected_pane_id_visible() {
+    let mut state = state_with_agents(&[Some(AgentStatus::Idle)]);
+    let mut snapshot = projection(&[Some(AgentStatus::Idle)]);
+    snapshot.workspaces[0].label = "workspace with a long name".into();
+    state.set_snapshot(Box::new(snapshot));
+    let selected = rows(&state).last().unwrap().target.clone();
+    if let Some(ClientShellOverlay::Navigator(navigator)) = state.overlay.as_mut() {
+        navigator.selected = Some(selected);
+    }
+    let frame = state.compose(24, 12).expect("narrow agent navigator");
+    assert!(frame.cells.chunks(frame.width as usize).any(|row| {
+        let text: String = row.iter().map(|cell| cell.symbol.as_str()).collect();
+        text.contains("pane_0 /")
+    }));
+}
+
+#[test]
 fn agent_navigator_does_not_redirect_rendered_digits_after_snapshot_changes() {
     let mut state = state_with_agents(&[
         Some(AgentStatus::Idle),

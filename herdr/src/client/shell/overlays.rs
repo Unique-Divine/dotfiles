@@ -1063,12 +1063,24 @@ fn render_navigator_overlay(
         crate::ui::render_scrollbar_buffer(b, metrics, track, p.overlay0, p.overlay1, "▐");
     }
     if let Some(r) = rows.get(selected) {
+        let detail = match &r.target {
+            ClientNavigatorTarget::Pane { pane_id, .. }
+                if n.agents_only && display_width(&r.detail) >= i.width =>
+            {
+                let context = r
+                    .detail
+                    .rsplit_once(" / ")
+                    .map_or("", |(context, _)| context);
+                format!(" {pane_id} / {context}")
+            }
+            _ => format!(" {}", r.detail),
+        };
         put_text(
             b,
             i.x,
             i.bottom() - 3,
             i.width,
-            &format!(" {}", r.detail),
+            &detail,
             Style::default().fg(p.subtext0).bg(p.panel_bg),
         );
         put_text(
