@@ -202,6 +202,7 @@ impl ClientShellState {
         let mut navigator = ClientNavigatorOverlay {
             agents_only,
             pending_g: false,
+            pending_colon: false,
             query: TextEditor::default(),
             search_focused: false,
             selected: None,
@@ -710,6 +711,22 @@ impl ClientShellState {
             let (code, modifiers) = crate::config::normalize_key_combo((key.code, key.modifiers));
             let agents_only = navigator.agents_only;
             let search_focused = navigator.search_focused;
+            let pending_colon = std::mem::take(&mut navigator.pending_colon);
+            if !search_focused {
+                if crate::config::terminal_key_matches_combo(
+                    key,
+                    (KeyCode::Char(':'), KeyModifiers::NONE),
+                ) {
+                    navigator.pending_colon = true;
+                    navigator.pending_g = false;
+                    return;
+                }
+                if pending_colon && code == KeyCode::Char('q') && modifiers.is_empty() {
+                    self.overlay = None;
+                    outcome.repaint = true;
+                    return;
+                }
+            }
             let is_g = agents_only
                 && !search_focused
                 && code == KeyCode::Char('g')
@@ -720,13 +737,14 @@ impl ClientShellState {
                 return;
             }
             if code == KeyCode::Esc {
-                if search_focused {
-                    if let Some(ClientShellOverlay::Navigator(navigator)) = self.overlay.as_mut() {
-                        navigator.search_focused = false;
-                    }
-                } else {
-                    self.overlay = None;
-                }
+                return;
+            }
+            if search_focused
+                && modifiers.is_empty()
+                && (code == KeyCode::Tab
+                    || code == KeyCode::Backspace && navigator.query.is_empty())
+            {
+                navigator.search_focused = false;
                 outcome.repaint = true;
                 return;
             }
