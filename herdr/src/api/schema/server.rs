@@ -36,4 +36,7 @@ pub struct ServerCapabilities {
     /// Supports connection-scoped `server.ssh_agent.register` on the local JSON API.
     #[serde(default)]
     pub ssh_agent_registration: bool,
+    /// Understands guarded prompt requests. An individual agent may still lack composer support.
+    #[serde(default)]
+    pub agent_prompt_guard: bool,
 }

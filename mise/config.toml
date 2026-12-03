@@ -39,7 +39,7 @@ grok = "1.0.77"
 uv = "0.13.7"
 
 [tools."github:Unique-Divine/dotfiles"]
-version = "0.3.0"
+version = "0.3.1"
 version_prefix = "herdr-tmux/v"
 os = ["linux", "macos"]
 
