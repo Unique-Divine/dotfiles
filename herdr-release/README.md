@@ -1,5 +1,9 @@
 # Herdr fork releases
 
+Herdr UD 0.9.10 adds the CLI pane ID to Go to Agent and replaces Escape
+with `:q` in both native navigation pickers. See the
+[release note](notes/0.9.10.md).
+
 Run these commands from the dotfiles root. Herdr UD 0.9.9 is based on upstream
 v0.9.3 and adds the built-in Dotfiles updater. See the [release
 note](notes/0.9.9.md).
