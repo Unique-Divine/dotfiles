@@ -35,12 +35,13 @@ fn projection(statuses: &[Option<AgentStatus>]) -> ClientShellSnapshot {
 }
 
 fn state_with_agents(statuses: &[Option<AgentStatus>]) -> ClientShellState {
-    let mut state = ClientShellState::new(ClientShellConfig::from_config(&Config::default()));
+    let config: Config = toml::from_str("[keys]\ngoto_agents = \"prefix+A\"\n").unwrap();
+    let mut state = ClientShellState::new(ClientShellConfig::from_config(&config));
     state.set_snapshot(Box::new(projection(statuses)));
     let mut frame = surface();
     frame.panes[0].pane_id = "pane_0".into();
     state.set_pane_surface(frame);
-    state.open_agent_navigator_overlay();
+    state.handle_input_bytes(b"\x02A");
     state
 }
 
@@ -115,6 +116,52 @@ fn agent_navigator_numbers_only_ready_noncurrent_rows_without_reordering() {
 }
 
 #[test]
+fn agent_navigator_vim_jumps_respect_search_and_overlay_scope() {
+    let mut state = state_with_agents(&[Some(AgentStatus::Idle); 3]);
+    let selected_pane = |state: &ClientShellState| {
+        let Some(ClientShellOverlay::Navigator(navigator)) = state.overlay.as_ref() else {
+            panic!("expected navigator");
+        };
+        let target =
+            super::super::aggregate_navigation::selected_navigator_target(&rows(state), navigator);
+        match target {
+            Some(ClientNavigatorTarget::Pane { pane_id, .. }) => pane_id,
+            target => panic!("expected pane, got {target:?}"),
+        }
+    };
+
+    state.handle_input_bytes(b"G");
+    assert_eq!(selected_pane(&state), "pane_2");
+    state.handle_input_bytes(b"g");
+    assert_eq!(selected_pane(&state), "pane_2");
+    state.handle_input_bytes(b"g");
+    assert_eq!(selected_pane(&state), "pane_0");
+
+    let shifted_g = b"\x1b[103;2u";
+    state.handle_input_bytes(shifted_g);
+    assert_eq!(selected_pane(&state), "pane_2");
+
+    state.handle_input_bytes(b"Ggkg");
+    assert_eq!(selected_pane(&state), "pane_1");
+
+    state.handle_input_bytes(b"/ggG");
+    let Some(ClientShellOverlay::Navigator(navigator)) = state.overlay.as_ref() else {
+        panic!("expected navigator");
+    };
+    assert_eq!(navigator.query.as_str(), "ggG");
+
+    state.open_navigator_overlay();
+    state.handle_input_bytes(shifted_g);
+    assert_eq!(selected_pane(&state), "pane_0");
+    // A bare G byte decodes with Shift. CSI-u can send uppercase G unmodified.
+    state.handle_input_bytes(b"\x1b[71u");
+    assert_eq!(selected_pane(&state), "pane_2");
+    state.open_navigator_overlay();
+    state.handle_input_bytes(b"\x1b[F");
+    assert_eq!(selected_pane(&state), "pane_2");
+}
+
+#[test]
 fn agent_navigator_shortcuts_follow_filter_and_status_updates_and_search_digits_are_text() {
     let mut state = state_with_agents(&[Some(AgentStatus::Idle); 3]);
     state.handle_input_bytes(b"/");
@@ -128,7 +175,7 @@ fn agent_navigator_shortcuts_follow_filter_and_status_updates_and_search_digits_
     assert!(
         matches!(&target.target, ClientNavigatorTarget::Pane { pane_id, .. } if pane_id == "pane_2")
     );
-    state.handle_input_bytes(b"\x1b");
+    state.handle_input_bytes(b"\t");
     state.compose(106, 30).expect("filtered frame");
     let accept = state.handle_input_bytes(b"0");
     assert!(accept.actions.iter().any(|action| matches!(action,
@@ -180,7 +227,11 @@ fn agent_navigator_shortcuts_route_colliding_remote_ids_and_skip_disconnected_ta
         matches!(&numbered[0].target, ClientNavigatorTarget::Pane { endpoint_id, pane_id }
         if endpoint_id == &remote_id && pane_id == "pane_0")
     );
-    state.compose(106, 30).expect("remote shortcut frame");
+    let frame = state.compose(106, 30).expect("remote shortcut frame");
+    assert!(frame.cells.chunks(frame.width as usize).any(|row| {
+        let text: String = row.iter().map(|cell| cell.symbol.as_str()).collect();
+        text.contains("0 ") && text.contains("pane_0") && text.contains("codex")
+    }));
     let accept = state.handle_input_bytes(b"0");
     assert!(matches!(accept.actions.as_slice(),
         [ClientShellAction::ActivateEndpoint { endpoint_id, target: Some(ClientEndpointFocusTarget::Pane(pane_id)) }]
@@ -208,7 +259,29 @@ fn agent_navigator_renders_digit_badges_and_survives_narrow_resizes() {
             .join("\n");
         assert!(text.contains("Go to agent"));
         assert!(text.contains("0 "));
+        if width >= 50 {
+            assert!(text
+                .lines()
+                .any(|line| line.contains("0 ") && line.contains("pane_1")));
+        }
     }
+}
+
+#[test]
+fn narrow_agent_navigator_keeps_selected_pane_id_visible() {
+    let mut state = state_with_agents(&[Some(AgentStatus::Idle)]);
+    let mut snapshot = projection(&[Some(AgentStatus::Idle)]);
+    snapshot.workspaces[0].label = "workspace with a long name".into();
+    state.set_snapshot(Box::new(snapshot));
+    let selected = rows(&state).last().unwrap().target.clone();
+    if let Some(ClientShellOverlay::Navigator(navigator)) = state.overlay.as_mut() {
+        navigator.selected = Some(selected);
+    }
+    let frame = state.compose(24, 12).expect("narrow agent navigator");
+    assert!(frame.cells.chunks(frame.width as usize).any(|row| {
+        let text: String = row.iter().map(|cell| cell.symbol.as_str()).collect();
+        text.contains("pane_0 /")
+    }));
 }
 
 #[test]
@@ -337,4 +410,48 @@ fn agent_navigator_capture() {
             .join("\n");
         std::fs::write(capture_dir.join(format!("{filename}.txt")), text).unwrap();
     }
+}
+
+#[test]
+fn navigators_quit_without_forwarding_escape_or_colon_q_to_panes() {
+    let mut state = state_with_agents(&[Some(AgentStatus::Idle)]);
+    for agents_only in [false, true] {
+        if agents_only {
+            state.open_agent_navigator_overlay();
+        } else {
+            state.open_navigator_overlay();
+        }
+        for keys in [b"\x1b".as_slice(), b":jq", b"/:q", b"\x1b"] {
+            assert!(state.handle_input_bytes(keys).actions.is_empty());
+            assert!(matches!(
+                state.overlay,
+                Some(ClientShellOverlay::Navigator(_))
+            ));
+        }
+        let Some(ClientShellOverlay::Navigator(navigator)) = state.overlay.as_ref() else {
+            unreachable!();
+        };
+        assert!(navigator.search_focused);
+        assert_eq!(navigator.query.trim(), ":q");
+        assert!(state.handle_input_bytes(b"\t:q").actions.is_empty());
+        assert!(state.overlay.is_none());
+    }
+}
+
+#[test]
+fn agent_navigator_backspace_leaves_search_only_when_already_empty() {
+    let mut state = state_with_agents(&[Some(AgentStatus::Idle)]);
+    state.handle_input_bytes(b"/x\x7f");
+    let Some(ClientShellOverlay::Navigator(navigator)) = state.overlay.as_ref() else {
+        unreachable!();
+    };
+    assert!(navigator.query.is_empty());
+    assert!(navigator.search_focused);
+    assert!(state.handle_input_bytes(b"\x7f").actions.is_empty());
+    let Some(ClientShellOverlay::Navigator(navigator)) = state.overlay.as_ref() else {
+        unreachable!();
+    };
+    assert!(!navigator.search_focused);
+    assert!(state.handle_input_bytes(b":q").actions.is_empty());
+    assert!(state.overlay.is_none());
 }

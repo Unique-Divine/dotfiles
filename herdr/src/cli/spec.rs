@@ -120,7 +120,7 @@ fn write_requested_help(
 
 fn update_command() -> Command {
     Command::new("update")
-        .about("Install an upstream release. Run `herdr build-info` for fork update guidance")
+        .about("Install the latest stable Herdr UD release from Unique-Divine/dotfiles")
         .arg(flag("handoff").help("Try live handoff after installing"))
 }
 
@@ -149,15 +149,17 @@ fn config_command() -> Command {
 
 fn channel_command() -> Command {
     Command::new("channel")
-        .about("Manage upstream stable and preview update channels")
-        .subcommand(Command::new("show").about("Print the configured update channel"))
+        .about("Manage the stable Herdr UD update channel")
+        .subcommand(Command::new("show").about("Print the effective Herdr UD update channel"))
         .subcommand(
-            Command::new("set").about("Choose the update channel").arg(
-                Arg::new("channel")
-                    .value_name("CHANNEL")
-                    .required(true)
-                    .value_parser(["stable", "preview"]),
-            ),
+            Command::new("set")
+                .about("Reset the channel to stable in config.toml")
+                .arg(
+                    Arg::new("channel")
+                        .value_name("CHANNEL")
+                        .required(true)
+                        .value_parser(["stable"]),
+                ),
         )
 }
 
@@ -362,6 +364,18 @@ fn agent_command() -> Command {
                     option("timeout", "MS")
                         .requires("wait")
                         .help("Fail after this many milliseconds"),
+                )
+                .arg(
+                    option("guard-terminal", "TERMINAL_ID")
+                        .requires("guard-chat")
+                        .conflicts_with("wait")
+                        .help("Require this terminal ID in the target pane"),
+                )
+                .arg(
+                    option("guard-chat", "PROVIDER:ID")
+                        .requires("guard-terminal")
+                        .conflicts_with("wait")
+                        .help("Require this native chat and a verified composer"),
                 )
                 .after_help(
                     "If the agent is already blocked, submission is rejected with agent_blocked before any input is sent. When an accepted submission starts from another non-working state, --wait requires an observed working or blocked state within 5000ms; otherwise it returns agent_prompt_stalled. A caller timeout that expires first returns timeout. It then matches idle, done, or blocked by default, or any exact --until state. It does not track turns: if the agent is already working, that active turn's completion may match.",

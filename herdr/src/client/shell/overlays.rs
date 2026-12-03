@@ -835,6 +835,17 @@ fn render_navigator_overlay(
             Style::default().fg(p.overlay0).bg(p.panel_bg),
         );
     }
+    let pane_id_width = if n.agents_only {
+        rows.iter()
+            .filter_map(|row| match &row.target {
+                ClientNavigatorTarget::Pane { pane_id, .. } => Some(display_width(pane_id)),
+                _ => None,
+            })
+            .max()
+            .unwrap_or(0)
+    } else {
+        0
+    };
     for (ix, r) in rows
         .iter()
         .enumerate()
@@ -902,13 +913,24 @@ fn render_navigator_overlay(
             st
         };
         b.set_style(rect, st);
+        let id_column = match &r.target {
+            ClientNavigatorTarget::Pane { pane_id, .. }
+                if pane_id_width > 0 && rect.width >= pane_id_width.saturating_add(13) =>
+            {
+                Some(pane_id)
+            }
+            _ => None,
+        };
+        let id_space = if id_column.is_some() {
+            pane_id_width + 2
+        } else {
+            0
+        };
         let columns = if r.status.is_some() {
-            if rect.width >= 64 {
-                24
-            } else if rect.width >= 36 {
-                12
-            } else {
-                0
+            match rect.width.saturating_sub(id_space) {
+                64.. => 24,
+                36.. => 12,
+                _ => 0,
             }
         } else {
             0
@@ -917,7 +939,7 @@ fn render_navigator_overlay(
             b,
             rect.x,
             rect.y,
-            rect.width.saturating_sub(columns),
+            rect.width.saturating_sub(columns + id_space),
             &label,
             st,
         );
@@ -964,6 +986,16 @@ fn render_navigator_overlay(
             } else {
                 st.fg(p.overlay0)
             };
+            if let Some(pane_id) = id_column {
+                put_text(
+                    b,
+                    rect.right() - columns - id_space + 1,
+                    rect.y,
+                    pane_id_width,
+                    pane_id,
+                    meta_style,
+                );
+            }
             if columns > 0 {
                 put_text(
                     b,
@@ -1031,12 +1063,24 @@ fn render_navigator_overlay(
         crate::ui::render_scrollbar_buffer(b, metrics, track, p.overlay0, p.overlay1, "▐");
     }
     if let Some(r) = rows.get(selected) {
+        let detail = match &r.target {
+            ClientNavigatorTarget::Pane { pane_id, .. }
+                if n.agents_only && display_width(&r.detail) >= i.width =>
+            {
+                let context = r
+                    .detail
+                    .rsplit_once(" / ")
+                    .map_or("", |(context, _)| context);
+                format!(" {pane_id} / {context}")
+            }
+            _ => format!(" {}", r.detail),
+        };
         put_text(
             b,
             i.x,
             i.bottom() - 3,
             i.width,
-            &format!(" {}", r.detail),
+            &detail,
             Style::default().fg(p.subtext0).bg(p.panel_bg),
         );
         put_text(
@@ -1054,11 +1098,11 @@ fn render_navigator_overlay(
         i.bottom() - 1,
         i.width,
         if n.search_focused {
-            " search type · move ↑↓/ctrl+n/p · open enter · back esc"
+            " backspace on empty or tab back · ↑↓/ctrl+n/p move · enter open"
         } else if n.agents_only {
-            " 0-9 ready · ↑↓/j/k rows · ←→ workspace · / search · a/b/w/i/d filter · enter open · esc close"
+            " :q close · enter open · 0-9 ready · ↑↓/j/k rows · gg/G top/bottom · ←→ workspace · / search · a/b/w/i/d filter"
         } else {
-            " ↑↓/j/k rows · ←→ workspace · / search · a/b/w/i/d filter · enter open · esc close"
+            " :q close · enter open · ↑↓/j/k rows · ←→ workspace · / search · a/b/w/i/d filter"
         },
         Style::default().fg(p.overlay0).bg(p.panel_bg),
     );

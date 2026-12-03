@@ -47,7 +47,7 @@ Run this from a separate terminal, then reopen Herdr with `herdr`:
 ```bash
 ~/.local/bin/herdr server live-handoff \
   --import-exe "$HOME/.local/bin/herdr" \
-  --expected-protocol 22 --expected-version 0.9.7
+  --expected-protocol 22 --expected-version 0.9.9
 ```
 
 The tab-creation and rename dialogs run in the TUI client. Reconnect with the
@@ -103,6 +103,12 @@ herdr server reload-config
 The configuration key `keys.detach` uses `prefix+d`, matching tmux. Bindings
 `prefix+q` and `prefix+a` invoke the pane and agent picker actions in the
 `unique-divine.herdr-tmux` plugin.
+
+Press `:q` from the result list to close the agent picker (`prefix+a`),
+Go to Agent (`prefix+A`), or Go To (`prefix+g`). Press Tab to leave the
+search field. In the native pickers, Backspace on an already empty
+search also returns to the list. Go to Agent shows the exact CLI pane ID
+to the left of the harness.
 
 ## Install or Update the Plugin
 

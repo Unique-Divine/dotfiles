@@ -1,9 +1,10 @@
 use std::time::{Duration, Instant};
 
 use crate::api::schema::{
-    AgentPromptParams, AgentPromptWaitOptions, AgentReadParams, AgentRenameParams,
-    AgentSendKeysParams, AgentStartParams, AgentTarget, AgentWaitParams, EmptyParams, ErrorBody,
-    ErrorResponse, Method, PaneProcessInfoParams, PaneTarget, ReadFormat, ReadSource, Request,
+    AgentPromptGuard, AgentPromptParams, AgentPromptTarget, AgentPromptWaitOptions,
+    AgentReadParams, AgentRenameParams, AgentSendKeysParams, AgentStartParams, AgentTarget,
+    AgentWaitParams, EmptyParams, ErrorBody, ErrorResponse, Method, PaneProcessInfoParams,
+    PaneTarget, ReadFormat, ReadSource, Request,
 };
 
 const AGENT_START_POLL_INTERVAL: Duration = Duration::from_millis(100);
@@ -788,6 +789,8 @@ fn agent_prompt(args: &[String]) -> std::io::Result<i32> {
     let mut wait = false;
     let mut until = Vec::new();
     let mut timeout_ms = None;
+    let mut guard_terminal = None;
+    let mut guard_chat = None;
     let mut index = 2;
     while index < args.len() {
         match args[index].as_str() {
@@ -821,6 +824,23 @@ fn agent_prompt(args: &[String]) -> std::io::Result<i32> {
                 };
                 index += 2;
             }
+            option @ ("--guard-terminal" | "--guard-chat") => {
+                let slot = if option == "--guard-terminal" {
+                    &mut guard_terminal
+                } else {
+                    &mut guard_chat
+                };
+                if slot.is_some()
+                    || args
+                        .get(index + 1)
+                        .is_none_or(|value| value.starts_with("--"))
+                {
+                    eprintln!("{option} requires a single value");
+                    return Ok(2);
+                }
+                *slot = args.get(index + 1).cloned();
+                index += 2;
+            }
             option => {
                 eprintln!("unknown option: {option}");
                 return Ok(2);
@@ -835,10 +855,32 @@ fn agent_prompt(args: &[String]) -> std::io::Result<i32> {
         eprintln!("--timeout requires --wait");
         return Ok(2);
     }
+    let target = match (guard_terminal, guard_chat) {
+        (None, None) => target.clone().into(),
+        (Some(terminal_id), Some(chat)) if !wait => {
+            let Some((agent, chat_id)) = chat
+                .split_once(':')
+                .filter(|(agent, id)| matches!(*agent, "codex" | "claude") && !id.is_empty())
+            else {
+                eprintln!("--guard-chat requires codex:ID or claude:ID");
+                return Ok(2);
+            };
+            AgentPromptTarget::Guarded(AgentPromptGuard {
+                pane_id: target.clone(),
+                terminal_id,
+                agent: agent.into(),
+                chat_id: chat_id.into(),
+            })
+        }
+        _ => {
+            eprintln!("--guard-terminal and --guard-chat must be used together without --wait");
+            return Ok(2);
+        }
+    };
     let response = super::send_request(&Request {
         id: "cli:agent:prompt".into(),
         method: Method::AgentPrompt(AgentPromptParams {
-            target: target.clone(),
+            target,
             text: text.clone(),
             wait: wait.then_some(AgentPromptWaitOptions {
                 until,

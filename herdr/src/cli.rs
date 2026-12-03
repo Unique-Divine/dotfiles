@@ -4,8 +4,8 @@ use serde::Serialize;
 
 use crate::api::client::{ApiClient, ApiClientError};
 use crate::api::schema::{
-    AgentStatus, ClientWindowTitleSetParams, EmptyParams, Method, PaneAgentState, ReadFormat,
-    ReadSource, Request, SplitDirection,
+    AgentPromptParams, AgentPromptTarget, AgentStatus, ClientWindowTitleSetParams, EmptyParams,
+    Method, PaneAgentState, ReadFormat, ReadSource, Request, SplitDirection,
 };
 
 macro_rules! print {
@@ -146,11 +146,8 @@ fn run_build_info_command(args: &[String]) -> i32 {
             println!("Upstream base: {}", info.upstream_baseline);
             println!("Fork releases: {}", info.update_provider);
             if let Some(command) = info.update_command {
-                println!("From the dotfiles checkout, run `{command}`.");
-            } else {
-                println!("Use the verified Windows ZIP from the dotfiles Herdr release.");
+                println!("Run `{command}` to install a stable Herdr UD release.");
             }
-            println!("Built-in update notices and commands target upstream Herdr.");
             0
         }
         [flag] if flag == "--json" => {
@@ -185,15 +182,12 @@ fn run_channel_command(args: &[String]) -> std::io::Result<i32> {
 
 fn channel_set(args: &[String]) -> std::io::Result<i32> {
     let Some(channel) = parse_channel_set_arg(args) else {
-        eprintln!("usage: herdr channel set <stable|preview>");
+        eprintln!("usage: herdr channel set stable");
         return Ok(2);
     };
 
-    if let Some(reason) = channel_set_rejection(
-        channel,
-        crate::update::preview_channel_rejection_for_current_install(),
-    ) {
-        eprintln!("{reason}.");
+    if channel == "preview" {
+        eprintln!("Herdr UD publishes stable releases only. Use `herdr channel set stable`.");
         return Ok(1);
     }
 
@@ -233,23 +227,6 @@ fn channel_set(args: &[String]) -> std::io::Result<i32> {
         path.display()
     );
 
-    match channel_set_install_action(
-        crate::update::package_manager_channel_update_guidance_for_current_install(),
-    ) {
-        ChannelSetInstallAction::PrintGuidance(guidance) => {
-            println!("{guidance}");
-            return Ok(0);
-        }
-        ChannelSetInstallAction::RunSelfUpdate => {}
-    }
-
-    crate::platform::end_cli_output();
-    if let Err(err) = crate::update::self_update(crate::update::SelfUpdateOptions::default()) {
-        eprintln!("update failed: {err}");
-        eprintln!("Run `herdr update` to retry.");
-        return Ok(1);
-    }
-
     Ok(0)
 }
 
@@ -262,36 +239,10 @@ fn parse_channel_set_arg(args: &[String]) -> Option<&str> {
     }
 }
 
-fn channel_set_rejection(
-    channel: &str,
-    install_rejection: Option<&'static str>,
-) -> Option<&'static str> {
-    if channel == "preview" {
-        return install_rejection;
-    }
-
-    None
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum ChannelSetInstallAction {
-    RunSelfUpdate,
-    PrintGuidance(&'static str),
-}
-
-fn channel_set_install_action(
-    package_manager_guidance: Option<&'static str>,
-) -> ChannelSetInstallAction {
-    match package_manager_guidance {
-        Some(guidance) => ChannelSetInstallAction::PrintGuidance(guidance),
-        None => ChannelSetInstallAction::RunSelfUpdate,
-    }
-}
-
 fn print_channel_help() {
     eprintln!("herdr channel commands:");
-    eprintln!("  herdr channel show                  print the configured update channel");
-    eprintln!("  herdr channel set <stable|preview>  choose the update channel");
+    eprintln!("  herdr channel show                  print the effective Herdr UD channel");
+    eprintln!("  herdr channel set stable            reset the channel in config.toml");
 }
 
 fn run_config_command(args: &[String]) -> std::io::Result<i32> {
@@ -796,10 +747,38 @@ pub(super) fn send_ok_request(method: Method) -> std::io::Result<i32> {
 
 pub(super) fn send_request(request: &Request) -> std::io::Result<serde_json::Value> {
     let client = target::api_client()?;
-    ensure_server_protocol_compatible(&client, &request.id)?;
-    client
+    let status = ensure_server_protocol_compatible(&client, &request.id)?;
+    let guarded = matches!(
+        &request.method,
+        Method::AgentPrompt(AgentPromptParams {
+            target: AgentPromptTarget::Guarded(_),
+            ..
+        })
+    );
+    let unsupported = || {
+        serde_json::json!({
+            "id": request.id,
+            "error": {
+                "code": "agent_prompt_guard_unsupported",
+                "message": "the Herdr server does not support guarded prompts"
+            }
+        })
+    };
+    if guarded
+        && !status
+            .capabilities
+            .is_some_and(|caps| caps.agent_prompt_guard)
+    {
+        return Ok(unsupported());
+    }
+    let response = client
         .request_value(request)
-        .map_err(|err| map_server_not_running_or_io(err, &request.id, &client))
+        .map_err(|err| map_server_not_running_or_io(err, &request.id, &client))?;
+    // A replacement peer may have received the request after the capability check.
+    if guarded && response["id"] == request.id && response["error"]["code"] == "invalid_request" {
+        return Ok(unsupported());
+    }
+    Ok(response)
 }
 
 pub(super) fn send_request_unchecked(request: &Request) -> std::io::Result<serde_json::Value> {
@@ -809,7 +788,10 @@ pub(super) fn send_request_unchecked(request: &Request) -> std::io::Result<serde
         .map_err(|err| map_server_not_running_or_io(err, &request.id, &client))
 }
 
-fn ensure_server_protocol_compatible(client: &ApiClient, request_id: &str) -> std::io::Result<()> {
+fn ensure_server_protocol_compatible(
+    client: &ApiClient,
+    request_id: &str,
+) -> std::io::Result<crate::api::RuntimeStatus> {
     let status = target::server_status(client)
         .map_err(|err| map_server_not_running_or_io(err, request_id, client))?;
     let server_protocol = status
@@ -818,7 +800,7 @@ fn ensure_server_protocol_compatible(client: &ApiClient, request_id: &str) -> st
     let Some(response) =
         protocol_guard::mismatch_response(request_id, server_protocol, &target::restart_guidance())
     else {
-        return Ok(());
+        return Ok(status);
     };
 
     eprintln!(
@@ -1095,31 +1077,6 @@ mod tests {
         assert_eq!(
             super::parse_channel_set_arg(&["preview".to_string(), "stable".to_string()]),
             None
-        );
-    }
-
-    #[test]
-    fn channel_set_only_applies_package_rejection_to_preview() {
-        assert_eq!(
-            super::channel_set_rejection("preview", Some("no preview")),
-            Some("no preview")
-        );
-        assert_eq!(
-            super::channel_set_rejection("stable", Some("no preview")),
-            None
-        );
-        assert_eq!(super::channel_set_rejection("preview", None), None);
-    }
-
-    #[test]
-    fn channel_set_skips_self_update_for_package_manager_guidance() {
-        assert_eq!(
-            super::channel_set_install_action(Some("use package manager")),
-            super::ChannelSetInstallAction::PrintGuidance("use package manager")
-        );
-        assert_eq!(
-            super::channel_set_install_action(None),
-            super::ChannelSetInstallAction::RunSelfUpdate
         );
     }
 
