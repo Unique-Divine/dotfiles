@@ -135,63 +135,63 @@ url_api = "https://api.github.com/repos/cli/cli/releases/assets/679195704"
 provenance = "github-attestations"
 
 [[tools."github:Unique-Divine/dotfiles"]]
-version = "0.3.0"
+version = "0.3.1"
 backend = "github:Unique-Divine/dotfiles"
-specifiers = ["0.3.0"]
+specifiers = ["0.3.1"]
 
 [tools."github:Unique-Divine/dotfiles".options]
 asset_pattern = "herdr-tmux-v{{ version }}-aarch64-unknown-linux-musl.tar.gz"
 version_prefix = "herdr-tmux/v"
 
 [tools."github:Unique-Divine/dotfiles"."platforms.linux-arm64"]
-checksum = "sha256:db355c1e46e43f55b671176e66312fc304608cb664f757c1f22dc569fc8b51c3"
-url = "https://github.com/Unique-Divine/dotfiles/releases/download/herdr-tmux/v0.3.0/herdr-tmux-v0.3.0-aarch64-unknown-linux-musl.tar.gz"
-url_api = "https://api.github.com/repos/Unique-Divine/dotfiles/releases/assets/812252702"
+checksum = "sha256:8d33c3e0fb43d1dd87d0e68984e2369e80afc5d71cf169ac4dbc9f36cd044e36"
+url = "https://github.com/Unique-Divine/dotfiles/releases/download/herdr-tmux/v0.3.1/herdr-tmux-v0.3.1-aarch64-unknown-linux-musl.tar.gz"
+url_api = "https://api.github.com/repos/Unique-Divine/dotfiles/releases/assets/829446707"
 provenance = "github-attestations"
 
 [[tools."github:Unique-Divine/dotfiles"]]
-version = "0.3.0"
+version = "0.3.1"
 backend = "github:Unique-Divine/dotfiles"
-specifiers = ["0.3.0"]
+specifiers = ["0.3.1"]
 
 [tools."github:Unique-Divine/dotfiles".options]
 asset_pattern = "herdr-tmux-v{{ version }}-x86_64-unknown-linux-musl.tar.gz"
 version_prefix = "herdr-tmux/v"
 
 [tools."github:Unique-Divine/dotfiles"."platforms.linux-x64"]
-checksum = "sha256:1b45f1e13b1feebba20790ccecbd0880d162cf7c5c006e5c8bb0674a03dcb04e"
-url = "https://github.com/Unique-Divine/dotfiles/releases/download/herdr-tmux/v0.3.0/herdr-tmux-v0.3.0-x86_64-unknown-linux-musl.tar.gz"
-url_api = "https://api.github.com/repos/Unique-Divine/dotfiles/releases/assets/812252712"
+checksum = "sha256:60a6f0be52406f78120810ba598ec44dfc88cbf82c42cbef573a91864ff86ac8"
+url = "https://github.com/Unique-Divine/dotfiles/releases/download/herdr-tmux/v0.3.1/herdr-tmux-v0.3.1-x86_64-unknown-linux-musl.tar.gz"
+url_api = "https://api.github.com/repos/Unique-Divine/dotfiles/releases/assets/829446701"
 provenance = "github-attestations"
 
 [[tools."github:Unique-Divine/dotfiles"]]
-version = "0.3.0"
+version = "0.3.1"
 backend = "github:Unique-Divine/dotfiles"
-specifiers = ["0.3.0"]
+specifiers = ["0.3.1"]
 
 [tools."github:Unique-Divine/dotfiles".options]
 asset_pattern = "herdr-tmux-v{{ version }}-aarch64-apple-darwin.tar.gz"
 version_prefix = "herdr-tmux/v"
 
 [tools."github:Unique-Divine/dotfiles"."platforms.macos-arm64"]
-checksum = "sha256:67da15445aef7aa873edc85b78fa48a642f091b4c4e449820ec3bf72a41fdb01"
-url = "https://github.com/Unique-Divine/dotfiles/releases/download/herdr-tmux/v0.3.0/herdr-tmux-v0.3.0-aarch64-apple-darwin.tar.gz"
-url_api = "https://api.github.com/repos/Unique-Divine/dotfiles/releases/assets/812252710"
+checksum = "sha256:ec0ba11075d11ba669e2f3ecb4952a5346a63ae24e14e385995853222f561a95"
+url = "https://github.com/Unique-Divine/dotfiles/releases/download/herdr-tmux/v0.3.1/herdr-tmux-v0.3.1-aarch64-apple-darwin.tar.gz"
+url_api = "https://api.github.com/repos/Unique-Divine/dotfiles/releases/assets/829446697"
 provenance = "github-attestations"
 
 [[tools."github:Unique-Divine/dotfiles"]]
-version = "0.3.0"
+version = "0.3.1"
 backend = "github:Unique-Divine/dotfiles"
-specifiers = ["0.3.0"]
+specifiers = ["0.3.1"]
 
 [tools."github:Unique-Divine/dotfiles".options]
 asset_pattern = "herdr-tmux-v{{ version }}-x86_64-apple-darwin.tar.gz"
 version_prefix = "herdr-tmux/v"
 
 [tools."github:Unique-Divine/dotfiles"."platforms.macos-x64"]
-checksum = "sha256:3d10f0654ec84a18fc71c16c2c5469b3eabd481e1a3a1f03a5f03089f3baf947"
-url = "https://github.com/Unique-Divine/dotfiles/releases/download/herdr-tmux/v0.3.0/herdr-tmux-v0.3.0-x86_64-apple-darwin.tar.gz"
-url_api = "https://api.github.com/repos/Unique-Divine/dotfiles/releases/assets/812252708"
+checksum = "sha256:2b8157c721f968275473312b27e465c1303cd0afaf0da5cedc1f14a39d79a263"
+url = "https://github.com/Unique-Divine/dotfiles/releases/download/herdr-tmux/v0.3.1/herdr-tmux-v0.3.1-x86_64-apple-darwin.tar.gz"
+url_api = "https://api.github.com/repos/Unique-Divine/dotfiles/releases/assets/829446699"
 provenance = "github-attestations"
 
 [[tools."github:Unique-Divine/jiyuu"]]

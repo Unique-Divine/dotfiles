@@ -12,6 +12,7 @@ if [[ -n "${BASH_VERSION:-}" ]]; then
   export REPO="${REPO:-$HOME}"
   export DOTFILES="${DOTFILES:-$REPO/boku/dotfiles}"
 else
+  export DOTFILES_MANAGED_ZSH=1
   export REPO="$HOME"
   export DOTFILES="$REPO/boku/dotfiles"
 fi
@@ -24,6 +25,15 @@ export XDG_CONFIG_HOME="$HOME/.config"
 export XDG_CACHE_HOME="${XDG_CACHE_HOME:-$HOME/.cache}"
 export XDG_DATA_HOME="$HOME/.local/share"
 export XDG_STATE_HOME="$HOME/.local/state"
+
+# Googlebox's /tmp is on the 48 GB boot disk; scratch goes on the data disk.
+if [[ -w /srv/workstation/tmp ]]; then
+  # Keep a TMPDIR the caller set: a sandbox or test may depend on it.
+  export TMPDIR="${TMPDIR:-/srv/workstation/tmp}"
+  # Claude Code writes task output under /tmp/claude-UID unless told otherwise,
+  # and refuses a symlinked directory there.
+  export CLAUDE_CODE_TMPDIR=/srv/workstation/tmp
+fi
 
 export EDITOR="nvim"
 export VISUAL="$EDITOR"
@@ -85,4 +95,13 @@ if [[ -n "${ZSH_VERSION:-}" && "${OSTYPE:-}" == linux* && $- != *i* ]] &&
   elif [[ -x "/home/linuxbrew/.linuxbrew/bin/go" ]]; then
     export PATH="$PATH:/home/linuxbrew/.linuxbrew/bin"
   fi
+fi
+
+# Interactive Zsh appends this after its remaining PATH edits in zshrc.
+if [[ -n "${ZSH_VERSION:-}" && $- != *i* ]]; then
+  _dotfiles_mason_bin="${MASON_ROOT:-${MASON:-$XDG_DATA_HOME/${NVIM_APPNAME:-nvim}/mason}}/bin"
+  if [[ -d "$_dotfiles_mason_bin" && ":$PATH:" != *":$_dotfiles_mason_bin:"* ]]; then
+    export PATH="$PATH:$_dotfiles_mason_bin"
+  fi
+  unset _dotfiles_mason_bin
 fi

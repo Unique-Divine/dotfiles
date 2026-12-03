@@ -1,12 +1,11 @@
 //! Self-update mechanism.
 //!
-//! Checks the hosted herdr.dev update manifest for newer versions.
+//! Checks Dotfiles releases for newer stable Herdr UD versions.
 //! Manual `herdr update` downloads and installs the binary.
 //! Background checks only surface availability and release notes.
 //! Uses `curl` as a subprocess for HTTP — no additional Rust HTTP dependencies.
 //! JSON parsing uses serde_json (already in deps for persistence).
 
-use std::collections::BTreeMap;
 use std::env;
 use std::fs;
 #[cfg(not(windows))]
@@ -20,15 +19,13 @@ use std::time::{Duration, Instant};
 
 #[cfg(not(windows))]
 use interprocess::local_socket::traits::Stream as _;
-use serde::{Deserialize, Deserializer};
+#[cfg(not(windows))]
+use serde::Deserialize;
 
-const STABLE_UPDATE_MANIFEST_URL: &str = "https://herdr.dev/latest.json";
-const PREVIEW_UPDATE_MANIFEST_URL: &str = "https://herdr.dev/preview.json";
-const HOMEBREW_FORMULA_API_URL: &str = "https://formulae.brew.sh/api/formula/herdr.json";
-const HERDR_UPDATE_COMMAND: &str = "herdr update";
-const HOMEBREW_UPDATE_COMMAND: &str = "brew update && brew upgrade herdr";
-const MISE_UPDATE_COMMAND: &str = "mise upgrade herdr";
-const NIX_UPDATE_COMMAND: &str = "update through Nix";
+pub(crate) mod release;
+
+pub(crate) const HERDR_UPDATE_COMMAND: &str = "herdr update";
+#[cfg(unix)]
 const MISE_INSTALLS_DIR_ENV: &str = "MISE_INSTALLS_DIR";
 const FAKE_UPDATE_VERSION_ENV: &str = "HERDR_FAKE_UPDATE_VERSION";
 const FAKE_UPDATE_NOTES_VERSION_ENV: &str = "HERDR_FAKE_UPDATE_NOTES_VERSION";
@@ -95,227 +92,17 @@ impl std::fmt::Display for Version {
 }
 
 // ---------------------------------------------------------------------------
-// Update manifest
+// Release selection
 // ---------------------------------------------------------------------------
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum UpdateChannel {
-    Stable,
-    Preview,
-}
-
-impl UpdateChannel {
-    fn configured() -> Self {
-        match crate::config::Config::load().config.update.channel {
-            crate::config::UpdateChannelConfig::Stable => Self::Stable,
-            crate::config::UpdateChannelConfig::Preview => Self::Preview,
-        }
-    }
-
-    fn as_str(self) -> &'static str {
-        match self {
-            Self::Stable => "stable",
-            Self::Preview => "preview",
-        }
-    }
-}
-
-#[derive(Debug, Clone)]
-struct AssetRef {
-    url: String,
-    sha256: Option<String>,
-    #[cfg(windows)]
-    format: Option<String>,
-}
-
-impl<'de> Deserialize<'de> for AssetRef {
-    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
-    where
-        D: Deserializer<'de>,
-    {
-        let value = serde_json::Value::deserialize(deserializer)?;
-        match value {
-            serde_json::Value::String(url) if !url.trim().is_empty() => Ok(Self {
-                url: url.trim().to_string(),
-                sha256: None,
-                #[cfg(windows)]
-                format: None,
-            }),
-            serde_json::Value::Object(mut object) => {
-                let url = object
-                    .remove("url")
-                    .and_then(|value| value.as_str().map(str::to_string))
-                    .ok_or_else(|| serde::de::Error::custom("asset object is missing url"))?;
-                let sha256 = object
-                    .remove("sha256")
-                    .and_then(|value| value.as_str().map(str::to_string));
-                #[cfg(windows)]
-                let format = object
-                    .remove("format")
-                    .and_then(|value| value.as_str().map(str::to_string));
-                if url.trim().is_empty() {
-                    return Err(serde::de::Error::custom("asset url must not be empty"));
-                }
-                Ok(Self {
-                    url: url.trim().to_string(),
-                    sha256: sha256.filter(|value| !value.trim().is_empty()),
-                    #[cfg(windows)]
-                    format: format.filter(|value| !value.trim().is_empty()),
-                })
-            }
-            _ => Err(serde::de::Error::custom(
-                "asset must be a URL string or object with url",
-            )),
-        }
-    }
-}
-
-#[cfg(windows)]
-impl AssetRef {
-    fn package_format(&self) -> Result<String, String> {
-        let format = self
-            .format
-            .clone()
-            .unwrap_or_else(|| {
-                if self.url.to_ascii_lowercase().ends_with(".zip") {
-                    "zip"
-                } else {
-                    "exe"
-                }
-                .into()
-            })
-            .to_ascii_lowercase();
-        match format.as_str() {
-            "zip" | "exe" => Ok(format),
-            _ => Err(format!(
-                "update manifest asset has unsupported format '{format}'"
-            )),
-        }
-    }
-}
-
-#[derive(Deserialize)]
-struct UpdateManifest {
-    version: String,
-    #[cfg(not(windows))]
-    endpoint_generation: Option<u32>,
-    /// Thin-client protocol spoken by this release, when advertised by the manifest.
-    #[cfg(not(windows))]
-    protocol: Option<u32>,
-    notes: String,
-    assets: BTreeMap<String, AssetRef>,
-    #[serde(default)]
-    sha256: BTreeMap<String, String>,
-    announcement: Option<serde_json::Value>,
-    #[serde(default, deserialize_with = "deserialize_manifest_releases")]
-    releases: BTreeMap<String, serde_json::Value>,
-}
-
-fn deserialize_manifest_releases<'de, D>(
-    deserializer: D,
-) -> Result<BTreeMap<String, serde_json::Value>, D::Error>
-where
-    D: Deserializer<'de>,
-{
-    let value = Option::<serde_json::Value>::deserialize(deserializer)?;
-    Ok(match value {
-        Some(serde_json::Value::Object(object)) => object.into_iter().collect(),
-        _ => BTreeMap::new(),
-    })
-}
-
-#[derive(Deserialize)]
-struct ManifestReleaseMetadata {
-    notes: String,
-    announcement: Option<serde_json::Value>,
-}
-
-#[derive(Deserialize)]
-struct PreviewManifest {
-    channel: String,
-    base_version: String,
-    build_id: String,
-    commit: String,
-    built_at: String,
-    protocol: u32,
-    endpoint_generation: Option<u32>,
-    notes: String,
-    assets: BTreeMap<String, AssetRef>,
-    #[serde(default)]
-    builds: BTreeMap<String, PreviewBuildMetadata>,
-}
-
-#[derive(Deserialize)]
-struct PreviewBuildMetadata {
-    base_version: String,
-    commit: String,
-    built_at: String,
-    protocol: u32,
-    endpoint_generation: Option<u32>,
-    assets: BTreeMap<String, AssetRef>,
-}
-
-#[derive(Deserialize)]
-struct HomebrewFormula {
-    versions: HomebrewFormulaVersions,
-}
-
-#[derive(Deserialize)]
-struct HomebrewFormulaVersions {
-    stable: String,
-}
-
-impl UpdateManifest {
-    #[cfg(all(test, unix))]
-    fn download_url_for(&self, os: &str, arch: &str) -> Option<String> {
-        self.assets
-            .get(&format!("{os}-{arch}"))
-            .map(|asset| asset.url.clone())
-    }
-
-    fn metadata_for_version(&self, version: &Version) -> Option<ManifestReleaseMetadata> {
-        let version = version.to_string();
-        if self.version.trim_start_matches('v') == version {
-            return Some(ManifestReleaseMetadata {
-                notes: self.notes.clone(),
-                announcement: self.announcement.clone(),
-            });
-        }
-
-        self.releases.get(&version).and_then(|release| {
-            let metadata =
-                serde_json::from_value::<ManifestReleaseMetadata>(release.clone()).ok()?;
-            (!metadata.notes_body().is_empty()).then_some(metadata)
-        })
-    }
-}
-
-impl ManifestReleaseMetadata {
-    fn notes_body(&self) -> String {
-        self.notes.trim().to_string()
-    }
-}
-
-// ---------------------------------------------------------------------------
-// Release info
-// ---------------------------------------------------------------------------
-
-/// Information about an available update.
-#[derive(Debug, Clone)]
 struct ReleaseInfo {
     version: Version,
     identity: String,
-    channel: UpdateChannel,
-    build_id: Option<String>,
-    commit: Option<String>,
+    asset: release::ReleaseAsset,
     #[cfg(not(windows))]
     target_protocol: Option<u32>,
     #[cfg(not(windows))]
     target_endpoint_generation: Option<u32>,
-    download_url: String,
-    sha256: Option<String>,
-    #[cfg(windows)]
-    package_format: String,
     notes_body: String,
 }
 
@@ -325,462 +112,157 @@ impl ReleaseInfo {
     }
 }
 
-fn fetch_update_manifest() -> Result<UpdateManifest, String> {
-    fetch_json_manifest(STABLE_UPDATE_MANIFEST_URL)
-}
-
-fn fetch_preview_manifest() -> Result<PreviewManifest, String> {
-    fetch_json_manifest(PREVIEW_UPDATE_MANIFEST_URL)
-}
-
-fn fetch_json_manifest<T>(url: &str) -> Result<T, String>
-where
-    T: serde::de::DeserializeOwned,
-{
-    let output = crate::noninteractive_process::curl_command()
-        .args([
-            "-sfL",
-            "--retry",
-            "3",
-            "--connect-timeout",
-            "10",
-            "--max-time",
-            "20",
-            url,
-        ])
-        .output()
-        .map_err(|e| format!("curl failed: {e}"))?;
-
-    if !output.status.success() {
-        return Err("failed to fetch update manifest".into());
+fn check_latest() -> Result<Option<ReleaseInfo>, String> {
+    let (version, published) = release::latest()?;
+    if version <= Version::current() {
+        return Ok(None);
     }
-
-    serde_json::from_slice(&output.stdout)
-        .map_err(|e| format!("failed to parse update manifest JSON: {e}"))
-}
-
-fn handle_manifest_announcement(version: &str, value: Option<&serde_json::Value>) {
-    let announcement = match value {
-        Some(value) => match serde_json::from_value::<
-            crate::product_announcements::ManifestAnnouncement,
-        >(value.clone())
-        {
-            Ok(announcement) => Some(announcement),
-            Err(err) => {
-                tracing::warn!("skipping invalid product announcement in update manifest: {err}");
-                None
-            }
-        },
-        None => None,
-    };
-
-    if let Err(err) =
-        crate::product_announcements::save_manifest_announcement(version, announcement.as_ref())
-    {
-        tracing::warn!("failed to save product announcement: {err}");
-    }
-}
-
-fn release_info_from_manifest(manifest: &UpdateManifest) -> Result<Option<ReleaseInfo>, String> {
-    let current = Version::current();
-    let latest = Version::parse(&manifest.version)
-        .ok_or_else(|| format!("invalid version in update manifest: {}", manifest.version))?;
-
-    if !stable_channel_should_install(&latest, &current, crate::build_info::is_preview()) {
-        return Ok(None); // up to date
-    }
-
-    let metadata = manifest
-        .metadata_for_version(&latest)
-        .ok_or_else(|| format!("missing release metadata for v{latest}"))?;
-    let notes_body = metadata.notes_body();
-    if notes_body.is_empty() {
-        return Err("update manifest notes are empty".into());
-    }
-
-    let (os, arch) = platform_target();
-    let asset_key = format!("{os}-{arch}");
-    let asset = manifest
-        .assets
-        .get(&asset_key)
-        .ok_or_else(|| format!("no binary for {asset_key} in update manifest"))?;
-    let download_url = asset.url.clone();
-    let sha256 = asset
-        .sha256
-        .clone()
-        .or_else(|| manifest.sha256.get(&asset_key).cloned())
-        .ok_or_else(|| {
-            format!("update manifest asset {asset_key} is missing a SHA-256 checksum")
-        })?;
-
+    let platform = format!("{}-{}", env::consts::OS, env::consts::ARCH);
+    let asset = published.verified_asset(&version, &platform)?;
     Ok(Some(ReleaseInfo {
-        identity: latest.to_string(),
-        version: latest,
-        channel: UpdateChannel::Stable,
-        build_id: None,
-        commit: None,
+        identity: version.to_string(),
+        version,
+        asset,
         #[cfg(not(windows))]
-        target_protocol: manifest.protocol,
+        target_protocol: None,
         #[cfg(not(windows))]
-        target_endpoint_generation: manifest.endpoint_generation,
-        download_url,
-        sha256: Some(sha256),
-        #[cfg(windows)]
-        package_format: asset.package_format()?,
-        notes_body,
+        target_endpoint_generation: None,
+        notes_body: published.notes().to_owned(),
     }))
 }
 
-fn stable_channel_should_install(
-    latest: &Version,
-    current: &Version,
-    installed_is_preview: bool,
-) -> bool {
-    installed_is_preview || latest > current
+#[cfg(not(windows))]
+#[derive(Deserialize)]
+struct CandidateBuildInfo {
+    version: String,
+    source: String,
+    channel: String,
+    commit: String,
+    protocol: Option<u32>,
+    endpoint_generation: Option<u32>,
 }
 
-fn preview_display_version(base_version: &str, build_id: &str) -> String {
-    format!(
-        "{}-preview.{}",
-        base_version.trim_start_matches('v'),
-        build_id
-    )
-}
-
-fn release_info_from_preview_manifest(
-    manifest: &PreviewManifest,
-) -> Result<Option<ReleaseInfo>, String> {
-    if manifest.channel != "preview" {
+#[cfg(not(windows))]
+fn verify_candidate(path: &Path, release: &mut ReleaseInfo) -> Result<(), String> {
+    let output = Command::new(path)
+        .args(["build-info", "--json"])
+        .output()
+        .map_err(|err| format!("could not run downloaded Herdr build-info: {err}"))?;
+    if !output.status.success() {
         return Err(format!(
-            "invalid preview manifest channel: {}",
-            manifest.channel
+            "downloaded Herdr build-info failed with {}",
+            output.status
         ));
     }
-    let build_id = manifest.build_id.trim();
-    if build_id.is_empty() {
-        return Err("preview manifest build_id is empty".into());
-    }
-    if crate::build_info::is_preview()
-        && crate::build_info::build_id().is_some_and(|current| current == build_id)
+    let info: CandidateBuildInfo = serde_json::from_slice(&output.stdout)
+        .map_err(|err| format!("invalid downloaded Herdr build-info: {err}"))?;
+    if info.version != release.label()
+        || info.source != crate::build_info::SOURCE
+        || info.channel != "stable"
+        || info.commit != release.asset.commit
     {
-        return Ok(None);
+        return Err(format!(
+            "downloaded Herdr provenance mismatch: expected {} stable {} at {}, got {} {} {} at {}",
+            crate::build_info::SOURCE,
+            release.label(),
+            release.asset.commit,
+            info.source,
+            info.channel,
+            info.version,
+            info.commit,
+        ));
     }
-
-    let version = Version::parse(&manifest.base_version).ok_or_else(|| {
-        format!(
-            "invalid base_version in preview manifest: {}",
-            manifest.base_version
-        )
-    })?;
-    let notes_body = manifest.notes.trim().to_string();
-    if notes_body.is_empty() {
-        return Err("preview manifest notes are empty".into());
-    }
-    let (os, arch) = platform_target();
-    let asset_key = format!("{os}-{arch}");
-    if let Some(archived) = manifest.builds.get(build_id) {
-        if archived.base_version != manifest.base_version
-            || archived.commit != manifest.commit
-            || archived.built_at != manifest.built_at
-            || archived.protocol != manifest.protocol
-            || archived.endpoint_generation != manifest.endpoint_generation
-        {
-            tracing::warn!(
-                build_id,
-                "preview manifest archived build metadata differs from top-level metadata"
-            );
-        }
-    }
-    let asset = manifest
-        .assets
-        .get(&asset_key)
-        .or_else(|| {
-            manifest
-                .builds
-                .get(build_id)
-                .and_then(|build| build.assets.get(&asset_key))
-        })
-        .ok_or_else(|| format!("no binary for {asset_key} in preview manifest"))?;
-    let download_url = asset.url.clone();
-
-    Ok(Some(ReleaseInfo {
-        identity: preview_display_version(&manifest.base_version, build_id),
-        version,
-        channel: UpdateChannel::Preview,
-        build_id: Some(build_id.to_string()),
-        commit: Some(manifest.commit.clone()),
-        #[cfg(not(windows))]
-        target_protocol: Some(manifest.protocol),
-        #[cfg(not(windows))]
-        target_endpoint_generation: manifest.endpoint_generation,
-        download_url,
-        sha256: asset.sha256.clone(),
-        #[cfg(windows)]
-        package_format: asset.package_format()?,
-        notes_body,
-    }))
-}
-
-/// Check the hosted update manifest for the latest release. Returns release info if newer.
-fn first_windows_stable_is_pending(
-    manifest: &UpdateManifest,
-    is_windows: bool,
-    installed_is_preview: bool,
-) -> bool {
-    is_windows && installed_is_preview && !manifest.assets.contains_key("windows-x86_64")
-}
-
-fn check_latest() -> Result<Option<ReleaseInfo>, String> {
-    let channel = UpdateChannel::configured();
-    if channel == UpdateChannel::Preview {
-        return release_info_from_preview_manifest(&fetch_preview_manifest()?);
-    }
-
-    let manifest = fetch_update_manifest()?;
-    if first_windows_stable_is_pending(&manifest, cfg!(windows), crate::build_info::is_preview()) {
-        tracing::info!("waiting for the first stable Windows release");
-        return Ok(None);
-    }
-    let release = release_info_from_manifest(&manifest)?;
-    if let Some(release) = &release {
-        if let Some(metadata) = manifest.metadata_for_version(&release.version) {
-            handle_manifest_announcement(
-                &release.version.to_string(),
-                metadata.announcement.as_ref(),
-            );
-        }
-    }
-    Ok(release)
-}
-
-fn parse_homebrew_formula_stable_version(input: &[u8]) -> Result<Version, String> {
-    let formula: HomebrewFormula = serde_json::from_slice(input)
-        .map_err(|e| format!("failed to parse Homebrew formula JSON: {e}"))?;
-    Version::parse(&formula.versions.stable).ok_or_else(|| {
-        format!(
-            "invalid stable version in Homebrew formula JSON: {}",
-            formula.versions.stable
-        )
-    })
-}
-
-fn homebrew_update_from_formula_json(
-    input: &[u8],
-    current: &Version,
-) -> Result<Option<Version>, String> {
-    let latest = parse_homebrew_formula_stable_version(input)?;
-    if &latest <= current {
-        return Ok(None);
-    }
-
-    Ok(Some(latest))
-}
-
-fn check_homebrew_latest() -> Result<Option<Version>, String> {
-    let current = Version::current();
-
-    let output = crate::noninteractive_process::curl_command()
-        .args([
-            "-sfL",
-            "--retry",
-            "2",
-            "--connect-timeout",
-            "5",
-            "--max-time",
-            "10",
-            HOMEBREW_FORMULA_API_URL,
-        ])
-        .output()
-        .map_err(|e| format!("curl failed: {e}"))?;
-
-    if !output.status.success() {
-        return Err("failed to fetch Homebrew formula JSON".into());
-    }
-
-    homebrew_update_from_formula_json(&output.stdout, &current)
+    release.target_protocol = info.protocol;
+    release.target_endpoint_generation = info.endpoint_generation;
+    Ok(())
 }
 
 // ---------------------------------------------------------------------------
 // Download + install
 // ---------------------------------------------------------------------------
 
-#[cfg(not(windows))]
-struct DownloadedUpdate {
-    current_exe: PathBuf,
-    tmp_path: Option<PathBuf>,
-}
+struct UpdateStaging(PathBuf);
 
-#[cfg(not(windows))]
-impl Drop for DownloadedUpdate {
-    fn drop(&mut self) {
-        if let Some(tmp_path) = self.tmp_path.take() {
-            let _ = fs::remove_file(tmp_path);
+impl UpdateStaging {
+    fn create(parent: &Path) -> Result<Self, String> {
+        let path = parent.join(format!(".herdr-update-{}", std::process::id()));
+        let mut builder = fs::DirBuilder::new();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::DirBuilderExt;
+            builder.mode(0o700);
         }
+        builder.create(&path).map_err(|err| {
+            format!(
+                "could not create update staging directory {}: {err}",
+                path.display()
+            )
+        })?;
+        Ok(Self(path))
     }
 }
 
-/// Download a release to a prepared executable temp file without touching the running server.
+impl Drop for UpdateStaging {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
+}
+
+/// Stage beside the executable so installation can use an atomic rename.
 #[cfg(not(windows))]
-fn download_update(release: &ReleaseInfo) -> Result<DownloadedUpdate, String> {
-    let current_exe = env::current_exe().map_err(|e| format!("can't find current binary: {e}"))?;
+fn download_update(
+    current_exe: &Path,
+    release: &release::ReleaseAsset,
+) -> Result<UpdateStaging, String> {
+    use std::os::unix::fs::PermissionsExt;
 
     let parent = current_exe.parent().ok_or("can't find binary directory")?;
-
-    // Check write permissions early
-    let test_path = parent.join(".herdr-write-test");
-    if let Err(e) = fs::write(&test_path, b"") {
-        let _ = fs::remove_file(&test_path);
-        return Err(format!(
-            "install directory not writable: {} ({}). Try running with appropriate permissions.",
-            parent.display(),
-            e
-        ));
-    }
-    let _ = fs::remove_file(&test_path);
-
-    // Unique temp file (avoids races with concurrent instances)
-    let tmp_path = parent.join(format!(".herdr-update-{}.tmp", std::process::id()));
-
-    // Download the exact asset URL (pinned to the release we checked)
-    let status = crate::noninteractive_process::curl_command()
-        .args(["-sfL", "--max-time", "120", "-o"])
-        .arg(&tmp_path)
-        .arg(&release.download_url)
-        .status()
-        .map_err(|e| format!("download failed: {e}"))?;
-
-    if !status.success() {
-        let _ = fs::remove_file(&tmp_path);
-        return Err("download failed".into());
-    }
-
-    if let Some(expected) = &release.sha256 {
-        if let Err(e) = crate::checksum::verify_sha256(&tmp_path, expected) {
-            let _ = fs::remove_file(&tmp_path);
-            return Err(format!(
-                "downloaded update checksum verification failed: {e}"
-            ));
-        }
-        tracing::info!(sha256 = %expected, "downloaded update checksum verified");
-    }
-
-    // Make executable
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        if let Err(e) = fs::set_permissions(&tmp_path, fs::Permissions::from_mode(0o755)) {
-            let _ = fs::remove_file(&tmp_path);
-            return Err(format!("chmod failed: {e}"));
-        }
-    }
-
-    Ok(DownloadedUpdate {
-        current_exe,
-        tmp_path: Some(tmp_path),
-    })
+    let staging = UpdateStaging::create(parent)?;
+    let path = staging.0.join("herdr");
+    release::download(release, &path)?;
+    fs::set_permissions(&path, fs::Permissions::from_mode(0o755))
+        .map_err(|err| format!("could not make downloaded Herdr executable: {err}"))?;
+    Ok(staging)
 }
 
 #[cfg(not(windows))]
-fn install_downloaded_update(mut update: DownloadedUpdate) -> Result<(), String> {
-    let tmp_path = update
-        .tmp_path
-        .take()
-        .ok_or("downloaded update temp file is missing")?;
-
-    // Atomic replace — rename over the current binary.
-    // On Linux, the running process keeps its fd to the old inode.
-    // Next launch picks up the new file.
-    if let Err(e) = fs::rename(&tmp_path, &update.current_exe) {
-        let _ = fs::remove_file(&tmp_path);
-        return Err(format!("failed to replace binary: {e}"));
-    }
-
-    Ok(())
+fn install_downloaded_update(staged: &Path, current_exe: &Path) -> Result<(), String> {
+    fs::rename(staged, current_exe).map_err(|err| format!("failed to replace binary: {err}"))
 }
 
 pub(crate) const WINDOWS_INSTALLER: &str = include_str!("../distribution/install.ps1");
 
 #[cfg(windows)]
-struct DownloadedWindowsUpdate {
-    package_path: PathBuf,
-    installer_path: PathBuf,
-}
-
-#[cfg(windows)]
-impl Drop for DownloadedWindowsUpdate {
-    fn drop(&mut self) {
-        let _ = fs::remove_file(&self.package_path);
-        let _ = fs::remove_file(&self.installer_path);
-    }
-}
-
-#[cfg(windows)]
-fn download_windows_update(release: &ReleaseInfo) -> Result<DownloadedWindowsUpdate, String> {
-    let expected_sha256 = release
-        .sha256
-        .as_deref()
-        .ok_or("Windows update asset is missing a SHA-256 checksum")?;
-    let stem = format!("herdr-update-{}", std::process::id());
-    let update = DownloadedWindowsUpdate {
-        package_path: env::temp_dir().join(format!("{stem}.{}", release.package_format)),
-        installer_path: env::temp_dir().join(format!("{stem}.ps1")),
-    };
-    fs::write(&update.installer_path, WINDOWS_INSTALLER)
+fn install_windows_update_with_installer(release: &ReleaseInfo) -> Result<(), String> {
+    let staging = UpdateStaging::create(&env::temp_dir())?;
+    let package = staging.0.join("herdr-windows-x86_64.zip");
+    let installer = staging.0.join("install.ps1");
+    release::download(&release.asset, &package)?;
+    fs::write(&installer, WINDOWS_INSTALLER)
         .map_err(|err| format!("failed to prepare Windows installer: {err}"))?;
 
-    let status = crate::noninteractive_process::curl_command()
-        .args(["-sfL", "--max-time", "120", "-o"])
-        .arg(&update.package_path)
-        .arg(&release.download_url)
-        .status()
-        .map_err(|err| format!("download failed: {err}"))?;
-    if !status.success() {
-        return Err("download failed".into());
-    }
-    crate::checksum::verify_sha256(&update.package_path, expected_sha256)
-        .map_err(|err| format!("downloaded update checksum verification failed: {err}"))?;
-    tracing::info!(sha256 = %expected_sha256, "downloaded update checksum verified");
-
-    Ok(update)
-}
-
-#[cfg(windows)]
-fn install_windows_update_with_installer(
-    release: &ReleaseInfo,
-    update: &DownloadedWindowsUpdate,
-) -> Result<(), String> {
-    let expected_sha256 = release
-        .sha256
-        .as_deref()
-        .ok_or("Windows update asset is missing a SHA-256 checksum")?;
-    let mut command = Command::new("powershell");
-    command
+    let status = Command::new("powershell")
         .args(["-NoProfile", "-ExecutionPolicy", "Bypass", "-File"])
-        .arg(&update.installer_path)
-        .args(["-Channel", release.channel.as_str(), "-LocalPackagePath"])
-        .arg(&update.package_path)
+        .arg(&installer)
+        .args(["-Channel", "stable", "-LocalPackagePath"])
+        .arg(&package)
         .args([
             "-LocalPackageFormat",
-            &release.package_format,
+            "zip",
             "-LocalPackageIdentity",
             release.label(),
             "-LocalPackageSha256",
-            expected_sha256,
+            &release.asset.sha256,
+            "-LocalPackageCommit",
+            &release.asset.commit,
         ])
-        // Drop any inherited PSModulePath. When herdr is launched from
-        // PowerShell 7, its Core module paths come first and Windows
-        // PowerShell 5.1 (this `powershell`) fails to autoload cmdlets like
-        // Get-FileHash. Removing it lets 5.1 compute its own default path.
-        // See PowerShell/PowerShell#8635.
-        .env_remove("PSModulePath");
-    let status = command
+        // Windows PowerShell 5.1 needs its own module paths, even when launched from pwsh.
+        .env_remove("PSModulePath")
         .status()
         .map_err(|err| format!("failed to run Windows installer: {err}"))?;
-
     if !status.success() {
         return Err(format!("Windows installer failed with status {status}"));
     }
-
     Ok(())
 }
 
@@ -1114,7 +596,7 @@ pub(crate) fn parse_self_update_args(args: &[String]) -> Result<SelfUpdateOption
         match arg.as_str() {
             "--handoff" => options.live_handoff = true,
             "--help" | "-h" => {
-                return Err("usage: herdr update [--handoff]".to_string());
+                return Err("usage: herdr update [--handoff]\nInstall a stable Herdr UD release from Unique-Divine/dotfiles.".to_string());
             }
             _ => return Err(format!("unknown update option: {arg}")),
         }
@@ -1881,96 +1363,8 @@ fn print_running_session_update_outcomes(
 // Installation manager detection
 // ---------------------------------------------------------------------------
 
-pub(crate) fn update_install_command() -> &'static str {
-    if is_homebrew_managed_install() {
-        HOMEBREW_UPDATE_COMMAND
-    } else if is_mise_managed_install() {
-        MISE_UPDATE_COMMAND
-    } else if is_nix_managed_install() {
-        NIX_UPDATE_COMMAND
-    } else {
-        HERDR_UPDATE_COMMAND
-    }
-}
-
 pub(crate) fn update_install_instruction(install_command: &str) -> String {
-    match install_command {
-        HERDR_UPDATE_COMMAND => {
-            "detach, run `herdr update`, then run Herdr again to reconnect".to_string()
-        }
-        HOMEBREW_UPDATE_COMMAND => {
-            "detach, run `brew update && brew upgrade herdr`, then run Herdr again to reconnect"
-                .to_string()
-        }
-        MISE_UPDATE_COMMAND => {
-            "detach, run `mise upgrade herdr`, then run Herdr again to reconnect".to_string()
-        }
-        NIX_UPDATE_COMMAND => {
-            "detach, update through Nix, then run Herdr again to reconnect".to_string()
-        }
-        command => format!("detach, run `{command}`, then run Herdr again to reconnect"),
-    }
-}
-
-fn is_homebrew_managed_install() -> bool {
-    let Ok(current_exe) = env::current_exe() else {
-        return false;
-    };
-
-    is_homebrew_managed_exe_path_following_links(&current_exe)
-}
-
-fn is_nix_managed_install() -> bool {
-    let Ok(current_exe) = env::current_exe() else {
-        return false;
-    };
-
-    is_nix_store_exe_path_following_links(&current_exe)
-}
-
-fn is_mise_managed_install() -> bool {
-    let Ok(current_exe) = env::current_exe() else {
-        return false;
-    };
-
-    is_mise_managed_exe_path_following_links(&current_exe)
-}
-
-pub(crate) fn preview_channel_rejection_for_current_install() -> Option<&'static str> {
-    let Ok(current_exe) = env::current_exe() else {
-        return None;
-    };
-
-    preview_channel_rejection_for_exe_path(&current_exe)
-}
-
-pub(crate) fn package_manager_channel_update_guidance_for_current_install() -> Option<&'static str>
-{
-    if is_homebrew_managed_install() {
-        Some("Use `brew update && brew upgrade herdr` to update Homebrew installs.")
-    } else if is_mise_managed_install() {
-        Some("Use `mise upgrade herdr` to update mise installs.")
-    } else if is_nix_managed_install() {
-        Some("Update through Nix to update Nix-managed Herdr installs.")
-    } else {
-        None
-    }
-}
-
-fn preview_channel_rejection_for_exe_path(path: &Path) -> Option<&'static str> {
-    if is_homebrew_managed_exe_path_following_links(path) {
-        Some(
-            "preview channel is only available for direct Herdr installs; Homebrew installs update through `brew update && brew upgrade herdr`",
-        )
-    } else if is_mise_managed_exe_path_following_links(path) {
-        Some(
-            "preview channel is only available for direct Herdr installs; mise installs update through `mise upgrade herdr`",
-        )
-    } else if is_nix_store_exe_path_following_links(path) {
-        Some("preview channel is only available for direct Herdr installs; Nix installs update through Nix")
-    } else {
-        None
-    }
+    format!("detach, run `{install_command}`, then run Herdr again to reconnect")
 }
 
 #[cfg(unix)]
@@ -1985,6 +1379,7 @@ pub(crate) fn is_package_manager_managed_exe_path(_path: &Path) -> bool {
     false
 }
 
+#[cfg(unix)]
 fn is_homebrew_managed_exe_path_following_links(path: &Path) -> bool {
     if is_homebrew_managed_exe_path(path) {
         return true;
@@ -1994,6 +1389,7 @@ fn is_homebrew_managed_exe_path_following_links(path: &Path) -> bool {
         .is_ok_and(|path| is_homebrew_managed_exe_path(&path))
 }
 
+#[cfg(unix)]
 fn is_nix_store_exe_path_following_links(path: &Path) -> bool {
     if is_nix_store_exe_path(path) {
         return true;
@@ -2003,6 +1399,7 @@ fn is_nix_store_exe_path_following_links(path: &Path) -> bool {
         .is_ok_and(|path| is_nix_store_exe_path(&path))
 }
 
+#[cfg(unix)]
 fn is_mise_managed_exe_path_following_links(path: &Path) -> bool {
     if is_mise_managed_exe_path(path) {
         return true;
@@ -2012,14 +1409,17 @@ fn is_mise_managed_exe_path_following_links(path: &Path) -> bool {
         .is_ok_and(|path| is_mise_managed_exe_path(&path))
 }
 
+#[cfg(unix)]
 fn is_nix_store_exe_path(path: &Path) -> bool {
     path.starts_with("/nix/store")
 }
 
+#[cfg(unix)]
 fn is_mise_managed_exe_path(path: &Path) -> bool {
     mise_install_root(path).is_some()
 }
 
+#[cfg(unix)]
 fn mise_install_root(path: &Path) -> Option<PathBuf> {
     if let Some(root) = mise_install_root_under_configured_installs_dir(path) {
         return Some(root);
@@ -2028,6 +1428,7 @@ fn mise_install_root(path: &Path) -> Option<PathBuf> {
     mise_install_root_under_named_installs_dir(path)
 }
 
+#[cfg(unix)]
 fn mise_install_root_under_configured_installs_dir(path: &Path) -> Option<PathBuf> {
     let installs_dir = env::var_os(MISE_INSTALLS_DIR_ENV)
         .map(PathBuf::from)
@@ -2037,6 +1438,7 @@ fn mise_install_root_under_configured_installs_dir(path: &Path) -> Option<PathBu
     paths_match(tool_dir.parent()?, &installs_dir).then_some(version_dir.to_path_buf())
 }
 
+#[cfg(unix)]
 fn mise_install_root_under_named_installs_dir(path: &Path) -> Option<PathBuf> {
     let version_dir = mise_tool_version_dir(path)?;
     let tool_dir = version_dir.parent()?;
@@ -2047,6 +1449,7 @@ fn mise_install_root_under_named_installs_dir(path: &Path) -> Option<PathBuf> {
     Some(version_dir.to_path_buf())
 }
 
+#[cfg(unix)]
 fn mise_tool_version_dir(path: &Path) -> Option<&Path> {
     if path.file_name()? != "herdr" {
         return None;
@@ -2063,6 +1466,7 @@ fn mise_tool_version_dir(path: &Path) -> Option<&Path> {
     Some(version_dir)
 }
 
+#[cfg(unix)]
 fn paths_match(left: &Path, right: &Path) -> bool {
     if left == right {
         return true;
@@ -2077,10 +1481,12 @@ fn paths_match(left: &Path, right: &Path) -> bool {
     left == right
 }
 
+#[cfg(unix)]
 fn is_homebrew_managed_exe_path(path: &Path) -> bool {
     homebrew_cellar_keg_root(path).is_some()
 }
 
+#[cfg(unix)]
 fn homebrew_cellar_keg_root(path: &Path) -> Option<PathBuf> {
     if path.file_name()? != "herdr" {
         return None;
@@ -2107,46 +1513,20 @@ fn homebrew_cellar_keg_root(path: &Path) -> Option<PathBuf> {
 
 /// Manual self-update command (`herdr update`).
 pub fn self_update(options: SelfUpdateOptions) -> Result<Version, String> {
-    let channel = UpdateChannel::configured();
-
-    if is_homebrew_managed_install() {
-        if channel == UpdateChannel::Preview {
-            return Err(
-                "self-update is disabled for Homebrew installs; preview is only available for direct Herdr installs".into(),
-            );
-        }
+    let current_exe =
+        env::current_exe().map_err(|err| format!("can't find current binary: {err}"))?;
+    if is_package_manager_managed_exe_path(&current_exe) {
         return Err(format!(
-            "self-update is disabled for Homebrew installs; run `{HOMEBREW_UPDATE_COMMAND}`"
+            "self-update is disabled for package-managed executables at {}; install Herdr UD from https://github.com/{}/releases",
+            current_exe.display(), crate::build_info::SOURCE,
         ));
-    }
-
-    if is_mise_managed_install() {
-        if channel == UpdateChannel::Preview {
-            return Err(
-                "self-update is disabled for mise installs; preview is only available for direct Herdr installs".into(),
-            );
-        }
-        return Err(format!(
-            "self-update is disabled for mise installs; run `{MISE_UPDATE_COMMAND}`"
-        ));
-    }
-
-    if is_nix_managed_install() {
-        if channel == UpdateChannel::Preview {
-            return Err(
-                "self-update is disabled for Nix installs; preview is only available for direct Herdr installs".into(),
-            );
-        }
-        return Err(
-            "self-update is disabled for Nix installs; update with `nix profile upgrade` or update the flake input that provides Herdr".into(),
-        );
     }
 
     if running_inside_herdr() {
         return Err("run `herdr update` outside herdr after detaching from the session".into());
     }
 
-    eprintln!("checking {} channel for updates...", channel.as_str());
+    eprintln!("checking Dotfiles for stable Herdr UD updates...");
 
     let current = Version::current();
 
@@ -2158,28 +1538,12 @@ pub fn self_update(options: SelfUpdateOptions) -> Result<Version, String> {
         }
     };
 
-    if let Some(commit) = &release.commit {
-        tracing::info!(commit = %commit, build_id = ?release.build_id, "selected preview update build");
-    }
-    if let Err(e) = crate::release_notes::save_pending(release.label(), &release.notes_body) {
-        tracing::warn!("failed to save pending release notes: {e}");
-    }
-
     #[cfg(windows)]
     {
         let _ = options;
-
-        eprintln!(
-            "installing {} with the Windows installer...",
-            release.label()
-        );
-        if let Some(sha256) = &release.sha256 {
-            tracing::debug!(sha256 = %sha256, "selected Windows update asset has checksum");
-        }
-        eprintln!("downloading {}...", release.label());
-        let downloaded_update = download_windows_update(&release)?;
-        eprintln!("downloaded {}", release.label());
-        install_windows_update_with_installer(&release, &downloaded_update)?;
+        eprintln!("downloading and installing {}...", release.label());
+        install_windows_update_with_installer(&release)?;
+        save_release_notes(&release);
         let updated_exe = windows_installed_herdr_exe_path()?;
         eprintln!("installed {}", release.label());
         print_outdated_integration_notice_with_updated_binary(&updated_exe);
@@ -2191,15 +1555,17 @@ pub fn self_update(options: SelfUpdateOptions) -> Result<Version, String> {
     }
 
     #[cfg(not(windows))]
-    {
+    let release = {
+        let mut release = release;
+        eprintln!("downloading {}...", release.label());
+        let staging = download_update(&current_exe, &release.asset)?;
+        let staged = staging.0.join("herdr");
+        verify_candidate(&staged, &mut release)?;
+        eprintln!("downloaded and verified {}", release.label());
+
         let running_server_plans = plan_running_server_updates(&release)?;
         let server_update_decisions =
             confirm_running_server_update_action(running_server_plans, &release, options)?;
-
-        eprintln!("downloading {}...", release.label());
-        let downloaded_update = download_update(&release)?;
-        let updated_exe = downloaded_update.current_exe.clone();
-        eprintln!("downloaded {}", release.label());
         if !options.live_handoff
             && !prompt_to_complete_plain_update(&server_update_decisions, &release)?
         {
@@ -2207,7 +1573,8 @@ pub fn self_update(options: SelfUpdateOptions) -> Result<Version, String> {
             eprintln!("Stop running Herdr sessions when ready, then run `herdr update` again.");
             return Ok(current);
         }
-        install_downloaded_update(downloaded_update)?;
+        install_downloaded_update(&staged, &current_exe)?;
+        save_release_notes(&release);
         eprintln!("installed {}", release.label());
         let server_update_decisions = if options.live_handoff {
             server_update_decisions
@@ -2216,14 +1583,15 @@ pub fn self_update(options: SelfUpdateOptions) -> Result<Version, String> {
         };
         let server_update_outcomes = apply_running_session_update_decisions(
             &release,
-            &updated_exe,
+            &current_exe,
             server_update_decisions,
         )?;
-        print_outdated_integration_notice_with_updated_binary(&updated_exe);
+        print_outdated_integration_notice_with_updated_binary(&current_exe);
 
         print_running_session_update_outcomes(&server_update_outcomes, &release);
         print_saved_machine_update_notice();
-    }
+        release
+    };
 
     Ok(release.version)
 }
@@ -2362,32 +1730,9 @@ pub fn auto_update(events: tokio::sync::mpsc::Sender<crate::events::AppEvent>) {
             }
             let _ = events.blocking_send(crate::events::AppEvent::UpdateReady {
                 version: version.to_string(),
-                install_command: update_install_command().to_string(),
+                install_command: HERDR_UPDATE_COMMAND.to_string(),
             });
         }
-        return;
-    }
-
-    let configured_channel = UpdateChannel::configured();
-    if is_homebrew_managed_install() {
-        if configured_channel == UpdateChannel::Preview {
-            crate::logging::update_check_failed(
-                "preview channel is not available for Homebrew installs",
-            );
-            return;
-        }
-        auto_update_homebrew(events);
-        return;
-    }
-
-    if is_mise_managed_install() && configured_channel == UpdateChannel::Preview {
-        crate::logging::update_check_failed("preview channel is not available for mise installs");
-        return;
-    }
-
-    let nix_managed_install = is_nix_managed_install();
-    if nix_managed_install && configured_channel == UpdateChannel::Preview {
-        crate::logging::update_check_failed("preview channel is not available for Nix installs");
         return;
     }
 
@@ -2401,15 +1746,7 @@ pub fn auto_update(events: tokio::sync::mpsc::Sender<crate::events::AppEvent>) {
     };
 
     crate::logging::update_available(release.label());
-    tracing::info!(
-        "new {} build available at {}",
-        release.channel.as_str(),
-        release.download_url
-    );
-
-    if let Err(e) = crate::release_notes::save_pending(release.label(), &release.notes_body) {
-        tracing::warn!("failed to save pending release notes: {e}");
-    }
+    save_release_notes(&release);
 
     tracing::info!(
         "auto-update check: {} available, waiting for explicit install",
@@ -2419,86 +1756,15 @@ pub fn auto_update(events: tokio::sync::mpsc::Sender<crate::events::AppEvent>) {
     // Notify the TUI — blocking_send is safe from a std::thread
     let _ = events.blocking_send(crate::events::AppEvent::UpdateReady {
         version: release.label().to_string(),
-        install_command: update_install_command().to_string(),
+        install_command: HERDR_UPDATE_COMMAND.to_string(),
     });
 }
 
-fn auto_update_homebrew(events: tokio::sync::mpsc::Sender<crate::events::AppEvent>) {
-    let version = match check_homebrew_latest() {
-        Ok(Some(version)) => version,
-        Ok(None) => return,
-        Err(err) => {
-            crate::logging::update_check_failed(&err);
-            return;
-        }
-    };
-
-    crate::logging::update_available(&version.to_string());
-    let notes_body = homebrew_release_notes_body(&version);
-    if let Err(e) = crate::release_notes::save_pending(&version.to_string(), &notes_body) {
-        tracing::warn!("failed to save pending release notes: {e}");
+fn save_release_notes(release: &ReleaseInfo) {
+    if let Err(err) = crate::release_notes::save_pending(release.label(), &release.notes_body) {
+        tracing::warn!("failed to save Herdr UD release notes: {err}");
     }
-
-    tracing::info!(
-        "auto-update check: v{} available through Homebrew, waiting for explicit install",
-        version
-    );
-
-    let _ = events.blocking_send(crate::events::AppEvent::UpdateReady {
-        version: version.to_string(),
-        install_command: HOMEBREW_UPDATE_COMMAND.to_string(),
-    });
 }
-
-fn homebrew_release_notes_body(version: &Version) -> String {
-    let manifest = fetch_update_manifest().ok();
-    homebrew_release_notes_body_from_manifest(version, manifest.as_ref())
-}
-
-fn homebrew_release_notes_body_from_manifest(
-    version: &Version,
-    manifest: Option<&UpdateManifest>,
-) -> String {
-    if let Some(metadata) = manifest.and_then(|manifest| manifest.metadata_for_version(version)) {
-        let notes_body = metadata.notes_body();
-        if !notes_body.is_empty() {
-            handle_manifest_announcement(&version.to_string(), metadata.announcement.as_ref());
-            return notes_body;
-        }
-    }
-
-    format!("### Changed\n- v{version} is available through Homebrew.")
-}
-
-// ---------------------------------------------------------------------------
-// Helpers
-// ---------------------------------------------------------------------------
-
-fn platform_target() -> (&'static str, &'static str) {
-    let os = if cfg!(target_os = "linux") {
-        "linux"
-    } else if cfg!(target_os = "macos") {
-        "macos"
-    } else if cfg!(target_os = "windows") {
-        "windows"
-    } else {
-        "unknown"
-    };
-
-    let arch = if cfg!(target_arch = "x86_64") {
-        "x86_64"
-    } else if cfg!(target_arch = "aarch64") {
-        "aarch64"
-    } else {
-        "unknown"
-    };
-
-    (os, arch)
-}
-
-// ---------------------------------------------------------------------------
-// Tests
-// ---------------------------------------------------------------------------
 
 #[cfg(all(test, unix))]
 mod tests {
@@ -2670,15 +1936,15 @@ mod tests {
         ReleaseInfo {
             version: Version::parse(version).unwrap(),
             identity: version.to_string(),
-            channel: UpdateChannel::Stable,
-            build_id: None,
-            commit: None,
             target_protocol,
             target_endpoint_generation: Some(
                 crate::protocol::endpoint::ENDPOINT_PROTOCOL_GENERATION,
             ),
-            download_url: "https://example.com/herdr".to_string(),
-            sha256: None,
+            asset: release::ReleaseAsset {
+                url: String::new(),
+                sha256: String::new(),
+                commit: String::new(),
+            },
             notes_body: "### Changed\n- One".to_string(),
         }
     }
@@ -2867,105 +2133,10 @@ mod tests {
     }
 
     #[test]
-    fn preview_channel_is_rejected_for_package_manager_paths() {
-        let homebrew = Path::new("/opt/homebrew/Cellar/herdr/0.6.6/bin/herdr");
-        let mise = Path::new("/home/user/.local/share/mise/installs/herdr/0.6.6/bin/herdr");
-        let nix = Path::new("/nix/store/abc123-herdr-0.6.6/bin/herdr");
-        let direct = Path::new("/home/user/.local/bin/herdr");
-
-        assert!(preview_channel_rejection_for_exe_path(homebrew)
-            .is_some_and(|message| message.contains("Homebrew")));
-        assert!(preview_channel_rejection_for_exe_path(mise)
-            .is_some_and(|message| message.contains("mise")));
-        assert!(preview_channel_rejection_for_exe_path(nix)
-            .is_some_and(|message| message.contains("Nix")));
-        assert!(preview_channel_rejection_for_exe_path(direct).is_none());
-    }
-
-    #[test]
     fn non_nix_store_path_is_not_detected() {
         let path = Path::new("/usr/local/bin/herdr");
 
         assert!(!is_nix_store_exe_path(path));
-    }
-
-    #[test]
-    fn parse_homebrew_formula_stable_version_reads_versions_stable() {
-        let version = parse_homebrew_formula_stable_version(
-            br#"{"versions":{"stable":"0.5.10","head":"HEAD","bottle":true}}"#,
-        )
-        .unwrap();
-
-        assert_eq!(version, Version::parse("0.5.10").unwrap());
-    }
-
-    #[test]
-    fn homebrew_formula_update_uses_formula_stable_not_manifest_latest() {
-        let current = Version::parse("0.6.1").unwrap();
-        let update = homebrew_update_from_formula_json(
-            br#"{"versions":{"stable":"0.6.2","head":"HEAD","bottle":true}}"#,
-            &current,
-        )
-        .unwrap();
-
-        assert_eq!(update, Some(Version::parse("0.6.2").unwrap()));
-    }
-
-    #[test]
-    fn homebrew_formula_update_ignores_versions_that_are_not_newer() {
-        let current = Version::parse("0.6.2").unwrap();
-        let update = homebrew_update_from_formula_json(
-            br#"{"versions":{"stable":"0.6.2","head":"HEAD","bottle":true}}"#,
-            &current,
-        )
-        .unwrap();
-
-        assert_eq!(update, None);
-    }
-
-    #[test]
-    fn homebrew_release_notes_use_package_manager_guidance() {
-        let body =
-            homebrew_release_notes_body_from_manifest(&Version::parse("0.6.3").unwrap(), None);
-
-        assert_eq!(body, "### Changed\n- v0.6.3 is available through Homebrew.");
-    }
-
-    #[test]
-    fn homebrew_release_notes_can_use_manifest_metadata() {
-        let manifest: UpdateManifest = serde_json::from_str(
-            r####"{
-                "version": "0.6.3",
-                "protocol": 10,
-                "notes": "### Fixed\n- Brew notes",
-                "assets": {
-                    "linux-x86_64": "https://example.com/herdr-linux-x86_64"
-                }
-            }"####,
-        )
-        .unwrap();
-        let body = homebrew_release_notes_body_from_manifest(
-            &Version::parse("0.6.3").unwrap(),
-            Some(&manifest),
-        );
-
-        assert_eq!(body, "### Fixed\n- Brew notes");
-    }
-
-    #[test]
-    fn update_install_instruction_distinguishes_install_from_restart() {
-        assert_eq!(
-            update_install_instruction(HERDR_UPDATE_COMMAND),
-            "detach, run `herdr update`, then run Herdr again to reconnect"
-        );
-        assert_eq!(
-            update_install_instruction(HOMEBREW_UPDATE_COMMAND),
-            "detach, run `brew update && brew upgrade herdr`, then run Herdr again to reconnect"
-        );
-        assert_eq!(
-            update_install_instruction(MISE_UPDATE_COMMAND),
-            "detach, run `mise upgrade herdr`, then run Herdr again to reconnect"
-        );
     }
 
     #[test]
@@ -3055,6 +2226,7 @@ mod tests {
                 surface_interest: true,
                 health_check: true,
                 ssh_agent_registration: false,
+                agent_prompt_guard: false,
             }),
         };
         let missing_baseline = crate::api::RuntimeStatus {
@@ -3080,7 +2252,7 @@ mod tests {
 
         let unknown_release = ReleaseInfo {
             target_endpoint_generation: None,
-            ..release.clone()
+            ..fake_release("0.5.6", Some(4))
         };
         assert!(update_requires_server_restart(
             &compatible,
@@ -3130,6 +2302,7 @@ mod tests {
                     surface_interest: true,
                     health_check: true,
                     ssh_agent_registration: false,
+                    agent_prompt_guard: false,
                 }),
             },
         };
@@ -3319,15 +2492,15 @@ mod tests {
         let release = ReleaseInfo {
             version: Version::parse("0.5.6").unwrap(),
             identity: "0.5.6".to_string(),
-            channel: UpdateChannel::Stable,
-            build_id: None,
-            commit: None,
             target_protocol: Some(3),
             target_endpoint_generation: Some(
                 crate::protocol::endpoint::ENDPOINT_PROTOCOL_GENERATION,
             ),
-            download_url: "https://example.com/herdr".to_string(),
-            sha256: None,
+            asset: release::ReleaseAsset {
+                url: String::new(),
+                sha256: String::new(),
+                commit: String::new(),
+            },
             notes_body: "### Changed\n- One".to_string(),
         };
         let plan = RunningServerUpdatePlan {
@@ -3389,6 +2562,7 @@ mod tests {
                     surface_interest: true,
                     health_check: true,
                     ssh_agent_registration: false,
+                    agent_prompt_guard: false,
                 }),
             },
         };
@@ -3504,15 +2678,15 @@ mod tests {
         let release = ReleaseInfo {
             version: Version::parse("9.8.7").unwrap(),
             identity: "9.8.7".to_string(),
-            channel: UpdateChannel::Stable,
-            build_id: None,
-            commit: None,
             target_protocol: Some(77),
             target_endpoint_generation: Some(
                 crate::protocol::endpoint::ENDPOINT_PROTOCOL_GENERATION,
             ),
-            download_url: "https://example.com/herdr".to_string(),
-            sha256: None,
+            asset: release::ReleaseAsset {
+                url: String::new(),
+                sha256: String::new(),
+                commit: String::new(),
+            },
             notes_body: "### Changed\n- One".to_string(),
         };
 
@@ -3607,415 +2781,5 @@ mod tests {
     fn current_version_parses() {
         let v = Version::current();
         assert!(v.major < 100);
-    }
-
-    #[test]
-    fn platform_target_is_known() {
-        let (os, arch) = platform_target();
-        assert!(os == "linux" || os == "macos", "os: {os}");
-        assert!(arch == "x86_64" || arch == "aarch64", "arch: {arch}");
-    }
-
-    #[test]
-    fn update_manifest_deserializes() {
-        let json = "{\n\
-            \"version\": \"0.2.0\",\n\
-            \"protocol\": 4,\n\
-            \"endpoint_generation\": 1,\n\
-            \"notes\": \"### Changed\\n- One\",\n\
-            \"announcement\": {\n\
-                \"id\": \"keymap-v2\",\n\
-                \"title\": \"Keymap changes\",\n\
-                \"body\": \"### Heads up\\n- Defaults changed\"\n\
-            },\n\
-            \"assets\": {\n\
-                \"linux-x86_64\": \"https://example.com/herdr-linux-x86_64\",\n\
-                \"macos-aarch64\": \"https://example.com/herdr-macos-aarch64\"\n\
-            }\n\
-        }";
-        let manifest: UpdateManifest = serde_json::from_str(json).unwrap();
-        assert_eq!(manifest.version, "0.2.0");
-        assert_eq!(manifest.protocol, Some(4));
-        assert_eq!(manifest.endpoint_generation, Some(1));
-        assert_eq!(manifest.assets.len(), 2);
-        assert_eq!(
-            manifest
-                .metadata_for_version(&Version::parse("0.2.0").unwrap())
-                .expect("metadata")
-                .notes_body(),
-            "### Changed\n- One"
-        );
-        assert_eq!(
-            manifest
-                .announcement
-                .as_ref()
-                .and_then(|announcement| announcement.get("id"))
-                .and_then(serde_json::Value::as_str),
-            Some("keymap-v2")
-        );
-        assert_eq!(
-            manifest.download_url_for("linux", "x86_64").as_deref(),
-            Some("https://example.com/herdr-linux-x86_64")
-        );
-    }
-
-    #[test]
-    fn update_manifest_reads_archived_release_metadata() {
-        let json = r####"{
-            "version": "0.3.0",
-            "protocol": 4,
-            "notes": "### Changed\n- Three",
-            "assets": {
-                "linux_x86_64": "https://example.com/unused"
-            },
-            "releases": {
-                "0.2.0": {
-                    "notes": "### Changed\n- Two",
-                    "announcement": {
-                        "id": "two",
-                        "title": "Two",
-                        "body": "### Two"
-                    }
-                }
-            }
-        }"####;
-        let manifest: UpdateManifest = serde_json::from_str(json).unwrap();
-        let version = Version::parse("0.2.0").unwrap();
-        let metadata = manifest.metadata_for_version(&version).expect("metadata");
-
-        assert_eq!(metadata.notes_body(), "### Changed\n- Two");
-        assert_eq!(
-            metadata
-                .announcement
-                .as_ref()
-                .and_then(|announcement| announcement.get("id"))
-                .and_then(serde_json::Value::as_str),
-            Some("two")
-        );
-    }
-
-    #[test]
-    fn update_manifest_root_metadata_wins_for_latest_version() {
-        let json = r####"{
-            "version": "0.3.0",
-            "protocol": 4,
-            "notes": "### Changed\n- Root",
-            "announcement": {
-                "id": "root",
-                "title": "Root",
-                "body": "### Root"
-            },
-            "assets": {
-                "linux_x86_64": "https://example.com/unused"
-            },
-            "releases": {
-                "0.3.0": {
-                    "notes": "### Changed\n- Stale",
-                    "announcement": {
-                        "id": "stale",
-                        "title": "Stale",
-                        "body": "### Stale"
-                    }
-                }
-            }
-        }"####;
-        let manifest: UpdateManifest = serde_json::from_str(json).unwrap();
-        let version = Version::parse("0.3.0").unwrap();
-        let metadata = manifest.metadata_for_version(&version).expect("metadata");
-
-        assert_eq!(metadata.notes_body(), "### Changed\n- Root");
-        assert_eq!(
-            metadata
-                .announcement
-                .as_ref()
-                .and_then(|announcement| announcement.get("id"))
-                .and_then(serde_json::Value::as_str),
-            Some("root")
-        );
-    }
-
-    #[test]
-    fn update_manifest_ignores_malformed_releases_container() {
-        let json = r####"{
-            "version": "0.3.0",
-            "protocol": 4,
-            "notes": "### Changed\n- Root",
-            "assets": {
-                "linux_x86_64": "https://example.com/unused"
-            },
-            "releases": []
-        }"####;
-        let manifest: UpdateManifest = serde_json::from_str(json).unwrap();
-
-        assert!(manifest.releases.is_empty());
-        assert_eq!(
-            manifest
-                .metadata_for_version(&Version::parse("0.3.0").unwrap())
-                .expect("metadata")
-                .notes_body(),
-            "### Changed\n- Root"
-        );
-    }
-
-    #[test]
-    fn update_manifest_requires_notes_field() {
-        let json = r#"{
-            "version": "0.2.0",
-            "assets": {
-                "linux-x86_64": "https://example.com/herdr-linux-x86_64"
-            }
-        }"#;
-
-        assert!(serde_json::from_str::<UpdateManifest>(json).is_err());
-    }
-
-    #[test]
-    fn stable_update_requires_asset_checksum() {
-        let (os, arch) = platform_target();
-        let asset_key = format!("{os}-{arch}");
-        let json = format!(
-            r####"{{
-                "version": "99.99.99",
-                "notes": "### Changed\n- One",
-                "assets": {{
-                    "{asset_key}": "https://example.com/herdr"
-                }}
-            }}"####
-        );
-        let manifest: UpdateManifest = serde_json::from_str(&json).unwrap();
-
-        assert!(release_info_from_manifest(&manifest)
-            .unwrap_err()
-            .contains("missing a SHA-256 checksum"));
-    }
-
-    #[test]
-    fn invalid_manifest_announcement_does_not_block_release_info() {
-        let (os, arch) = platform_target();
-        let asset_key = format!("{os}-{arch}");
-        let json = format!(
-            r####"{{
-                "version": "99.99.99",
-                "protocol": 4,
-                "notes": "### Changed\n- One",
-                "announcement": {{
-                    "id": 123,
-                    "title": "Keymap changes",
-                    "body": "### Heads up\n- Defaults changed"
-                }},
-                "assets": {{
-                    "{asset_key}": {{
-                        "url": "https://example.com/herdr",
-                        "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
-                    }}
-                }}
-            }}"####
-        );
-
-        let manifest: UpdateManifest = serde_json::from_str(&json).unwrap();
-        handle_manifest_announcement(&manifest.version, manifest.announcement.as_ref());
-        let release = release_info_from_manifest(&manifest)
-            .unwrap()
-            .expect("release info");
-
-        assert_eq!(release.version, Version::parse("99.99.99").unwrap());
-        assert_eq!(release.download_url, "https://example.com/herdr");
-    }
-
-    #[test]
-    fn stable_channel_installs_stable_asset_when_current_binary_is_preview() {
-        let latest_stable = Version::parse("0.6.6").unwrap();
-        let installed_base = Version::parse("0.6.6").unwrap();
-        assert!(stable_channel_should_install(
-            &latest_stable,
-            &installed_base,
-            true
-        ));
-        assert!(!stable_channel_should_install(
-            &latest_stable,
-            &installed_base,
-            false
-        ));
-    }
-
-    #[test]
-    fn preview_manifest_reports_update_when_build_id_differs() {
-        let (os, arch) = platform_target();
-        let asset_key = format!("{os}-{arch}");
-        let json = format!(
-            r####"{{
-                "channel": "preview",
-                "base_version": "9.9.9",
-                "build_id": "2026-06-02-abcdef123456",
-                "commit": "abcdef1234567890",
-                "built_at": "2026-06-02T03:00:00Z",
-                "protocol": 77,
-                "notes": "### Fixed\n- One",
-                "assets": {{
-                    "{asset_key}": {{
-                        "url": "https://example.com/herdr-linux-x86_64",
-                        "sha256": "deadbeef"
-                    }}
-                }},
-                "builds": {{
-                    "2026-06-02-abcdef123456": {{
-                        "base_version": "9.9.9",
-                        "commit": "abcdef1234567890",
-                        "built_at": "2026-06-02T03:00:00Z",
-                        "protocol": 77,
-                        "assets": {{
-                            "{asset_key}": {{
-                                "url": "https://example.com/herdr-linux_x86_64",
-                                "sha256": "deadbeef"
-                            }}
-                        }}
-                    }}
-                }}
-            }}"####
-        );
-        let manifest: PreviewManifest = serde_json::from_str(&json).unwrap();
-
-        let release = release_info_from_preview_manifest(&manifest)
-            .unwrap()
-            .expect("preview update");
-
-        assert_eq!(release.channel, UpdateChannel::Preview);
-        assert_eq!(release.identity, "9.9.9-preview.2026-06-02-abcdef123456");
-        assert_eq!(release.target_protocol, Some(77));
-        assert_eq!(release.sha256.as_deref(), Some("deadbeef"));
-    }
-
-    #[test]
-    fn preview_windows_build_waits_for_first_stable_asset() {
-        let without_windows: UpdateManifest = serde_json::from_str(
-            r#"{"version":"9.9.9","notes":"notes","assets":{},"announcement":null}"#,
-        )
-        .unwrap();
-        assert!(first_windows_stable_is_pending(
-            &without_windows,
-            true,
-            true
-        ));
-        assert!(!first_windows_stable_is_pending(
-            &without_windows,
-            true,
-            false
-        ));
-        assert!(!first_windows_stable_is_pending(
-            &without_windows,
-            false,
-            true
-        ));
-
-        let with_windows: UpdateManifest = serde_json::from_str(
-            r#"{"version":"9.9.9","notes":"notes","assets":{"windows-x86_64":"https://example.com/herdr-windows-x86_64.zip"},"announcement":null}"#,
-        )
-        .unwrap();
-        assert!(!first_windows_stable_is_pending(&with_windows, true, true));
-    }
-
-    #[test]
-    fn checked_in_distribution_manifest_matches_update_schema() {
-        #[derive(Deserialize)]
-        struct LegacyUpdateManifest {
-            assets: BTreeMap<String, String>,
-        }
-
-        let json = include_str!("../distribution/latest.json");
-        let legacy: LegacyUpdateManifest = serde_json::from_str(json)
-            .expect("distribution/latest.json should keep legacy string asset URLs");
-        assert!(legacy.assets.len() >= 4);
-
-        let manifest: UpdateManifest = serde_json::from_str(json)
-            .expect("distribution/latest.json should match updater schema");
-
-        assert!(!manifest
-            .metadata_for_version(&Version::parse(&manifest.version).unwrap())
-            .expect("metadata")
-            .notes_body()
-            .is_empty());
-        // distribution/latest.json describes the latest released binaries, not the
-        // current unreleased checkout. Its protocol is updated by the release
-        // flow together with the release assets.
-        assert!(manifest.protocol.is_some());
-        assert!(manifest.assets.len() >= 4);
-        assert!(manifest.releases.contains_key(&manifest.version));
-
-        for target in [
-            "linux-x86_64",
-            "linux-aarch64",
-            "macos-x86_64",
-            "macos-aarch64",
-        ] {
-            let asset = manifest
-                .assets
-                .get(target)
-                .unwrap_or_else(|| panic!("missing asset URL for {target}"));
-            let url = &asset.url;
-            assert_eq!(
-                manifest.sha256.get(target).map(String::len),
-                Some(64),
-                "missing SHA-256 checksum for {target}"
-            );
-            assert!(
-                url.contains(&format!("/releases/download/v{}/", manifest.version)),
-                "unexpected release URL for {target}: {url}"
-            );
-            assert!(
-                url.ends_with(&format!("herdr-{target}")),
-                "unexpected asset name for {target}: {url}"
-            );
-        }
-
-        if let Some(windows) = manifest.assets.get("windows-x86_64") {
-            assert!(windows.url.ends_with("/herdr-windows-x86_64.zip"));
-            assert_eq!(
-                manifest.sha256.get("windows-x86_64").map(String::len),
-                Some(64),
-                "missing SHA-256 checksum for windows-x86_64"
-            );
-        }
-
-        for (version, release) in &manifest.releases {
-            let assets = release
-                .get("assets")
-                .and_then(serde_json::Value::as_object)
-                .unwrap_or_else(|| panic!("missing assets for release {version}"));
-            for target in [
-                "linux-x86_64",
-                "linux-aarch64",
-                "macos-x86_64",
-                "macos-aarch64",
-            ] {
-                let asset = assets
-                    .get(target)
-                    .cloned()
-                    .unwrap_or_else(|| panic!("missing asset URL for {version} {target}"));
-                let asset: AssetRef = serde_json::from_value(asset)
-                    .unwrap_or_else(|_| panic!("invalid asset for {version} {target}"));
-                let url = &asset.url;
-                assert!(
-                    url.contains(&format!("/releases/download/v{version}/")),
-                    "unexpected release URL for {version} {target}: {url}"
-                );
-                assert!(
-                    url.ends_with(&format!("herdr-{target}")),
-                    "unexpected asset name for {version} {target}: {url}"
-                );
-            }
-            if let Some(windows) = assets.get("windows-x86_64") {
-                let windows: AssetRef = serde_json::from_value(windows.clone())
-                    .unwrap_or_else(|_| panic!("invalid Windows asset for release {version}"));
-                assert!(windows.url.ends_with("/herdr-windows-x86_64.zip"));
-                let checksums = release
-                    .get("sha256")
-                    .and_then(serde_json::Value::as_object)
-                    .unwrap_or_else(|| panic!("missing checksums for release {version}"));
-                assert!(checksums
-                    .get("windows-x86_64")
-                    .and_then(serde_json::Value::as_str)
-                    .is_some_and(|value| value.len() == 64));
-            }
-        }
     }
 }

@@ -17,7 +17,8 @@ pub(crate) struct BuildInfo {
     pub upstream_commit: &'static str,
     pub update_provider: &'static str,
     pub update_command: Option<&'static str>,
-    pub upstream_update_commands: [&'static str; 2],
+    pub protocol: u32,
+    pub endpoint_generation: u32,
 }
 
 pub(crate) fn current() -> BuildInfo {
@@ -29,12 +30,9 @@ pub(crate) fn current() -> BuildInfo {
         upstream_baseline: UPSTREAM_BASELINE,
         upstream_commit: UPSTREAM_COMMIT,
         update_provider: "dotfiles",
-        update_command: if cfg!(windows) {
-            None
-        } else {
-            Some("just herdr-install")
-        },
-        upstream_update_commands: ["herdr update", "herdr channel set <stable|preview>"],
+        update_command: Some(crate::update::HERDR_UPDATE_COMMAND),
+        protocol: crate::protocol::PROTOCOL_VERSION,
+        endpoint_generation: crate::protocol::endpoint::ENDPOINT_PROTOCOL_GENERATION,
     }
 }
 
@@ -54,10 +52,6 @@ pub fn version() -> String {
             None => format!("{BASE_VERSION}-{channel}"),
         },
     }
-}
-
-pub fn is_preview() -> bool {
-    channel() == "preview"
 }
 
 fn non_empty(value: Option<&'static str>) -> Option<&'static str> {

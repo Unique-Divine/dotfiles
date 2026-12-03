@@ -177,10 +177,39 @@ pub struct AgentStartParams {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct AgentPromptParams {
-    pub target: String,
+    pub target: AgentPromptTarget,
     pub text: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub wait: Option<AgentPromptWaitOptions>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(untagged)]
+pub enum AgentPromptTarget {
+    Regular(String),
+    // An object keeps older servers from decoding this as an unguarded target.
+    Guarded(AgentPromptGuard),
+}
+
+impl From<String> for AgentPromptTarget {
+    fn from(target: String) -> Self {
+        Self::Regular(target)
+    }
+}
+
+impl From<&str> for AgentPromptTarget {
+    fn from(target: &str) -> Self {
+        Self::Regular(target.into())
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct AgentPromptGuard {
+    pub pane_id: String,
+    pub terminal_id: String,
+    pub agent: String,
+    pub chat_id: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]

@@ -103,7 +103,8 @@ test("platform selection", () => {
 })
 test("managed sync replaces stale or foreign files without reinstalling a match", async () => {
   const root = await temp()
-  const version = "0.9.7"
+  const { version } = parseArgs(["--sync"])
+  if (!version) throw new Error("Managed sync must select a release")
   const asset = platformAsset()
   const cacheRoot = join(root, "cache")
   const release = join(cacheRoot, "herdr-ud", version, asset)
@@ -124,7 +125,7 @@ test("managed sync replaces stale or foreign files without reinstalling a match"
     })
   for (const existing of [
     null,
-    versionScript("0.9.6"),
+    versionScript("0.9.8"),
     `${versionScript(version)}# same version from a different build\n`,
   ]) {
     if (existing !== null) {
@@ -266,9 +267,10 @@ test("prepare CLI records the candidate commit without publishing", async () => 
   expect(metadata.commit).toBe(commit.stdout.toString().trim())
   expect(Object.keys(metadata.assets)).toEqual(ASSETS)
   await verify(root, version, asset)
-  expect(await readFile(join(root, "build-info.md"), "utf8")).toContain(
-    metadata.commit,
-  )
+  const body = await readFile(join(root, "build-info.md"), "utf8")
+  expect(body).toContain(metadata.commit)
+  const note = Bun.file(new URL(`./notes/${version}.md`, import.meta.url))
+  if (await note.exists()) expect(body).toContain((await note.text()).trim())
 })
 test("just forwards flags", async () => {
   for (const args of [[], ["--ver", "source"], ["--get", "0.9.4"], ["--check"], ["--sync"]]) {
@@ -370,9 +372,10 @@ test("native release checks prepare all five assets while only tag pushes publis
   expect(native.jobs.build.steps.find((step: any) => step.uses === "dtolnay/rust-toolchain@stable").with.toolchain).toBe("1.96.1")
   expect(native.jobs.build.steps.find((step: any) => step.uses === "vercel-labs/setup-zig@v1.0.2").with.version).toBe("0.16.0")
   for (const name of ["prepare", "publish"]) {
-    expect(workflow.jobs[name].steps.find((step: any) => step.uses === "actions/checkout@v6").with.ref).toBe(
-      "${{ needs.validate.outputs.source_sha }}",
+    const checkout = workflow.jobs[name].steps.find(
+      (step: { uses?: string }) => step.uses?.startsWith("actions/checkout@"),
     )
+    expect(checkout?.with?.ref).toBe("${{ needs.validate.outputs.source_sha }}")
   }
   const prepareSteps = workflow.jobs.prepare.steps
   expect(prepareSteps.some((step: any) =>
