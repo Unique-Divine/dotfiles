@@ -3,8 +3,8 @@ use std::time::Duration;
 use bytes::Bytes;
 
 use crate::api::schema::{
-    AgentPromptGuard, AgentPromptTarget, AgentRenameParams, AgentSendKeysParams, AgentStartParams,
-    AgentTarget, PaneReadResult, ResponseResult,
+    AgentKeysGuard, AgentKeysTarget, AgentPromptGuard, AgentPromptTarget, AgentRenameParams,
+    AgentSendKeysParams, AgentStartParams, AgentTarget, PaneReadResult, ResponseResult,
 };
 use crate::app::App;
 
@@ -227,9 +227,11 @@ impl App {
         Ok((id, agent, completion))
     }
 
-    fn guarded_prompt(&self, id: String, guard: &AgentPromptGuard, text: &str) -> String {
-        let Some((workspace, pane, agent)) = self
-            .parse_current_public_pane_id(&guard.pane_id)
+    fn guarded_agent(
+        &self,
+        guard: &AgentPromptGuard,
+    ) -> Option<(usize, crate::layout::PaneId, crate::api::schema::AgentInfo)> {
+        self.parse_current_public_pane_id(&guard.pane_id)
             .and_then(|(workspace, pane)| {
                 self.agent_info(workspace, pane)
                     .map(|agent| (workspace, pane, agent))
@@ -245,7 +247,10 @@ impl App {
                             && session.value == guard.chat_id
                     })
             })
-        else {
+    }
+
+    fn guarded_prompt(&self, id: String, guard: &AgentPromptGuard, text: &str) -> String {
+        let Some((workspace, pane, agent)) = self.guarded_agent(guard) else {
             return encode_error(
                 id,
                 "agent_prompt_guard_mismatch",
@@ -302,18 +307,7 @@ impl App {
                 )))
             }) {
                 Ok(()) => encode_success(id, ResponseResult::AgentPrompted { agent }),
-                Err(err) => {
-                    use std::io::ErrorKind;
-                    let code = match err.kind() {
-                        ErrorKind::PermissionDenied | ErrorKind::WouldBlock => {
-                            "agent_prompt_guard_mismatch"
-                        }
-                        ErrorKind::Unsupported => "agent_prompt_guard_unsupported",
-                        ErrorKind::NotFound => "agent_prompt_guard_footer_missing",
-                        _ => "agent_prompt_guard_unconfirmed",
-                    };
-                    encode_error(id, code, err.to_string())
-                }
+                Err(err) => guard_error(id, err),
             }
         }
         #[cfg(not(target_os = "linux"))]
@@ -340,6 +334,8 @@ impl App {
         else {
             return agent_not_found(id, &params.target);
         };
+        // Read before the snapshot: a change during the read makes the revision stale, not wrong.
+        let revision = pane.content_seq();
         let snapshot = crate::app::api_helpers::read_terminal_snapshot(
             pane,
             params.source,
@@ -361,7 +357,7 @@ impl App {
                     source: params.source,
                     format: params.format,
                     text: snapshot.text,
-                    revision: 0,
+                    revision,
                     truncated: snapshot.truncated,
                 },
             },
@@ -444,7 +440,11 @@ impl App {
         id: String,
         params: AgentSendKeysParams,
     ) -> String {
-        let resolved = match self.resolve_agent_target(&params.target) {
+        let target = match &params.target {
+            AgentKeysTarget::Regular(target) => target,
+            AgentKeysTarget::Guarded(guard) => return self.guarded_keys(id, guard, &params.keys),
+        };
+        let resolved = match self.resolve_agent_target(target) {
             Ok(resolved) => resolved,
             Err(err) => return encode_error_body(id, self.agent_target_error_body(err)),
         };
@@ -454,7 +454,7 @@ impl App {
             .get(resolved.ws_idx)
             .and_then(|workspace| workspace.terminal_id(resolved.pane_id))
         else {
-            return agent_not_found(id, &params.target);
+            return agent_not_found(id, target);
         };
         let Some(expected_agent) = self
             .state
@@ -462,13 +462,13 @@ impl App {
             .get(terminal_id)
             .and_then(|terminal| terminal.effective_known_agent())
         else {
-            return agent_not_ready(id, &params.target);
+            return agent_not_ready(id, target);
         };
         let Some(runtime) = self.lookup_runtime_sender(resolved.ws_idx, resolved.pane_id) else {
-            return agent_not_found(id, &params.target);
+            return agent_not_found(id, target);
         };
         if !super::super::agents::runtime_hosts_agent(runtime, expected_agent) {
-            return agent_not_ready(id, &params.target);
+            return agent_not_ready(id, target);
         }
         let encoded = match super::super::api_helpers::encode_api_keys(runtime, &params.keys) {
             Ok(encoded) => encoded,
@@ -483,6 +483,75 @@ impl App {
 
         encode_success(id, ResponseResult::Ok {})
     }
+
+    /// Writes keys only if the pane still shows the revision the caller read.
+    fn guarded_keys(&self, id: String, guard: &AgentKeysGuard, keys: &[String]) -> String {
+        let mismatch = |id| {
+            encode_error(
+                id,
+                "agent_prompt_guard_mismatch",
+                "the pane, terminal, native chat, or content revision no longer matches",
+            )
+        };
+        let Some((workspace, pane, _)) = self.guarded_agent(&guard.guard) else {
+            return mismatch(id);
+        };
+        if guard.guard.agent != "codex" {
+            return encode_error(
+                id,
+                "agent_prompt_guard_unsupported",
+                "guarded keys require a Codex pane on Linux",
+            );
+        }
+        let Some(runtime) = self.lookup_runtime_sender(workspace, pane) else {
+            return mismatch(id);
+        };
+        #[cfg(target_os = "linux")]
+        {
+            let mut invalid = None;
+            let written = runtime.write_guarded_codex_input(|| {
+                // The writer fences this revision, so the keys land on the screen the caller read.
+                if runtime.content_seq() != guard.revision {
+                    return Err(std::io::Error::new(
+                        std::io::ErrorKind::PermissionDenied,
+                        "pane content changed since the guarded read",
+                    ));
+                }
+                let encoded =
+                    super::super::api_helpers::encode_api_keys(runtime, keys).map_err(|key| {
+                        invalid = Some(key);
+                        std::io::Error::from(std::io::ErrorKind::InvalidInput)
+                    })?;
+                Ok(Bytes::from(encoded.concat()))
+            });
+            match (written, invalid) {
+                (_, Some(key)) => encode_error(id, "invalid_key", format!("unsupported key {key}")),
+                (Ok(()), None) => encode_success(id, ResponseResult::Ok {}),
+                (Err(err), None) => guard_error(id, err),
+            }
+        }
+        #[cfg(not(target_os = "linux"))]
+        {
+            let _ = (runtime, keys);
+            encode_error(
+                id,
+                "agent_prompt_guard_unsupported",
+                "guarded keys are unavailable on this platform",
+            )
+        }
+    }
+}
+
+#[cfg(target_os = "linux")]
+fn guard_error(id: String, err: std::io::Error) -> String {
+    use std::io::ErrorKind;
+    let code = match err.kind() {
+        ErrorKind::PermissionDenied | ErrorKind::WouldBlock => "agent_prompt_guard_mismatch",
+        ErrorKind::Unsupported => "agent_prompt_guard_unsupported",
+        ErrorKind::NotFound => "agent_prompt_guard_footer_missing",
+        _ => "agent_prompt_guard_unconfirmed",
+    };
+    encode_error(id, code, err.to_string())
 }
 
 fn agent_not_ready(id: String, target: &str) -> String {
@@ -695,6 +764,75 @@ mod tests {
         let rejected = app.guarded_prompt("req".into(), &guard, "example");
         let response: crate::api::schema::ErrorResponse = serde_json::from_str(&rejected).unwrap();
         assert_eq!(response.error.code, "agent_prompt_guard_mismatch");
+        assert!(raw_input.try_recv().is_err());
+    }
+
+    #[cfg(target_os = "linux")]
+    #[tokio::test]
+    async fn guarded_keys_require_the_read_revision_and_matching_chat() {
+        let mut app = app_with_agent();
+        let pane = app.state.workspaces[0].tabs[0].root_pane;
+        let terminal = app.state.workspaces[0].tabs[0].panes[&pane]
+            .attached_terminal_id
+            .clone();
+        let state = app.state.terminals.get_mut(&terminal).unwrap();
+        state.set_detected_state(Some(Agent::Codex), AgentState::Blocked);
+        state
+            .set_agent_session_ref_for_session_start(
+                "herdr:codex".into(),
+                "codex".into(),
+                crate::agent_resume::AgentSessionRef::id("chat"),
+                Some(1),
+                Some("startup".into()),
+            )
+            .unwrap();
+        let (runtime, mut raw_input) = crate::terminal::TerminalRuntime::test_with_channel(80, 24);
+        runtime.test_process_pty_bytes(b"picker");
+        app.state.insert_test_runtime(pane, runtime);
+        let pane_id = app.public_pane_id(0, pane).unwrap();
+
+        let read = app.handle_agent_read(
+            "read".into(),
+            crate::api::schema::AgentReadParams {
+                target: pane_id.clone(),
+                source: crate::api::schema::ReadSource::Visible,
+                lines: None,
+                format: Default::default(),
+                strip_ansi: true,
+            },
+        );
+        let read: SuccessResponse = serde_json::from_str(&read).unwrap();
+        let ResponseResult::PaneRead { read } = read.result else {
+            panic!("expected pane read");
+        };
+        let revision = app.lookup_runtime_sender(0, pane).unwrap().content_seq();
+        assert_eq!(read.revision, revision);
+        assert_ne!(revision, 0);
+
+        let send = |app: &mut App, chat_id: &str| {
+            let response = app.handle_agent_send_keys(
+                "keys".into(),
+                AgentSendKeysParams {
+                    target: AgentKeysTarget::Guarded(AgentKeysGuard {
+                        guard: AgentPromptGuard {
+                            pane_id: pane_id.clone(),
+                            terminal_id: terminal.to_string(),
+                            agent: "codex".into(),
+                            chat_id: chat_id.into(),
+                        },
+                        revision,
+                    }),
+                    keys: vec!["down".into()],
+                },
+            );
+            serde_json::from_str::<crate::api::schema::ErrorResponse>(&response)
+                .unwrap()
+                .error
+                .code
+        };
+        assert_eq!(send(&mut app, "other-chat"), "agent_prompt_guard_mismatch");
+        // The test runtime has no PTY writer to fence, so a matching guard cannot write either.
+        assert_eq!(send(&mut app, "chat"), "agent_prompt_guard_unsupported");
         assert!(raw_input.try_recv().is_err());
     }
 

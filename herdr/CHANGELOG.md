@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- `agent read` returns the pane's content revision instead of `0`, and `agent read --json` prints it. `agent send-keys --guard-terminal ID --guard-chat codex:ID --guard-revision N` writes the keys on Linux only while the Codex pane still matches that terminal, chat and revision, fenced at the PTY writer like a guarded prompt. Otherwise it returns `agent_prompt_guard_mismatch` before any write.
 - Guarded `agent prompt` checks the requested pane, terminal and native chat, then writes only to a matching empty Codex composer on Linux. Launch the opted-in Codex pane with `-c 'tui.status_line=["thread-id","context-used"]'`. If the thread ID is missing from the empty composer, Herdr returns `agent_prompt_guard_footer_missing` before any write. Inspect the native transcript for receipt.
 
 ## [0.9.3] - 2026-09-29
