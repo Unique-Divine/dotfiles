@@ -174,7 +174,14 @@ herdr agent send-keys reviewer esc
 herdr agent send-keys reviewer ctrl+c
 ```
 
-Herdr validates all keys before writing any bytes. Read the result through the resolved agent:
+Herdr validates all keys before writing any bytes. To press a key only on the screen you inspected, pass the `revision` from `agent read --json` with the pane's terminal and native chat. On Linux Codex panes, Herdr compares them at the write and returns `agent_prompt_guard_mismatch` without writing if the pane changed:
+
+```bash
+herdr agent read w1:p2 --source visible --json
+herdr agent send-keys w1:p2 down --guard-terminal TERMINAL_ID --guard-chat codex:ID --guard-revision N
+```
+
+Read the result through the resolved agent:
 
 ```bash
 herdr agent get reviewer

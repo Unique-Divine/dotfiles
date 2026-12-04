@@ -4,7 +4,7 @@ use serde::Serialize;
 
 use crate::api::client::{ApiClient, ApiClientError};
 use crate::api::schema::{
-    AgentPromptParams, AgentPromptTarget, AgentStatus, ClientWindowTitleSetParams, EmptyParams,
+    AgentKeysTarget, AgentPromptParams, AgentPromptTarget, AgentSendKeysParams, AgentStatus, ClientWindowTitleSetParams, EmptyParams,
     Method, PaneAgentState, ReadFormat, ReadSource, Request, SplitDirection,
 };
 
@@ -753,6 +753,9 @@ pub(super) fn send_request(request: &Request) -> std::io::Result<serde_json::Val
         Method::AgentPrompt(AgentPromptParams {
             target: AgentPromptTarget::Guarded(_),
             ..
+        }) | Method::AgentSendKeys(AgentSendKeysParams {
+            target: AgentKeysTarget::Guarded(_),
+            ..
         })
     );
     let unsupported = || {
@@ -760,7 +763,7 @@ pub(super) fn send_request(request: &Request) -> std::io::Result<serde_json::Val
             "id": request.id,
             "error": {
                 "code": "agent_prompt_guard_unsupported",
-                "message": "the Herdr server does not support guarded prompts"
+                "message": "the Herdr server does not support this guarded input"
             }
         })
     };

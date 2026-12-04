@@ -1,7 +1,7 @@
 use std::time::{Duration, Instant};
 
 use crate::api::schema::{
-    AgentPromptGuard, AgentPromptParams, AgentPromptTarget, AgentPromptWaitOptions,
+    AgentKeysGuard, AgentKeysTarget, AgentPromptGuard, AgentPromptParams, AgentPromptTarget, AgentPromptWaitOptions,
     AgentReadParams, AgentRenameParams, AgentSendKeysParams, AgentStartParams, AgentTarget,
     AgentWaitParams, EmptyParams, ErrorBody, ErrorResponse, Method, PaneProcessInfoParams,
     PaneTarget, ReadFormat, ReadSource, Request,
@@ -893,23 +893,76 @@ fn agent_prompt(args: &[String]) -> std::io::Result<i32> {
 }
 
 fn agent_send_keys(args: &[String]) -> std::io::Result<i32> {
-    if args.len() < 2 {
-        eprintln!("usage: herdr agent send-keys <target> <key> [key ...]");
+    let usage = "usage: herdr agent send-keys <target> <key> [key ...] [--guard-terminal ID --guard-chat codex:ID --guard-revision N]";
+    let Some(target) = args.first() else {
+        eprintln!("{usage}");
+        return Ok(2);
+    };
+    let mut keys = Vec::new();
+    let mut guard: [Option<&String>; 3] = [None; 3];
+    let mut index = 1;
+    while index < args.len() {
+        let slot = match args[index].as_str() {
+            "--guard-terminal" => 0,
+            "--guard-chat" => 1,
+            "--guard-revision" => 2,
+            key => {
+                keys.push(key.to_owned());
+                index += 1;
+                continue;
+            }
+        };
+        let value = args.get(index + 1).filter(|value| !value.starts_with("--"));
+        if guard[slot].is_some() || value.is_none() {
+            eprintln!("{} requires a single value", args[index]);
+            return Ok(2);
+        }
+        guard[slot] = value;
+        index += 2;
+    }
+    if keys.is_empty() {
+        eprintln!("{usage}");
         return Ok(2);
     }
+    let target = match guard {
+        [None, None, None] => AgentKeysTarget::Regular(target.clone()),
+        [Some(terminal_id), Some(chat), Some(revision)] => {
+            let Some((agent, chat_id)) = chat
+                .split_once(':')
+                .filter(|(agent, id)| matches!(*agent, "codex" | "claude") && !id.is_empty())
+            else {
+                eprintln!("--guard-chat requires codex:ID or claude:ID");
+                return Ok(2);
+            };
+            let Ok(revision) = revision.parse::<u64>() else {
+                eprintln!("--guard-revision requires the revision from agent read");
+                return Ok(2);
+            };
+            AgentKeysTarget::Guarded(AgentKeysGuard {
+                guard: AgentPromptGuard {
+                    pane_id: target.clone(),
+                    terminal_id: terminal_id.clone(),
+                    agent: agent.into(),
+                    chat_id: chat_id.into(),
+                },
+                revision,
+            })
+        }
+        _ => {
+            eprintln!("--guard-terminal, --guard-chat and --guard-revision must be used together");
+            return Ok(2);
+        }
+    };
 
     super::print_response(&super::send_request(&Request {
         id: "cli:agent:send-keys".into(),
-        method: Method::AgentSendKeys(AgentSendKeysParams {
-            target: args[0].clone(),
-            keys: args[1..].to_vec(),
-        }),
+        method: Method::AgentSendKeys(AgentSendKeysParams { target, keys }),
     })?)
 }
 
 fn agent_read(args: &[String]) -> std::io::Result<i32> {
     let Some(target) = args.first() else {
-        eprintln!("usage: herdr agent read <target> [--source visible|recent|recent-unwrapped] [--lines N] [--format text|ansi] [--ansi]");
+        eprintln!("usage: herdr agent read <target> [--source visible|recent|recent-unwrapped] [--lines N] [--format text|ansi] [--ansi] [--json]");
         return Ok(2);
     };
 
@@ -917,6 +970,7 @@ fn agent_read(args: &[String]) -> std::io::Result<i32> {
     let mut lines = None;
     let mut format = ReadFormat::Text;
     let mut strip_ansi = true;
+    let mut json = false;
 
     let mut index = 1;
     while index < args.len() {
@@ -951,6 +1005,10 @@ fn agent_read(args: &[String]) -> std::io::Result<i32> {
                 strip_ansi = false;
                 index += 1;
             }
+            "--json" => {
+                json = true;
+                index += 1;
+            }
             other => {
                 eprintln!("unknown option: {other}");
                 return Ok(2);
@@ -968,6 +1026,10 @@ fn agent_read(args: &[String]) -> std::io::Result<i32> {
             strip_ansi,
         }),
     })?;
+    if json {
+        // The full reply carries the content revision for a later guarded send-keys.
+        return super::print_response(&response);
+    }
     super::print_read_response(&response)
 }
 
@@ -975,8 +1037,8 @@ fn print_agent_help() {
     eprintln!("herdr agent commands:");
     eprintln!("  herdr agent list");
     eprintln!("  herdr agent get <target>");
-    eprintln!("  herdr agent read <target> [--source visible|recent|recent-unwrapped|detection] [--lines N] [--format text|ansi] [--ansi]");
-    eprintln!("  herdr agent send-keys <target> <key> [key ...]");
+    eprintln!("  herdr agent read <target> [--source visible|recent|recent-unwrapped|detection] [--lines N] [--format text|ansi] [--ansi] [--json]");
+    eprintln!("  herdr agent send-keys <target> <key> [key ...] [--guard-terminal ID --guard-chat codex:ID --guard-revision N]");
     eprintln!("  herdr agent prompt <target> <text> [--wait] [--until STATUS]... [--timeout MS]");
     eprintln!("  herdr agent rename <target> <name>|--clear");
     eprintln!("  herdr agent focus <target>");

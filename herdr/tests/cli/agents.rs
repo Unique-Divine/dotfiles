@@ -1062,6 +1062,31 @@ fn agent_commands_work() {
     assert!(pane_read.status.success());
     assert!(agent_read.status.success());
     assert_eq!(agent_read.stdout, pane_read.stdout);
+    let read_json = run_cli_json(
+        &socket_path,
+        &["agent", "read", &root_pane_id, "--source", "visible", "--json"],
+    );
+    assert!(read_json["result"]["read"]["revision"]
+        .as_u64()
+        .is_some_and(|revision| revision > 0));
+    let guarded = run_cli(
+        &socket_path,
+        &[
+            "agent",
+            "send-keys",
+            &root_pane_id,
+            "enter",
+            "--guard-terminal",
+            "term_missing",
+            "--guard-chat",
+            "codex:missing",
+            "--guard-revision",
+            "2",
+        ],
+    );
+    assert_eq!(guarded.status.code(), Some(1));
+    let guarded: serde_json::Value = serde_json::from_slice(&guarded.stderr).unwrap();
+    assert_eq!(guarded["error"]["code"], "agent_prompt_guard_mismatch");
 
     let missing_read = run_cli(&socket_path, &["agent", "read", "missing"]);
     assert_eq!(missing_read.status.code(), Some(1));
