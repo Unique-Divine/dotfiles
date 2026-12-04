@@ -334,14 +334,30 @@ fn agent_command() -> Command {
                 .arg(read_source_option(true))
                 .arg(option("lines", "N"))
                 .arg(text_ansi_format_option())
-                .arg(flag("ansi")),
+                .arg(flag("ansi"))
+                .arg(flag("json").help("Print the full reply, including the content revision")),
         )
         .subcommand(
             Command::new("send-keys")
                 .about("Send key presses to an agent")
                 .arg(required("target", "TARGET"))
                 .arg(required("key", "KEY").num_args(1..))
-                .after_help("Use esc as the canonical Escape key name; escape is also accepted."),
+                .arg(
+                    option("guard-terminal", "TERMINAL_ID")
+                        .requires_all(["guard-chat", "guard-revision"])
+                        .help("Require this terminal ID in the target pane"),
+                )
+                .arg(
+                    option("guard-chat", "PROVIDER:ID")
+                        .requires_all(["guard-terminal", "guard-revision"])
+                        .help("Require this native chat in a Codex pane"),
+                )
+                .arg(
+                    option("guard-revision", "N")
+                        .requires_all(["guard-terminal", "guard-chat"])
+                        .help("Require the content revision returned by agent read at the write"),
+                )
+                .after_help("Use esc as the canonical Escape key name; escape is also accepted. With the guard options, Herdr writes nothing and returns agent_prompt_guard_mismatch if the pane changed after the read."),
         )
         .subcommand(
             Command::new("prompt")

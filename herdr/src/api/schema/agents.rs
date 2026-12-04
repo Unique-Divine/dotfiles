@@ -18,8 +18,31 @@ pub struct AgentReadParams {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct AgentSendKeysParams {
-    pub target: String,
+    pub target: AgentKeysTarget,
     pub keys: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(untagged)]
+pub enum AgentKeysTarget {
+    Regular(String),
+    // An object keeps older servers from decoding this as an unguarded target.
+    Guarded(AgentKeysGuard),
+}
+
+impl From<&str> for AgentKeysTarget {
+    fn from(target: &str) -> Self {
+        Self::Regular(target.into())
+    }
+}
+
+/// Writes keys only while the pane still matches the prompt guard and shows
+/// the content revision returned by `agent.read`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct AgentKeysGuard {
+    pub guard: AgentPromptGuard,
+    pub revision: u64,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]

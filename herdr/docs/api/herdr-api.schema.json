@@ -1228,6 +1228,35 @@
     },
     "request": {
       "$defs": {
+        "AgentKeysGuard": {
+          "additionalProperties": false,
+          "description": "Writes keys only while the pane still matches the prompt guard and shows\nthe content revision returned by `agent.read`.",
+          "properties": {
+            "guard": {
+              "$ref": "#/schemas/request/$defs/AgentPromptGuard"
+            },
+            "revision": {
+              "format": "uint64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "guard",
+            "revision"
+          ],
+          "type": "object"
+        },
+        "AgentKeysTarget": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "$ref": "#/schemas/request/$defs/AgentKeysGuard"
+            }
+          ]
+        },
         "AgentPromptGuard": {
           "additionalProperties": false,
           "properties": {
@@ -1363,7 +1392,7 @@
               "type": "array"
             },
             "target": {
-              "type": "string"
+              "$ref": "#/schemas/request/$defs/AgentKeysTarget"
             }
           },
           "required": [

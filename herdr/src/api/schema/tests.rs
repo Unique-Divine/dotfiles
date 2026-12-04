@@ -174,6 +174,26 @@ fn guarded_prompt_target_cannot_decode_as_a_regular_target() {
 }
 
 #[test]
+fn guarded_keys_target_cannot_decode_as_a_regular_target() {
+    let guarded = AgentKeysTarget::Guarded(AgentKeysGuard {
+        guard: AgentPromptGuard {
+            pane_id: "w1:p2".into(),
+            terminal_id: "term_23".into(),
+            agent: "codex".into(),
+            chat_id: "native-chat".into(),
+        },
+        revision: 42,
+    });
+    let json = serde_json::to_value(&guarded).unwrap();
+    assert_eq!(json["revision"], 42);
+    assert!(serde_json::from_value::<String>(json.clone()).is_err());
+    assert_eq!(
+        serde_json::from_value::<AgentKeysTarget>(json).unwrap(),
+        guarded
+    );
+}
+
+#[test]
 fn bundled_protocol_schema_refs_resolve_inside_bundle() {
     fn assert_no_standalone_refs(value: &serde_json::Value) {
         match value {
