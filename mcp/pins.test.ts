@@ -1,10 +1,7 @@
 import { describe, expect, test } from "bun:test"
-import { mkdtemp, rm, writeFile } from "node:fs/promises"
-import { tmpdir } from "node:os"
-import { join } from "node:path"
 
 import {
-  applyJiyuuPins, isLegacyJiyuuLaunch, readDotEnvKeysFrom, jiyuuCheckoutDir, launchDirectory, jiyuuMcpPins, localLaunch,
+  applyJiyuuPins, isLegacyJiyuuLaunch, jiyuuCheckoutDir, jiyuuMcpPins, localLaunch,
   parseLocalNames, pinnedLaunch, type JiyuuMcpPin,
 } from "./pins.ts"
 
@@ -125,111 +122,28 @@ describe("applyJiyuuPins", () => {
   })
 })
 
-describe("Telegram checkout credentials", () => {
-  const authPin: JiyuuMcpPin = {
-    ...uvPin,
-    auth: { prefix: "TG_", fileSession: "TG_SESSION_NAME" },
-  }
-  const full = { TG_ID: "1", TG_HASH: "h", TG_SESSION: "s" }
-  const oldEntry = (env: Record<string, string>) => ({
-    tg: {
-      command: "uv", args: ["--directory", "/old/tg", "run", "main.py"], env,
+test("applies encrypted settings to an already pinned Telegram entry", () => {
+  const name = "telegram-mcp"
+  const launch = pinnedLaunch(jiyuuMcpPins[name])
+  const input = { [name]: {
+    ...launch,
+    env: { TELEGRAM_BROKER: "1", TELEGRAM_EXPOSED_TOOLS: "read-only" },
+    env_vars: ["TELEGRAM_PASSWORD", "PATH", "TELEGRAM_SESSION_NAME_WORK"],
+  } }
+  const result = applyJiyuuPins(input)
+  expect(result.servers[name]).toEqual({
+    ...launch,
+    env: {
+      TELEGRAM_EXPOSED_TOOLS: "read-only",
+      TELEGRAM_STORED_ACCOUNTS: "default",
+      TELEGRAM_REQUIRE_STORED_ACCOUNTS: "1",
+      TELEGRAM_BROKER: "0",
+      TELEGRAM_MCP_SHARED: "0",
     },
+    env_vars: ["PATH"],
   })
-  const run = (env: Record<string, string>, dotEnv: string[] = []) =>
-    applyJiyuuPins(oldEntry(env), {
-      pins: { tg: authPin }, readDotEnvKeys: () => dotEnv,
-    })
-  const command = (result: ReturnType<typeof run>) =>
-    (result.servers.tg as { command: string }).command
-
-  test("pins with complete env and no extra .env keys (the laptop shape)", () => {
-    expect(command(run(full))).toBe("uvx")
-    expect(command(run(full, ["TG_ID", "OTHER"]))).toBe("uvx")
-  })
-
-  test("pins inherited credentials: no env table and no .env", () => {
-    const servers = { tg: {
-      command: "uv", args: ["--directory", "/old/tg", "run", "main.py"],
-    } }
-    const result = applyJiyuuPins(servers, {
-      pins: { tg: authPin }, readDotEnvKeys: () => [],
-    })
-    expect(command(result)).toBe("uvx")
-    expect(result.warnings).toEqual([])
-  })
-
-  test("env_vars count as providing .env keys", () => {
-    const servers = { tg: {
-      command: "uv", args: ["--directory", "/old/tg", "run", "main.py"],
-      env_vars: ["TG_ID", "TG_HASH"],
-    } }
-    const result = applyJiyuuPins(servers, {
-      pins: { tg: authPin }, readDotEnvKeys: () => ["TG_ID", "TG_HASH"],
-    })
-    expect(command(result)).toBe("uvx")
-  })
-
-  test("holds the pin when .env defines keys the Codex env lacks", () => {
-    const result = run(full, ["TG_SESSION_NAME", "TG_ID"])
-    expect(command(result)).toBe("uv")
-    expect(result.changes).toEqual([])
-    expect(result.warnings[0]).toContain(
-      "tg: not pinned; /old/tg/.env defines TG_SESSION_NAME")
-    expect(result.warnings[0]).toContain("[mcp_servers.tg].env")
-  })
-
-  test("holds the pin while env names a session file in the old directory", () => {
-    const result = run({ ...full, TG_SESSION_NAME_WORK: "work" })
-    expect(command(result)).toBe("uv")
-    expect(result.warnings[0]).toContain(
-      "tg: not pinned; TG_SESSION_NAME_WORK name session files relative to the old launch directory")
-  })
-
-  test("never prints values", () => {
-    const secret = crypto.randomUUID()
-    const result = run({ TG_ID: secret }, ["TG_HASH"])
-    expect(result.warnings.join()).not.toContain(secret)
-  })
-
-  test("an already pinned entry is not rechecked", () => {
-    const pinned = { tg: { command: "uvx", args: ["py-server@2.0.0"] } }
-    const result = applyJiyuuPins(pinned, {
-      pins: { tg: authPin }, readDotEnvKeys: () => ["TG_X"],
-    })
-    expect((result.servers.tg as { args: string[] }).args)
-      .toEqual(["py-server@2.0.1"])
-  })
-
-  test("readDotEnvKeysFrom reads names from a real .env", async () => {
-    const dir = await mkdtemp(join(tmpdir(), "pins-dotenv-"))
-    try {
-      expect(readDotEnvKeysFrom(dir)).toEqual([])
-      await writeFile(join(dir, "test_session.session"), "")
-      expect(readDotEnvKeysFrom(dir)).toEqual([])
-      await writeFile(join(dir, ".env"),
-        "# note\nTG_ID=1\nexport TG_HASH = 'x'\n\nnot a line\n")
-      expect(readDotEnvKeysFrom(dir)).toEqual(["TG_ID", "TG_HASH"])
-    } finally { await rm(dir, { recursive: true, force: true }) }
-  })
-
-  test("the real Telegram pin checks API keys and the session string", () => {
-    const result = applyJiyuuPins({ "telegram-mcp": {
-      command: "uv", args: ["--directory", "/j/mcp/telegram", "run", "main.py"],
-      env: { TELEGRAM_API_ID: "1", TELEGRAM_API_HASH: "h",
-        TELEGRAM_SESSION_STRING: "s", TELEGRAM_EXPOSED_TOOLS: "x" },
-    } }, { readDotEnvKeys: () => [] })
-    expect(result.changes).toContain(
-      "~ pin telegram-mcp to uniquedivine-telegram-mcp@" +
-      jiyuuMcpPins["telegram-mcp"].version)
-  })
-
-  test("launchDirectory reads uv --directory, then cwd", () => {
-    expect(launchDirectory({ command: "uv", args: ["--directory", "/a"] }))
-      .toBe("/a")
-    expect(launchDirectory({ command: "x", cwd: "/b" })).toBe("/b")
-    expect(launchDirectory({ command: "x" })).toBeUndefined()
-  })
+  expect(result.changes).toHaveLength(1)
+  expect(applyJiyuuPins(result.servers).changes).toEqual([])
 })
 
 describe("isLegacyJiyuuLaunch", () => {
@@ -241,6 +155,11 @@ describe("isLegacyJiyuuLaunch", () => {
       pins.slack)).toBe(true)
     expect(isLegacyJiyuuLaunch({ command: "bun",
       args: ["/home/u/boku/jiyuu/mcp/slack/src/cli.js"] }, pins.slack)).toBe(true)
+    expect(isLegacyJiyuuLaunch({ command: "telegram-mcp-bridge" },
+      pins["telegram-mcp"])).toBe(true)
+    expect(isLegacyJiyuuLaunch({ command: "uvx", args: [
+      "uniquedivine-telegram-mcp@2.0.5",
+    ] }, pins["telegram-mcp"])).toBe(true)
     expect(isLegacyJiyuuLaunch({ command: "uv", args: ["--directory",
       "/home/u/boku/jiyuu/mcp/telegram", "run", "main.py"] },
     pins["telegram-mcp"])).toBe(true)
