@@ -586,6 +586,12 @@ test("CLI pins Telegram with encrypted credentials and checks clean after", asyn
     await Bun.write(join(dir, ".claude.json"), JSON.stringify({ mcpServers: {
       "telegram-mcp": { type: "stdio", command: "telegram-mcp-bridge" },
     } }))
+    await Bun.write(join(dir, "cursor.json"), JSON.stringify({ mcpServers: {
+      "telegram-mcp": {
+        command: "uvx", args: ["uniquedivine-telegram-mcp@2.0.5"],
+        env: { TELEGRAM_EXPOSED_TOOLS: "read-only" },
+      },
+    } }))
     expect((await invoke(["--check"])).code).toBe(1)
     const result = await invoke(["--run"])
     expect(result.code).toBe(0)
@@ -599,11 +605,21 @@ test("CLI pins Telegram with encrypted credentials and checks clean after", asyn
     expect(telegram.args.at(-1)).toBe(`${pin.package}@${pin.version}`)
     expect(telegram.env).toEqual({
       TELEGRAM_STORED_ACCOUNTS: "default", TELEGRAM_REQUIRE_STORED_ACCOUNTS: "1",
+      TELEGRAM_BROKER: "0", TELEGRAM_MCP_SHARED: "0",
     })
     expect(telegram.startup_timeout_sec).toBe(30)
     expect(config.mcp_servers["discord-mcp"]).toEqual({ url: "http://127.0.0.1:8123/mcp" })
     const claude = await Bun.file(join(dir, ".claude.json")).json()
     expect(claude.mcpServers["telegram-mcp"].args[3]).toBe("telegram-mcp")
+    const cursor = await Bun.file(join(dir, "cursor.json")).json()
+    expect(cursor.mcpServers["telegram-mcp"]).toEqual({
+      command: "uvx", args: [`${pin.package}@${pin.version}`],
+      env: {
+        TELEGRAM_EXPOSED_TOOLS: "read-only",
+        TELEGRAM_STORED_ACCOUNTS: "default", TELEGRAM_REQUIRE_STORED_ACCOUNTS: "1",
+        TELEGRAM_BROKER: "0", TELEGRAM_MCP_SHARED: "0",
+      },
+    })
     expect((await invoke(["--check"])).code).toBe(0)
 
     const local = { JIYUU_MCP_LOCAL: "telegram-mcp", REPO: "/repos" }
@@ -754,7 +770,8 @@ test("CLI check fails while a pinned Jiyuu server is missing from Codex", async 
       `[mcp_servers.${name}]`, `command = "${pin.runner}"`,
       `args = ["${pin.package}@${pin.version}"]`,
       ...(name === "telegram-mcp" ? [
-        'env = { TELEGRAM_STORED_ACCOUNTS = "default", TELEGRAM_REQUIRE_STORED_ACCOUNTS = "1" }',
+        'env = { TELEGRAM_STORED_ACCOUNTS = "default", TELEGRAM_REQUIRE_STORED_ACCOUNTS = "1", ' +
+          'TELEGRAM_BROKER = "0", TELEGRAM_MCP_SHARED = "0" }',
       ] : []),
     ].join("\n")).join("\n")
     await Bun.write(join(dir, "config.toml"),
@@ -776,7 +793,8 @@ describe("Move servers between machines", () => {
     `command = "${telegramPin.runner}"`,
     `args = ["${telegramPin.package}@${telegramPin.version}"]`,
     "startup_timeout_sec = 30",
-    'env = { TELEGRAM_STORED_ACCOUNTS = "default", TELEGRAM_REQUIRE_STORED_ACCOUNTS = "1" }',
+    'env = { TELEGRAM_STORED_ACCOUNTS = "default", TELEGRAM_REQUIRE_STORED_ACCOUNTS = "1", ' +
+      'TELEGRAM_BROKER = "0", TELEGRAM_MCP_SHARED = "0" }',
     "[mcp_servers.tool]",
     'command = "bun"',
     'args = ["/nonexistent-mcp-xfer/config.json"]',
@@ -831,7 +849,8 @@ describe("Move servers between machines", () => {
       const result = await invoke(["--import", payload])
       expect(result.code).toBe(0)
       expectNoSecrets(result.output)
-      expect(result.stdout).toContain("+ add telegram-mcp (env keys: TELEGRAM_REQUIRE_STORED_ACCOUNTS, " +
+      expect(result.stdout).toContain("+ add telegram-mcp (env keys: TELEGRAM_BROKER, " +
+        "TELEGRAM_MCP_SHARED, TELEGRAM_REQUIRE_STORED_ACCOUNTS, " +
         "TELEGRAM_STORED_ACCOUNTS)")
       expect(result.stdout).toContain("+ add tool (env keys: TOOL_TOKEN)")
       expect(result.stdout).toContain("+ add remote (env keys: none)")

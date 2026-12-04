@@ -156,9 +156,12 @@ const sameArgs = (a: unknown, b: string[]): boolean =>
   Array.isArray(a) && a.length === b.length &&
   a.every((value, i) => value === b[i])
 
-const telegramStoredEnv = {
+const telegramRegistryEnv = {
   TELEGRAM_STORED_ACCOUNTS: "default",
   TELEGRAM_REQUIRE_STORED_ACCOUNTS: "1",
+  // Override any shared-service flags inherited from the client process.
+  TELEGRAM_BROKER: "0",
+  TELEGRAM_MCP_SHARED: "0",
 }
 
 // A registry pin opens the stored profile directly over stdio.
@@ -221,8 +224,9 @@ export const applyJiyuuPins = (
     const env = isRecord(server.env) ? server.env : {}
     const envVars = Array.isArray(server.env_vars) ? server.env_vars : []
     const needsStoredEnv = stored && (
-      Object.entries(telegramStoredEnv).some(([key, value]) => env[key] !== value) ||
-      Object.keys(env).some(telegramLegacyEnv) ||
+      Object.entries(telegramRegistryEnv).some(([key, value]) => env[key] !== value) ||
+      Object.keys(env).some(key =>
+        telegramLegacyEnv(key) && !Object.hasOwn(telegramRegistryEnv, key)) ||
       envVars.some(key => typeof key === "string" && telegramLegacyEnv(key))
     )
     if (server.command === launch.command &&
@@ -237,7 +241,7 @@ export const applyJiyuuPins = (
       updated.env = {
         ...Object.fromEntries(Object.entries(env)
           .filter(([key]) => !telegramLegacyEnv(key))),
-        ...telegramStoredEnv,
+        ...telegramRegistryEnv,
       }
       const kept = envVars.filter(key =>
         typeof key !== "string" || !telegramLegacyEnv(key))

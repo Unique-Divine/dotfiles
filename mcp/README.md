@@ -53,10 +53,13 @@ and skips migration while the Codex entry is disabled.
 ### Telegram Encrypted Profiles
 
 The Telegram registry launch uses `TELEGRAM_STORED_ACCOUNTS=default` and
-`TELEGRAM_REQUIRE_STORED_ACCOUNTS=1`. Sync removes legacy Telegram session,
-API and shared-service settings from the active Codex entry and keeps any
-unrelated environment settings. It backs up the previous config before
-writing. Install `local-secret-store` and provision the `default` profile
+`TELEGRAM_REQUIRE_STORED_ACCOUNTS=1`. Sync sets `TELEGRAM_BROKER=0` and
+`TELEGRAM_MCP_SHARED=0` so an inherited service flag cannot change the stdio
+transport. It removes legacy session and API settings from the active Codex
+entry, keeps unrelated settings, and backs up the previous config before
+writing. A recognized Claude Code or Cursor launch with distinct environment
+settings gets the same pin directly, so it keeps those settings. Install
+`local-secret-store` and provision the `default` profile
 on each machine before using this entry. The packaged server reports the
 session type through `mcp_info`.
 
