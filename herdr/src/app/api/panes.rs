@@ -1520,6 +1520,8 @@ impl App {
         else {
             return pane_not_found(id, &params.pane_id);
         };
+        // Read before the snapshot: a change during the read makes the revision stale, not wrong.
+        let revision = pane.content_seq();
         let snapshot = crate::app::api_helpers::read_terminal_snapshot(
             pane,
             params.source,
@@ -1537,7 +1539,7 @@ impl App {
                     source: params.source,
                     format: params.format,
                     text: snapshot.text,
-                    revision: 0,
+                    revision,
                     truncated: snapshot.truncated,
                 },
             },
@@ -2800,6 +2802,38 @@ mod tests {
         };
         assert!(read.text.contains("line 19"));
         assert!(read.truncated);
+    }
+
+    #[tokio::test]
+    async fn api_pane_read_returns_the_content_revision() {
+        let (mut app, public_pane_id, pane_id) = app_with_scrollback_runtime();
+        let read = |app: &mut App| {
+            let response = app.handle_pane_read(
+                "req".into(),
+                PaneReadParams {
+                    pane_id: public_pane_id.clone(),
+                    source: crate::api::schema::ReadSource::Visible,
+                    lines: None,
+                    format: crate::api::schema::ReadFormat::Text,
+                    strip_ansi: true,
+                    intent: crate::api::schema::ReadIntent::Interactive,
+                },
+            );
+            let success: SuccessResponse = serde_json::from_str(&response).unwrap();
+            let ResponseResult::PaneRead { read } = success.result else {
+                panic!("expected pane read response");
+            };
+            read.revision
+        };
+
+        let before = read(&mut app);
+        let runtime = app.lookup_runtime_sender(0, pane_id).unwrap();
+        assert_eq!(before, runtime.content_seq());
+
+        runtime.test_process_pty_bytes(b"new output\r\n");
+        let after = read(&mut app);
+        assert!(after > before);
+        assert_eq!(after, app.lookup_runtime_sender(0, pane_id).unwrap().content_seq());
     }
 
     #[tokio::test]

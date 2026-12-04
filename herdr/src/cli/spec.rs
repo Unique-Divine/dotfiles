@@ -555,7 +555,8 @@ fn pane_command() -> Command {
                 .arg(option("lines", "N"))
                 .arg(text_ansi_format_option())
                 .arg(flag("ansi"))
-                .arg(flag("raw")),
+                .arg(flag("raw"))
+                .arg(flag("json").help("Print the full reply, including the content revision")),
         )
         .subcommand(
             Command::new("rename")

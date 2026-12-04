@@ -1076,6 +1076,13 @@ fn agent_commands_work() {
     assert!(read_json["result"]["read"]["revision"]
         .as_u64()
         .is_some_and(|revision| revision > 0));
+    let pane_json = run_cli_json(
+        &socket_path,
+        &["pane", "read", &root_pane_id, "--source", "visible", "--json"],
+    );
+    assert!(pane_json["result"]["read"]["revision"]
+        .as_u64()
+        .is_some_and(|revision| revision > 0));
     let guarded = run_cli(
         &socket_path,
         &[

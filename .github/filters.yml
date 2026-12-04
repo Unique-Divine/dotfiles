@@ -50,6 +50,10 @@ herdr_native:
   - '.github/workflows/herdr-native-build.yml'
   - '.github/filters.yml'
   - '.github/workflows/ci.yml'
+herdr_test:
+  - 'herdr/**'
+  - '.github/filters.yml'
+  - '.github/workflows/ci.yml'
 herdr_tmux:
   - 'herdr-tmux/{src,tests,fixtures,assets}/**'
   - 'herdr-tmux/Cargo.{toml,lock}'
