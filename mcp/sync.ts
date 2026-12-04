@@ -17,7 +17,7 @@ import {
 } from "./discord.ts"
 import {
   applyJiyuuPins, isLegacyJiyuuLaunch, jiyuuCheckoutDir, jiyuuMcpPins,
-  localEnvVar, parseLocalNames, type JiyuuMcpPin,
+  localEnvVar, parseLocalNames, type JiyuuMcpPin, type PinOptions,
 } from "./pins.ts"
 import { describePlan, hasChanges, sameEntry, writePrivateFile, type McpPlan } from "./plan.ts"
 import {
@@ -130,8 +130,9 @@ export const migrateDirectPins = (
   raw: Inventory,
   definitions: Inventory,
   ctx: LauncherContext,
-  pins: Record<string, JiyuuMcpPin> = jiyuuMcpPins,
+  pinOptions: PinOptions = {},
 ): string[] => {
+  const { pins = jiyuuMcpPins } = pinOptions
   const warnings: string[] = []
   for (const [name, pin] of Object.entries(pins)) {
     if (classifyServer(plan.codex[name]) !== "stdio") continue
@@ -159,6 +160,20 @@ export const migrateDirectPins = (
       const targetPlan = plan.targets[target]
       targetPlan.update = targetPlan.update.filter(u => u.name !== name)
       targetPlan.add = targetPlan.add.filter(a => a.name !== name)
+      const codex = plan.codex[name]!
+      const direct = name === "telegram-mcp"
+        ? applyJiyuuPins({ [name]: existing }, {
+          ...pinOptions, pins: { [name]: pin },
+        })
+          .servers[name] as McpServer
+        : undefined
+      // Keep a direct client launch if a shared launcher would change its env.
+      if (direct && differingEnvKeys(direct, codex).length > 0) {
+        if (!sameEntry(existing as McpServer, direct)) {
+          targetPlan.update.push({ name, entry: direct, replacesUnmanaged: true })
+        }
+        continue
+      }
       targetPlan.update.push({
         name, entry: launcherEntry(name, ctx, target), replacesUnmanaged: true,
       })
@@ -508,7 +523,7 @@ export const createProgram = (): Command => new Command()
     const plan = planUnion(raw, definitions, ctx, options.from, scoped)
     // A directional source can carry an old launch command; pins still win.
     plan.codex = applyJiyuuPins(plan.codex, pinOptions).servers as McpServers
-    const migrated = migrateDirectPins(plan, raw, definitions, ctx, pins)
+    const migrated = migrateDirectPins(plan, raw, definitions, ctx, pinOptions)
     for (const warning of [...warnings, ...plan.warnings, ...migrated]) console.log(`! warning ${warning}`)
     const codexChanged = !sameEntry(original, plan.codex)
     const nextCodex = { ...config, mcp_servers: plan.codex as TomlTable }
