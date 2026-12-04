@@ -31,8 +31,9 @@ fallback share the release in [`discord-pin.txt`](discord-pin.txt).
 | `telegram-mcp` | PyPI `uniquedivine-telegram-mcp`         | `uvx`  |
 
 Before the union, sync sets `command` and `args` of each named Codex entry to
-its pin, such as `bunx @uniquedivine/mcp-slack@4.5.4`. It keeps `env`, `cwd`,
-`enabled`, and timeouts, so tokens stay where they are. Claude Code and Cursor
+its pin, such as `bunx @uniquedivine/mcp-slack@4.5.4`. It preserves `cwd`,
+`enabled`, and timeouts, and keeps existing environment settings except when
+transitioning Telegram to encrypted stdio. Claude Code and Cursor
 launchers read the Codex entry when a server starts, so they run the same
 release. Sync doesn't create a missing entry, because only you can add its
 `env`; it prints a warning, and `--check` fails until the entry exists. To
@@ -49,19 +50,15 @@ migration runs. Sync leaves other direct definitions, such as a remote HTTP
 server or a launch that also sets `envFile` or `cwd`, alone with a warning,
 and skips migration while the Codex entry is disabled.
 
-Telegram isn't pinned while the old checkout launch shows that it depends on
-local files, because a `uvx` launch runs from the uv cache and never reads
-them:
+### Telegram Encrypted Profiles
 
-- The old launch directory's `.env` defines a `TELEGRAM_*` key that the
-  Codex entry doesn't provide through `env` or `env_vars`.
-- The entry sets `TELEGRAM_SESSION_NAME` or `TELEGRAM_SESSION_NAME_<LABEL>`,
-  which names a session file relative to the old launch directory.
-
-Sync warns with the key names, never values. Move the values into
-`[mcp_servers.telegram-mcp].env`, then rerun `just mcp-sync --run`. Missing
-keys alone don't hold the pin, since credentials can come from the inherited
-environment, and neither does a stray `*.session` file.
+The Telegram registry launch uses `TELEGRAM_STORED_ACCOUNTS=default` and
+`TELEGRAM_REQUIRE_STORED_ACCOUNTS=1`. Sync removes legacy Telegram session,
+API and shared-service settings from the active Codex entry and keeps any
+unrelated environment settings. It backs up the previous config before
+writing. Install `local-secret-store` and provision the `default` profile
+on each machine before using this entry. The packaged server reports the
+session type through `mcp_info`.
 
 ### Bump a Pin
 

@@ -1,5 +1,4 @@
-import { readFileSync } from "node:fs"
-import { basename, join, resolve } from "node:path"
+import { basename, resolve } from "node:path"
 
 import { isRecord, type McpServer, type McpServers } from "./servers.ts"
 
@@ -9,9 +8,9 @@ import { isRecord, type McpServer, type McpServers } from "./servers.ts"
  *
  * This table is the single source of truth. `just mcp-sync`, and so
  * `just sync`, rewrites `command` and `args` of each named Codex
- * `[mcp_servers.<name>]` entry to run the pinned release. It leaves `env`
- * and every other field alone. Claude Code and the Cursor CLI use launcher
- * entries that read the Codex definition, so they follow without changes.
+ * `[mcp_servers.<name>]` entry to run the pinned release. The Telegram
+ * registry pin also selects its encrypted profile. Claude Code and Cursor
+ * CLI launchers read the Codex definition.
  *
  * Bump a release by editing its `version` line, then run `ud boku sync`.
  */
@@ -35,13 +34,9 @@ export const jiyuuMcpPins = {
   "telegram-mcp": {
     runner: "uvx",
     package: "uniquedivine-telegram-mcp",
-    version: "2.0.4",
-    auth: {
-      prefix: "TELEGRAM_",
-      fileSession: "TELEGRAM_SESSION_NAME",
-    },
+    version: "2.0.6",
     local: { command: "uv", directory: "mcp/telegram", entry: "main.py" },
-    legacy: { commands: [], component: "mcp/telegram" },
+    legacy: { commands: ["telegram-mcp-bridge"], component: "mcp/telegram" },
   },
 } as const satisfies Record<string, JiyuuMcpPin>
 
@@ -51,15 +46,6 @@ export interface JiyuuMcpPin {
   runner: "bunx" | "uvx"
   package: string
   version: string
-  /**
-   * Checkout-local credentials a registry launch never sees: `.env` keys
-   * with `prefix`, and session files named by `fileSession[_<LABEL>]`.
-   */
-  auth?: {
-    prefix: string
-    /** Env naming a session file, resolved from the launch directory. */
-    fileSession?: string
-  }
   /** How to run the server from a Jiyuu checkout, relative to its root. */
   local:
     | { command: "bun"; entry: string }
@@ -85,6 +71,12 @@ export const isLegacyJiyuuLaunch = (
   if (entry.type !== undefined && entry.type !== "stdio") return false
   if (pin.legacy.commands.includes(basename(entry.command))) return true
   const args = Array.isArray(entry.args) ? entry.args : []
+  if (pin.package === jiyuuMcpPins["telegram-mcp"].package &&
+    basename(entry.command) === pin.runner && args.length === 1 &&
+    typeof args[0] === "string" &&
+    (args[0] === pin.package || args[0].startsWith(`${pin.package}@`))) {
+    return true
+  }
   const component = pin.legacy.component
   return [entry.command, ...args].some((value) =>
     typeof value === "string" &&
@@ -150,53 +142,6 @@ export interface PinOptions {
   local?: Set<string>
   jiyuuDir?: string
   pins?: Record<string, JiyuuMcpPin>
-  /** Names defined by `<dir>/.env`; never values. */
-  readDotEnvKeys?: (dir: string) => string[]
-}
-
-/** Variable names assigned in dotenv text, such as `A=1` or `export B=2`. */
-export const dotEnvKeys = (text: string): string[] =>
-  text.split("\n").flatMap((line) => {
-    const match = /^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=/.exec(line)
-    return match ? [match[1]!] : []
-  })
-
-/** Names defined by `<dir>/.env`, or none when it's missing or unreadable. */
-export const readDotEnvKeysFrom = (dir: string): string[] => {
-  try { return dotEnvKeys(readFileSync(join(dir, ".env"), "utf8")) }
-  catch { return [] }
-}
-
-/** Directory a stdio entry runs from: `uv --directory <dir>`, else `cwd`. */
-export const launchDirectory = (server: McpServer): string | undefined => {
-  const args = Array.isArray(server.args) ? server.args : []
-  const flag = args.indexOf("--directory")
-  const dir = flag >= 0 ? args[flag + 1] : server.cwd
-  return typeof dir === "string" && dir !== "" ? dir : undefined
-}
-
-/**
- * Positive evidence that the old checkout launch depends on local files:
- * `.env` keys the entry doesn't provide through `env` or `env_vars`, or env
- * naming a session file. Credentials may also come from the inherited
- * environment, so missing keys alone are no evidence.
- */
-export const authGaps = (
-  server: McpServer,
-  auth: NonNullable<JiyuuMcpPin["auth"]>,
-  dotEnv: string[],
-): { dotEnvOnly: string[]; fileSessions: string[] } => {
-  const provided = [
-    ...(isRecord(server.env) ? Object.keys(server.env) : []),
-    ...(Array.isArray(server.env_vars)
-      ? server.env_vars.filter((key) => typeof key === "string") : []),
-  ]
-  const dotEnvOnly = [...new Set(dotEnv)].filter((key) =>
-    key.startsWith(auth.prefix) && !provided.includes(key)).sort()
-  const file = auth.fileSession
-  const fileSessions = file ? [...new Set(provided)].filter((key) =>
-    key === file || key.startsWith(`${file}_`)).sort() : []
-  return { dotEnvOnly, fileSessions }
 }
 
 export interface PinResult {
@@ -211,21 +156,27 @@ const sameArgs = (a: unknown, b: string[]): boolean =>
   Array.isArray(a) && a.length === b.length &&
   a.every((value, i) => value === b[i])
 
+const telegramStoredEnv = {
+  TELEGRAM_STORED_ACCOUNTS: "default",
+  TELEGRAM_REQUIRE_STORED_ACCOUNTS: "1",
+}
+
+// A registry pin opens the stored profile directly over stdio.
+const telegramLegacyEnv = (key: string): boolean =>
+  /^TELEGRAM_(API_ID|API_HASH|PASSWORD|BOT_TOKEN|BROKER|MCP_SHARED|SESSION_(NAME|STRING))($|_)/.test(key)
+
 /**
  * Returns Codex `mcp_servers` with each pinned stdio entry launching its
- * pin. The input is not modified; the only read is `readDotEnvKeys`.
+ * pin without modifying the input.
  *
- * - Only `command` and `args` change. `env`, `cwd`, `enabled`, and timeouts
- *   stay as they are, so secret wiring never moves.
+ * - The Telegram registry pin replaces legacy credential and shared-service
+ *   variables with encrypted stdio settings. Other pins change launch commands.
  * - A missing entry is not created, because its `env` must be added by hand.
  * - A `url` entry, such as the planned shared Discord server, is left alone.
  */
 export const applyJiyuuPins = (
   servers: Record<string, unknown>,
-  {
-    local = new Set(), jiyuuDir, pins = jiyuuMcpPins,
-    readDotEnvKeys = readDotEnvKeysFrom,
-  }: PinOptions = {},
+  { local = new Set(), jiyuuDir, pins = jiyuuMcpPins }: PinOptions = {},
 ): PinResult => {
   const next: Record<string, unknown> = { ...servers }
   const changes: string[] = []
@@ -266,36 +217,33 @@ export const applyJiyuuPins = (
 
     const launch = useLocal ? localLaunch(pin, jiyuuDir!) : pinnedLaunch(pin)
 
-    // A registry launch runs from the uv cache, so credentials read from
-    // files beside the old checkout launch would silently stop working.
-    if (!useLocal && pin.auth && server.command !== launch.command) {
-      const oldDir = launchDirectory(server)
-      const gaps = authGaps(server, pin.auth,
-        oldDir ? readDotEnvKeys(oldDir) : [])
-      const entry = `[mcp_servers.${name}].env in the Codex config`
-      if (gaps.dotEnvOnly.length) {
-        warnings.push(`${name}: not pinned; ${oldDir}/.env defines ` +
-          `${gaps.dotEnvOnly.join(", ")}, which ${entry} lacks. Move them ` +
-          "there, then rerun just mcp-sync --run")
-        continue
-      }
-      if (gaps.fileSessions.length) {
-        warnings.push(`${name}: not pinned; ${gaps.fileSessions.join(", ")} ` +
-          "name session files relative to the old launch directory. " +
-          `Replace them with session strings in ${entry}, then rerun ` +
-          "just mcp-sync --run")
-        continue
-      }
-    }
-
+    const stored = name === "telegram-mcp" && !useLocal
+    const env = isRecord(server.env) ? server.env : {}
+    const envVars = Array.isArray(server.env_vars) ? server.env_vars : []
+    const needsStoredEnv = stored && (
+      Object.entries(telegramStoredEnv).some(([key, value]) => env[key] !== value) ||
+      Object.keys(env).some(telegramLegacyEnv) ||
+      envVars.some(key => typeof key === "string" && telegramLegacyEnv(key))
+    )
     if (server.command === launch.command &&
-      sameArgs(server.args, launch.args)) {
+      sameArgs(server.args, launch.args) && !needsStoredEnv) {
       continue
     }
 
     const updated: McpServer = { ...server, command: launch.command }
     if (launch.args.length > 0) updated.args = launch.args
     else delete updated.args
+    if (needsStoredEnv) {
+      updated.env = {
+        ...Object.fromEntries(Object.entries(env)
+          .filter(([key]) => !telegramLegacyEnv(key))),
+        ...telegramStoredEnv,
+      }
+      const kept = envVars.filter(key =>
+        typeof key !== "string" || !telegramLegacyEnv(key))
+      if (kept.length > 0) updated.env_vars = kept
+      else delete updated.env_vars
+    }
     next[name] = updated
     changes.push(`~ pin ${name} to ${label}`)
   }

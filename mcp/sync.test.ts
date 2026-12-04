@@ -570,7 +570,7 @@ globalThis.fetch = async () => new Response(null, {
   })
 })
 
-test("CLI pins Jiyuu servers in Codex, keeps env, and checks clean after", async () => {
+test("CLI pins Telegram with encrypted credentials and checks clean after", async () => {
   await withCliFixture(async (dir, invoke) => {
     const secret = crypto.randomUUID()
     await Bun.write(join(dir, "config.toml"), [
@@ -583,6 +583,9 @@ test("CLI pins Jiyuu servers in Codex, keeps env, and checks clean after", async
       'url = "http://127.0.0.1:8123/mcp"',
       '',
     ].join("\n"))
+    await Bun.write(join(dir, ".claude.json"), JSON.stringify({ mcpServers: {
+      "telegram-mcp": { type: "stdio", command: "telegram-mcp-bridge" },
+    } }))
     expect((await invoke(["--check"])).code).toBe(1)
     const result = await invoke(["--run"])
     expect(result.code).toBe(0)
@@ -595,7 +598,7 @@ test("CLI pins Jiyuu servers in Codex, keeps env, and checks clean after", async
     expect(telegram.command).toBe("uvx")
     expect(telegram.args.at(-1)).toBe(`${pin.package}@${pin.version}`)
     expect(telegram.env).toEqual({
-      TELEGRAM_API_ID: "1", TELEGRAM_API_HASH: secret, TELEGRAM_SESSION_STRING: "s",
+      TELEGRAM_STORED_ACCOUNTS: "default", TELEGRAM_REQUIRE_STORED_ACCOUNTS: "1",
     })
     expect(telegram.startup_timeout_sec).toBe(30)
     expect(config.mcp_servers["discord-mcp"]).toEqual({ url: "http://127.0.0.1:8123/mcp" })
@@ -750,6 +753,9 @@ test("CLI check fails while a pinned Jiyuu server is missing from Codex", async 
     const pinned = Object.entries(jiyuuMcpPins).map(([name, pin]) => [
       `[mcp_servers.${name}]`, `command = "${pin.runner}"`,
       `args = ["${pin.package}@${pin.version}"]`,
+      ...(name === "telegram-mcp" ? [
+        'env = { TELEGRAM_STORED_ACCOUNTS = "default", TELEGRAM_REQUIRE_STORED_ACCOUNTS = "1" }',
+      ] : []),
     ].join("\n")).join("\n")
     await Bun.write(join(dir, "config.toml"),
       `[mcp_servers.local]\ncommand = "server"\n${pinned}\n`)
@@ -760,7 +766,6 @@ test("CLI check fails while a pinned Jiyuu server is missing from Codex", async 
 
 describe("Move servers between machines", () => {
   const secrets = {
-    hash: crypto.randomUUID(), session: crypto.randomUUID(),
     tool: crypto.randomUUID(), header: crypto.randomUUID(), local: crypto.randomUUID(),
   }
   // Each test spawns several CLI processes, slow on a loaded machine.
@@ -771,8 +776,7 @@ describe("Move servers between machines", () => {
     `command = "${telegramPin.runner}"`,
     `args = ["${telegramPin.package}@${telegramPin.version}"]`,
     "startup_timeout_sec = 30",
-    `env = { TELEGRAM_API_ID = "1", TELEGRAM_API_HASH = "${secrets.hash}", ` +
-      `TELEGRAM_SESSION_STRING = "${secrets.session}" }`,
+    'env = { TELEGRAM_STORED_ACCOUNTS = "default", TELEGRAM_REQUIRE_STORED_ACCOUNTS = "1" }',
     "[mcp_servers.tool]",
     'command = "bun"',
     'args = ["/nonexistent-mcp-xfer/config.json"]',
@@ -827,8 +831,8 @@ describe("Move servers between machines", () => {
       const result = await invoke(["--import", payload])
       expect(result.code).toBe(0)
       expectNoSecrets(result.output)
-      expect(result.stdout).toContain("+ add telegram-mcp (env keys: TELEGRAM_API_HASH, " +
-        "TELEGRAM_API_ID, TELEGRAM_SESSION_STRING)")
+      expect(result.stdout).toContain("+ add telegram-mcp (env keys: TELEGRAM_REQUIRE_STORED_ACCOUNTS, " +
+        "TELEGRAM_STORED_ACCOUNTS)")
       expect(result.stdout).toContain("+ add tool (env keys: TOOL_TOKEN)")
       expect(result.stdout).toContain("+ add remote (env keys: none)")
       expect(result.stdout).toContain(
