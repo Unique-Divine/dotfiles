@@ -4,8 +4,9 @@ use serde::Serialize;
 
 use crate::api::client::{ApiClient, ApiClientError};
 use crate::api::schema::{
-    AgentKeysTarget, AgentPromptParams, AgentPromptTarget, AgentSendKeysParams, AgentStatus, ClientWindowTitleSetParams, EmptyParams,
-    Method, PaneAgentState, ReadFormat, ReadSource, Request, SplitDirection,
+    AgentKeysTarget, AgentPromptParams, AgentPromptTarget, AgentSendKeysParams, AgentStatus,
+    ClientWindowTitleSetParams, EmptyParams, Method, PaneAgentState, ReadFormat, ReadSource,
+    Request, SplitDirection,
 };
 
 macro_rules! print {

@@ -1064,7 +1064,14 @@ fn agent_commands_work() {
     assert_eq!(agent_read.stdout, pane_read.stdout);
     let read_json = run_cli_json(
         &socket_path,
-        &["agent", "read", &root_pane_id, "--source", "visible", "--json"],
+        &[
+            "agent",
+            "read",
+            &root_pane_id,
+            "--source",
+            "visible",
+            "--json",
+        ],
     );
     assert!(read_json["result"]["read"]["revision"]
         .as_u64()

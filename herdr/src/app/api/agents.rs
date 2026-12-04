@@ -4,8 +4,7 @@ use bytes::Bytes;
 
 use crate::api::schema::{
     AgentKeysGuard, AgentKeysTarget, AgentPromptGuard, AgentPromptTarget, AgentRenameParams,
-    AgentSendKeysParams, AgentStartParams,
-    AgentTarget, PaneReadResult, ResponseResult,
+    AgentSendKeysParams, AgentStartParams, AgentTarget, PaneReadResult, ResponseResult,
 };
 use crate::app::App;
 
@@ -518,8 +517,8 @@ impl App {
                         "pane content changed since the guarded read",
                     ));
                 }
-                let encoded = super::super::api_helpers::encode_api_keys(runtime, keys)
-                    .map_err(|key| {
+                let encoded =
+                    super::super::api_helpers::encode_api_keys(runtime, keys).map_err(|key| {
                         invalid = Some(key);
                         std::io::Error::from(std::io::ErrorKind::InvalidInput)
                     })?;

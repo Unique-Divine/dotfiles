@@ -1,10 +1,10 @@
 use std::time::{Duration, Instant};
 
 use crate::api::schema::{
-    AgentKeysGuard, AgentKeysTarget, AgentPromptGuard, AgentPromptParams, AgentPromptTarget, AgentPromptWaitOptions,
-    AgentReadParams, AgentRenameParams, AgentSendKeysParams, AgentStartParams, AgentTarget,
-    AgentWaitParams, EmptyParams, ErrorBody, ErrorResponse, Method, PaneProcessInfoParams,
-    PaneTarget, ReadFormat, ReadSource, Request,
+    AgentKeysGuard, AgentKeysTarget, AgentPromptGuard, AgentPromptParams, AgentPromptTarget,
+    AgentPromptWaitOptions, AgentReadParams, AgentRenameParams, AgentSendKeysParams,
+    AgentStartParams, AgentTarget, AgentWaitParams, EmptyParams, ErrorBody, ErrorResponse, Method,
+    PaneProcessInfoParams, PaneTarget, ReadFormat, ReadSource, Request,
 };
 
 const AGENT_START_POLL_INTERVAL: Duration = Duration::from_millis(100);
