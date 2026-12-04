@@ -212,3 +212,25 @@ test.skipIf(!zsh)("interactive startup fills aliases for late PATH tools", async
     await rm(home, { recursive: true, force: true })
   }
 })
+
+test.skipIf(!zsh)("shells can define grep() after sourcing aliases", async () => {
+  const home = await mkdtemp(join(tmpdir(), "dotfiles grep wrapper "))
+  try {
+    const { base, tools, run } = await fixture(home)
+    await writeCommand(tools, "rg")
+    // Grok's command wrapper defines grep(); a grep alias breaks that parse.
+    const result = run(`
+      if alias -- grep >/dev/null 2>&1; then exit 90; fi
+      grep needle marker
+      grep() { print wrapped "$@"; }
+      grep needle
+    `, `${tools}:${base}`)
+    expect(result).toEqual({
+      exitCode: 0,
+      stderr: "",
+      stdout: "rg::--color=auto needle marker\nwrapped needle\n",
+    })
+  } finally {
+    await rm(home, { recursive: true, force: true })
+  }
+})

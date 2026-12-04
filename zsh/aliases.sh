@@ -67,7 +67,14 @@ _dotfiles_optional_aliases() {
 }
 _dotfiles_optional_aliases
 
-# Keep grep as a function so Grok can define its own wrapper after startup.
+# grep is a function, not an alias. An alias named grep breaks shells that
+# define grep() (Grok's command wrapper does this). The `function` keyword
+# keeps a stale grep alias from expanding while this file is re-sourced.
+if [[ -n "${ZSH_VERSION:-}" && "${aliases[grep]-}" == "rg --color=auto" ]] ||
+  [[ -n "${BASH_VERSION:-}" && "$(alias grep 2>/dev/null)" == \
+    "alias grep='rg --color=auto'" ]]; then
+  unalias grep
+fi
 function grep {
   if _dotfiles_has_command rg; then
     command rg --color=auto "$@"
