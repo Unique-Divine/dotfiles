@@ -19,6 +19,7 @@ jobs:
       bun: ${{ steps.decision.outputs.bun }}
       rust: ${{ steps.decision.outputs.rust }}
       herdr_native: ${{ steps.decision.outputs.herdr_native }}
+      herdr_test: ${{ steps.decision.outputs.herdr_test }}
       herdr_tmux: ${{ steps.decision.outputs.herdr_tmux }}
       windows_setup: ${{ steps.decision.outputs.windows_setup }}
       cross_hub: ${{ steps.decision.outputs.cross_hub }}
@@ -44,6 +45,7 @@ jobs:
           PATHS_BUN: ${{ steps.paths.outputs.bun }}
           PATHS_RUST: ${{ steps.paths.outputs.rust }}
           PATHS_HERDR_NATIVE: ${{ steps.paths.outputs.herdr_native }}
+          PATHS_HERDR_TEST: ${{ steps.paths.outputs.herdr_test }}
           PATHS_HERDR_TMUX: ${{ steps.paths.outputs.herdr_tmux }}
           PATHS_WINDOWS_SETUP: ${{ steps.paths.outputs.windows_setup }}
           PATHS_CROSS_HUB: ${{ steps.paths.outputs.cross_hub }}
@@ -52,6 +54,7 @@ jobs:
           bun=false
           rust=false
           herdr_native=false
+          herdr_test=false
           herdr_tmux=false
           windows_setup=false
           cross_hub=false
@@ -61,6 +64,7 @@ jobs:
             bun=true
             rust=true
             herdr_native=true
+            herdr_test=true
             herdr_tmux=true
             windows_setup=true
             cross_hub=true
@@ -78,6 +82,7 @@ jobs:
             bun="$PATHS_BUN"
             rust="$PATHS_RUST"
             herdr_native="$PATHS_HERDR_NATIVE"
+            herdr_test="$PATHS_HERDR_TEST"
             herdr_tmux="$PATHS_HERDR_TMUX"
             windows_setup="$PATHS_WINDOWS_SETUP"
             cross_hub="$PATHS_CROSS_HUB"
@@ -95,7 +100,7 @@ jobs:
             echo '| --- | --- | --- |'
           } >> "$GITHUB_STEP_SUMMARY"
           for decision in "bun=$bun" "rust=$rust" "herdr_native=$herdr_native" \
-            "herdr_tmux=$herdr_tmux" "windows_setup=$windows_setup" "cross_hub=$cross_hub" \
+            "herdr_test=$herdr_test" "herdr_tmux=$herdr_tmux" "windows_setup=$windows_setup" "cross_hub=$cross_hub" \
             "validate=$validate" "publish=$publish"; do
             component="${decision%%=*}"
             value="${decision#*=}"
@@ -167,6 +172,32 @@ jobs:
 
       - name: Run Clippy
         run: cargo clippy --workspace --all-targets --locked -- -D warnings
+  herdr-test:
+    name: Herdr tests
+    needs: changes
+    if: needs.changes.outputs.herdr_test == 'true'
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: herdr
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: 1.96.1
+      - uses: vercel-labs/setup-zig@v1.0.2
+        with:
+          version: 0.16.0
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: herdr
+          key: herdr-test
+      - name: Unit tests
+        run: cargo test --locked --bin herdr
+      - name: CLI tests
+        run: cargo test --locked --test cli
   tmux:
     name: Herdr tmux (${{ matrix.os }})
     needs: changes
@@ -347,7 +378,7 @@ jobs:
   result:
     name: CI result
     if: always()
-    needs: [changes, bun, rust-test, clippy, tmux, tmux-release-build, windows-setup, cross-hub-python, cross-hub-desktop, validate, build, prepare, publish]
+    needs: [changes, bun, rust-test, clippy, herdr-test, tmux, tmux-release-build, windows-setup, cross-hub-python, cross-hub-desktop, validate, build, prepare, publish]
     runs-on: ubuntu-latest
     permissions: {}
     steps:
@@ -382,6 +413,7 @@ jobs:
           bun bun
           rust-test rust
           clippy rust
+          herdr-test herdr_test
           tmux herdr_tmux
           tmux-release-build herdr_tmux
           windows-setup windows_setup

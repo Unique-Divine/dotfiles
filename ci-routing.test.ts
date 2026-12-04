@@ -27,20 +27,22 @@ const cases: [string, string[], string[]][] = [
   ["Bun dependency", ["bun.lock"], ["bun"]],
   ["release scripts", ["herdr-release/publish.ts"], ["bun"]],
   ["Claude config docs", ["claude/README.md"], ["bun"]],
-  ["ordinary docs", ["README.md", "AGENTS.md", "herdr/docs/guide.md"], []],
+  ["ordinary docs", ["README.md", "AGENTS.md"], []],
+  ["Herdr docs", ["herdr/docs/guide.md"], ["herdr_test"]],
+  ["Herdr tests", ["herdr/tests/cli/panes.rs"], ["herdr_test"]],
   ["root Rust", ["ud/src/main.rs", "Cargo.lock"], ["rust"]],
   ["Rust fixtures", ["clipboard/tests/fixtures/payload.bin"], ["rust"]],
-  ["vendored native input", ["herdr/vendor/libghostty-vt/build.zig"], ["herdr_native"]],
-  ["embedded TS", ["herdr/src/integration/assets/herdr-agent-state.ts"], ["bun", "herdr_native"]],
-  ["native Cargo", ["herdr/Cargo.lock"], ["herdr_native"]],
-  ["native provenance", ["herdr/UPSTREAM.md"], ["herdr_native"]],
-  ["embedded skill", ["herdr/skills/herdr/SKILL.md"], ["herdr_native"]],
-  ["embedded schema", ["herdr/docs/api/herdr-api.schema.json"], ["herdr_native"]],
-  ["Windows packaging", ["herdr/scripts/package_windows_conpty.ps1"], ["herdr_native"]],
+  ["vendored native input", ["herdr/vendor/libghostty-vt/build.zig"], ["herdr_native", "herdr_test"]],
+  ["embedded TS", ["herdr/src/integration/assets/herdr-agent-state.ts"], ["bun", "herdr_native", "herdr_test"]],
+  ["native Cargo", ["herdr/Cargo.lock"], ["herdr_native", "herdr_test"]],
+  ["native provenance", ["herdr/UPSTREAM.md"], ["herdr_native", "herdr_test"]],
+  ["embedded skill", ["herdr/skills/herdr/SKILL.md"], ["herdr_native", "herdr_test"]],
+  ["embedded schema", ["herdr/docs/api/herdr-api.schema.json"], ["herdr_native", "herdr_test"]],
+  ["Windows packaging", ["herdr/scripts/package_windows_conpty.ps1"], ["herdr_native", "herdr_test"]],
   ["Cross Hub worker", ["windows/wsl-cross-hub/worker.py"], ["cross_hub"]],
   ["Windows Known Folders", ["windows/known-folders/sync.ps1"], ["windows_setup"]],
   ["Windows PowerShell profile", ["windows/terminal-profile/interactive.ps1"], ["windows_setup"]],
-  ["hidden native config", ["herdr/.cargo/config.toml"], ["herdr_native"]],
+  ["hidden native config", ["herdr/.cargo/config.toml"], ["herdr_native", "herdr_test"]],
   ["plugin source", ["herdr-tmux/src/main.rs"], ["herdr_tmux"]],
   ["plugin metadata", ["herdr-tmux/herdr-plugin.toml"], ["herdr_tmux"]],
   ["plugin packaging workflow", [".github/workflows/herdr-tmux-package.yml"], ["bun", "herdr_tmux"]],
@@ -57,8 +59,8 @@ for (const [name, paths, domains] of cases) {
 
 test("deleted inputs and both sides of a rename retain their domains", () => {
   // paths-filter reports removed paths and both old and new paths for renames.
-  expect(affected(["herdr/src/removed.rs"])).toEqual(["herdr_native"])
-  expect(affected(["ud/src/old.rs", "herdr/src/new.rs"])).toEqual(["rust", "herdr_native"])
+  expect(affected(["herdr/src/removed.rs"])).toEqual(["herdr_native", "herdr_test"])
+  expect(affected(["ud/src/old.rs", "herdr/src/new.rs"])).toEqual(["rust", "herdr_native", "herdr_test"])
 })
 
 const workflow = Bun.YAML.parse(
@@ -107,7 +109,7 @@ async function decide(
 }
 
 const off = {
-  bun: "false", rust: "false", herdr_native: "false", herdr_tmux: "false",
+  bun: "false", rust: "false", herdr_native: "false", herdr_test: "false", herdr_tmux: "false",
   windows_setup: "false", cross_hub: "false", validate: "false", publish: "false",
 }
 
@@ -115,7 +117,7 @@ test("PRs and main pushes use component decisions and cross-dependencies", async
   expect(await decide("pull_request", "refs/pull/65/merge", affected(["bun.lock"])))
     .toEqual({ ...off, bun: "true", validate: "true" })
   expect(await decide("push", "refs/heads/main", affected(["herdr/src/main.rs"])))
-    .toEqual({ ...off, herdr_native: "true", validate: "true" })
+    .toEqual({ ...off, herdr_native: "true", herdr_test: "true", validate: "true" })
   expect(await decide("pull_request", "refs/pull/186/merge", affected(["windows/known-folders/sync.ps1"])))
     .toEqual({ ...off, windows_setup: "true" })
   expect(await decide("pull_request", "refs/pull/65/merge", affected(["README.md"])))
@@ -145,7 +147,7 @@ test("the legacy plugin branch selects only affected plugin checks", async () =>
 })
 
 const selectors: Record<string, keyof typeof off> = {
-  bun: "bun", "rust-test": "rust", clippy: "rust", tmux: "herdr_tmux",
+  bun: "bun", "rust-test": "rust", clippy: "rust", "herdr-test": "herdr_test", tmux: "herdr_tmux",
   "tmux-release-build": "herdr_tmux",
   "windows-setup": "windows_setup",
   "cross-hub-python": "cross_hub", "cross-hub-desktop": "cross_hub",
