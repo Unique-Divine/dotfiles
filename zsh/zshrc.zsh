@@ -66,7 +66,12 @@ if [[ -r "${XDG_CACHE_HOME:-$HOME/.cache}/p10k-instant-prompt-${(%):-%n}.zsh" ]]
 fi
 
 source "$DOTFILES/zsh/zinit.sh"
-[[ ! -f ~/.p10k.zsh ]] || source ~/.p10k.zsh
+# Use the local profile when present, and the saved Dotfiles profile on new hosts.
+if [[ -r ~/.p10k.zsh ]]; then
+  source ~/.p10k.zsh
+elif [[ -r "$DOTFILES/zsh/p10k.zsh" ]]; then
+  source "$DOTFILES/zsh/p10k.zsh"
+fi
 
 # Zsh ties scalar parameter `PATH` to array parameter `path`. Mark both as
 # unique before editing the array so repeated shell startups keep one copy of

@@ -4,6 +4,12 @@ The cross-dotfiles performance timeline is in the root
 [benchmark log](../benchmarks.md). This file keeps the Zsh-specific startup
 behavior and measurement details.
 
+## Powerlevel10k Prompt
+
+New machines load the saved workstation profile from `zsh/p10k.zsh`
+on the first interactive shell. A local `~/.p10k.zsh` takes precedence.
+Run `p10k configure` to create a local profile for a device.
+
 ## Zsh startup benchmarks
 
 Recorded on 2026-08-24 on this WSL machine with 20 measured runs and five
