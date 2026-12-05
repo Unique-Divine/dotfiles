@@ -822,6 +822,33 @@ describe("git_mf --subs", () => {
     expect(await ok(join(homebox, "sub"), "git rev-parse HEAD")).toBe(subBefore)
   })
 
+  test("--agent hands a superproject conflict to the agent after the submodules merge", async () => {
+    const { laptop, homebox } = await machinePair()
+    await ok(
+      laptop,
+      "printf 'laptop\\n' > file.txt && git commit -qam laptop-file && git push -q",
+    )
+    await ok(
+      homebox,
+      "printf 'homebox\\n' > file.txt && git commit -qam homebox-file",
+    )
+    const root = join(homebox, "..")
+    const PATH = await fakeAgents(root, ["claude"])
+    const subBefore = await ok(join(homebox, "sub"), "git rev-parse HEAD")
+    const res = await sh(homebox, `${gitMf} ud/userbox --subs --agent`, {
+      PATH,
+      BOKU_RUNLOG: "0",
+    })
+    // The fake agent resolves nothing, so the run still ends with exit 3,
+    // but only after the submodule merged and the agent was asked.
+    expect(res.code, res.stderr).toBe(3)
+    expect(res.stderr).toContain("--agent takes it from there")
+    expect(res.stderr).toContain("agent outcome: no-change")
+    const stdin = await readFile(join(root, "claude.stdin"), "utf8")
+    expect(stdin).toContain("conflicts in: file.txt")
+    expect(await ok(join(homebox, "sub"), "git rev-parse HEAD")).not.toBe(subBefore)
+  })
+
   test("--subs refuses on TARGET itself", async () => {
     const { homebox } = await machinePair()
     await ok(
