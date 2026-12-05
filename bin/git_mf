@@ -706,6 +706,12 @@ status_flags=()
 if [[ -n "$(git status --porcelain "${status_flags[@]}")" ]] \
   || { (( recurse_submodules )) && ! git diff --cached --quiet; }; then
   say "plan: dirty"
+  # Fetch first: the check after the agent compares HEAD with this ref, and
+  # a stale one would pass an agent that merged nothing.
+  if (( use_agent && ! dry_run )); then
+    git fetch --quiet origin "+refs/heads/$target:refs/remotes/$upstream" \
+      2>/dev/null || true
+  fi
   log_plan dirty
   if (( use_agent )); then
     run_agent "the working tree has uncommitted changes" || exit $?
