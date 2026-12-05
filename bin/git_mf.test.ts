@@ -741,6 +741,20 @@ describe("git_mf --subs", () => {
     expect(await ok(join(homebox, "sub"), "git rev-parse HEAD")).not.toBe(subBefore)
   })
 
+  test("--agent still stops on a staged change before any submodule moves", async () => {
+    const { homebox } = await machinePair()
+    await ok(homebox, "echo staged > staged.txt && git add staged.txt")
+    const PATH = await fakeAgents(join(homebox, ".."), ["claude"])
+    const subBefore = await ok(join(homebox, "sub"), "git rev-parse HEAD")
+    const res = await sh(homebox, `${gitMf} ud/userbox --subs --agent`, {
+      PATH,
+      BOKU_RUNLOG: "0",
+    })
+    expect(res.code, res.stderr).toBe(2)
+    expect(res.stderr).toContain("nothing was changed")
+    expect(await ok(join(homebox, "sub"), "git rev-parse HEAD")).toBe(subBefore)
+  })
+
   test("--subs refuses on TARGET itself", async () => {
     const { homebox } = await machinePair()
     await ok(homebox, "git switch -q -c ud/userbox --track origin/ud/userbox 2>/dev/null || git switch -q ud/userbox")
