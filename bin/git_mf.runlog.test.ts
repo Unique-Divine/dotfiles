@@ -283,6 +283,19 @@ describe("git_mf --agent verify rows", () => {
     expect(events.find((e) => e.event === "agent")).toMatchObject({ outcome: "no-change" })
   })
 
+  test("a dirty tree behind origin is not passed when the agent merges nothing", async () => {
+    const r = await repoPair()
+    await r.pushUpstream("theirs")
+    await ok(r.clone, "printf local > untracked.txt")
+    const home = await tempDir("boku-home-")
+    const PATH = await agentPath(r.root, "claude", "true")
+    const res = await sh(r.clone, `${gitMf} main --agent`, {
+      PATH,
+      BOKU_HOME: home,
+    })
+    expect(res.code, res.stderr).toBe(3)
+  })
+
   test("with no upstream commit to check, verify says so", async () => {
     const r = await repoPair()
     await ok(r.clone, "printf local > file.txt")
