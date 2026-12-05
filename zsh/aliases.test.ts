@@ -1,5 +1,12 @@
 import { expect, test } from "bun:test"
-import { copyFile, mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises"
+import {
+  copyFile,
+  mkdir,
+  mkdtemp,
+  rm,
+  symlink,
+  writeFile,
+} from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 
@@ -22,7 +29,16 @@ async function fixture(directory: string) {
   const systemLs = Bun.which("ls", { PATH: "/usr/bin:/bin" })
   if (!systemLs) throw new Error("system ls is required")
   await symlink(systemLs, join(base, "ls"))
-  for (const name of ["cat", "cursor", "df", "diff", "grep", "rm", "vi", "vim"]) {
+  for (const name of [
+    "cat",
+    "cursor",
+    "df",
+    "diff",
+    "grep",
+    "rm",
+    "vi",
+    "vim",
+  ]) {
     await writeCommand(base, name)
   }
   await writeFile(join(directory, "marker"), "keep this file")
@@ -52,15 +68,28 @@ async function fixture(directory: string) {
   }
 }
 
-test.skipIf(!zsh)("interactive aliases preserve installed tool redirects", async () => {
-  const home = await mkdtemp(join(tmpdir(), "dotfiles alias tools "))
-  try {
-    const { base, tools, run } = await fixture(home)
-    for (const name of ["agent", "bat", "cmd.exe", "eza", "focustime", "jq",
-      "nvim", "rg", "trash", "tuicr"]) {
-      await writeCommand(tools, name)
-    }
-    const result = run(`
+test.skipIf(!zsh)(
+  "interactive aliases preserve installed tool redirects",
+  async () => {
+    const home = await mkdtemp(join(tmpdir(), "dotfiles alias tools "))
+    try {
+      const { base, tools, run } = await fixture(home)
+      for (const name of [
+        "agent",
+        "bat",
+        "cmd.exe",
+        "eza",
+        "focustime",
+        "jq",
+        "nvim",
+        "rg",
+        "trash",
+        "tuicr",
+      ]) {
+        await writeCommand(tools, name)
+      }
+      const result = run(
+        `
       setopt errexit
       ls marker
       la marker
@@ -77,39 +106,45 @@ test.skipIf(!zsh)("interactive aliases preserve installed tool redirects", async
       start https://example.test
       ft focus
       tuicr copy
-    `, `${tools}:${base}`)
-    expect(result).toEqual({
-      exitCode: 0,
-      stderr: "",
-      stdout: [
-        "eza::marker",
-        "eza::-a marker",
-        "bat::marker",
-        "trash::-v -- file with spaces",
-        "agent::--version",
-        "nvim::marker",
-        "nvim::marker",
-        "nvim::-",
-        "nvim::-",
-        "rg::--color=auto needle marker",
-        "diff::--color=auto before after",
-        "df::-h marker",
-        "cmd.exe::/C start https://example.test",
-        "focustime::focus",
-        "tuicr:x11:copy",
-        "",
-      ].join("\n"),
-    })
-  } finally {
-    await rm(home, { recursive: true, force: true })
-  }
-})
+    `,
+        `${tools}:${base}`,
+      )
+      expect(result).toEqual({
+        exitCode: 0,
+        stderr: "",
+        stdout: [
+          "eza::marker",
+          "eza::-a marker",
+          "bat::marker",
+          "trash::-v -- file with spaces",
+          "agent::--version",
+          "nvim::marker",
+          "nvim::marker",
+          "nvim::-",
+          "nvim::-",
+          "rg::--color=auto needle marker",
+          "diff::--color=auto before after",
+          "df::-h marker",
+          "cmd.exe::/C start https://example.test",
+          "focustime::focus",
+          "tuicr:x11:copy",
+          "",
+        ].join("\n"),
+      })
+    } finally {
+      await rm(home, { recursive: true, force: true })
+    }
+  },
+)
 
-test.skipIf(!zsh)("missing tools leave safe fallbacks and block rm and cursor", async () => {
-  const home = await mkdtemp(join(tmpdir(), "dotfiles alias fallbacks "))
-  try {
-    const { base, run } = await fixture(home)
-    const result = run(`
+test.skipIf(!zsh)(
+  "missing tools leave safe fallbacks and block rm and cursor",
+  async () => {
+    const home = await mkdtemp(join(tmpdir(), "dotfiles alias fallbacks "))
+    try {
+      const { base, run } = await fixture(home)
+      const result = run(
+        `
       for name in ls cat vi vim vv jqvv grep start ft tuicr; do
         if alias -- "$name" >/dev/null 2>&1; then exit 90; fi
       done
@@ -123,29 +158,43 @@ test.skipIf(!zsh)("missing tools leave safe fallbacks and block rm and cursor", 
       [[ $? == 127 && -f marker ]] || exit 91
       cursor --version
       [[ $? == 127 ]] || exit 92
-    `, base)
-    expect(result.exitCode).toBe(0)
-    expect(result.stdout).toBe(
-      "marker\nmarker\ncat::marker\ngrep::needle marker\nvi::marker\nvim::marker\n",
-    )
-    expect(result.stderr).toContain("rm: trash is not installed")
-    expect(result.stderr).toContain("cursor: agent is not installed")
-  } finally {
-    await rm(home, { recursive: true, force: true })
-  }
-})
-
-test.skipIf(!zsh)("reloading clears stale guards and preserves local overrides", async () => {
-  const home = await mkdtemp(join(tmpdir(), "dotfiles alias reload "))
-  try {
-    const { base, tools, run } = await fixture(home)
-    const nvimOnly = join(home, "nvim")
-    await mkdir(nvimOnly)
-    for (const name of ["agent", "eza", "jq", "nvim", "rg", "trash", "tuicr"]) {
-      await writeCommand(tools, name)
+    `,
+        base,
+      )
+      expect(result.exitCode).toBe(0)
+      expect(result.stdout).toBe(
+        "marker\nmarker\ncat::marker\ngrep::needle marker\nvi::marker\nvim::marker\n",
+      )
+      expect(result.stderr).toContain("rm: trash is not installed")
+      expect(result.stderr).toContain("cursor: agent is not installed")
+    } finally {
+      await rm(home, { recursive: true, force: true })
     }
-    await writeCommand(nvimOnly, "nvim")
-    const result = run(`
+  },
+)
+
+test.skipIf(!zsh)(
+  "reloading clears stale guards and preserves local overrides",
+  async () => {
+    const home = await mkdtemp(join(tmpdir(), "dotfiles alias reload "))
+    try {
+      const { base, tools, run } = await fixture(home)
+      const nvimOnly = join(home, "nvim")
+      await mkdir(nvimOnly)
+      for (const name of [
+        "agent",
+        "eza",
+        "jq",
+        "nvim",
+        "rg",
+        "trash",
+        "tuicr",
+      ]) {
+        await writeCommand(tools, name)
+      }
+      await writeCommand(nvimOnly, "nvim")
+      const result = run(
+        `
       alias -- jqvv >/dev/null || exit 90
       alias grep='print local-grep'
       PATH="$HOME/nvim:$SYSTEM_BIN"
@@ -159,78 +208,102 @@ test.skipIf(!zsh)("reloading clears stale guards and preserves local overrides",
       done
       alias -- vv >/dev/null || exit 92
       eval 'grep'
-    `, `${tools}:${base}`)
-    expect(result.exitCode).toBe(0)
-    expect(result.stdout).toBe("local-grep\n")
-    expect(result.stderr).toContain("rm: trash is not installed")
-    expect(result.stderr).toContain("cursor: agent is not installed")
-  } finally {
-    await rm(home, { recursive: true, force: true })
-  }
-})
-
-test.skipIf(!zsh)("interactive startup fills aliases for late PATH tools", async () => {
-  const home = await mkdtemp(join(tmpdir(), "dotfiles late aliases "))
-  try {
-    const { base, run } = await fixture(home)
-    const homeBin = join(home, "bin")
-    const checkout = join(home, "boku", "dotfiles")
-    const checkoutBin = join(checkout, "bin")
-    const checkoutZsh = join(checkout, "zsh")
-    await mkdir(homeBin)
-    await mkdir(checkoutBin, { recursive: true })
-    await mkdir(checkoutZsh)
-    for (const file of ["aliases.sh", "bashlib.sh", "quick.sh", "ssh-agent.zsh"]) {
-      await symlink(join(import.meta.dir, file), join(checkoutZsh, file))
+    `,
+        `${tools}:${base}`,
+      )
+      expect(result.exitCode).toBe(0)
+      expect(result.stdout).toBe("local-grep\n")
+      expect(result.stderr).toContain("rm: trash is not installed")
+      expect(result.stderr).toContain("cursor: agent is not installed")
+    } finally {
+      await rm(home, { recursive: true, force: true })
     }
-    await symlink(join(import.meta.dir, "zshenv"), join(home, ".zshenv"))
-    await copyFile(join(import.meta.dir, "zshrc.zsh"), join(home, ".zshrc"))
-    await writeFile(join(checkoutZsh, "zinit.sh"), `
+  },
+)
+
+test.skipIf(!zsh)(
+  "interactive startup fills aliases for late PATH tools",
+  async () => {
+    const home = await mkdtemp(join(tmpdir(), "dotfiles late aliases "))
+    try {
+      const { base, run } = await fixture(home)
+      const homeBin = join(home, "bin")
+      const checkout = join(home, "boku", "dotfiles")
+      const checkoutBin = join(checkout, "bin")
+      const checkoutZsh = join(checkout, "zsh")
+      await mkdir(homeBin)
+      await mkdir(checkoutBin, { recursive: true })
+      await mkdir(checkoutZsh)
+      for (const file of [
+        "aliases.sh",
+        "bashlib.sh",
+        "quick.sh",
+        "ssh-agent.zsh",
+      ]) {
+        await symlink(join(import.meta.dir, file), join(checkoutZsh, file))
+      }
+      await symlink(join(import.meta.dir, "zshenv"), join(home, ".zshenv"))
+      await copyFile(join(import.meta.dir, "zshrc.zsh"), join(home, ".zshrc"))
+      await writeFile(
+        join(checkoutZsh, "zinit.sh"),
+        `
       for tool in eza focustime nvim rg; do
         if command -v "$tool" >/dev/null 2>&1; then exit 90; fi
       done
       alias grep='print plugin-grep'
       vi() { print plugin-vi; }
-    `)
-    for (const name of ["eza", "nvim", "rg"]) await writeCommand(homeBin, name)
-    await writeCommand(checkoutBin, "eza")
-    await writeCommand(checkoutBin, "focustime")
-    const result = run(`
+    `,
+      )
+      for (const name of ["eza", "nvim", "rg"])
+        await writeCommand(homeBin, name)
+      await writeCommand(checkoutBin, "eza")
+      await writeCommand(checkoutBin, "focustime")
+      const result = run(
+        `
       [[ "$(whence -p eza)" == "$HOME/bin/eza" ]] || exit 91
       ls marker
       ft focus
       vim marker
       grep marker
       vi marker
-    `, base)
-    expect(result.exitCode).toBe(0)
-    expect(result.stderr).toBe("")
-    expect(result.stdout).toEndWith(
-      "eza::marker\nfocustime::focus\nnvim::marker\nplugin-grep marker\nplugin-vi\n",
-    )
-  } finally {
-    await rm(home, { recursive: true, force: true })
-  }
-})
+    `,
+        base,
+      )
+      expect(result.exitCode).toBe(0)
+      expect(result.stderr).toBe("")
+      expect(result.stdout).toEndWith(
+        "eza::marker\nfocustime::focus\nnvim::marker\nplugin-grep marker\nplugin-vi\n",
+      )
+    } finally {
+      await rm(home, { recursive: true, force: true })
+    }
+  },
+)
 
-test.skipIf(!zsh)("shells can define grep() after sourcing aliases", async () => {
-  const home = await mkdtemp(join(tmpdir(), "dotfiles grep wrapper "))
-  try {
-    const { base, tools, run } = await fixture(home)
-    await writeCommand(tools, "rg")
-    // Grok's command wrapper defines grep(); a grep alias breaks that parse.
-    const result = run(`
+test.skipIf(!zsh)(
+  "shells can define grep() after sourcing aliases",
+  async () => {
+    const home = await mkdtemp(join(tmpdir(), "dotfiles grep wrapper "))
+    try {
+      const { base, tools, run } = await fixture(home)
+      await writeCommand(tools, "rg")
+      // Grok's command wrapper defines grep(); a grep alias breaks that parse.
+      const result = run(
+        `
       if alias -- grep >/dev/null 2>&1; then exit 90; fi
       grep needle marker
       grep() { print wrapped "$@"; }
       grep needle
-    `, `${tools}:${base}`)
-    expect(result).toEqual({
-      exitCode: 0,
-      stderr: "",
-      stdout: "rg::--color=auto needle marker\nwrapped needle\n",
-    })
-  } finally {
-    await rm(home, { recursive: true, force: true })
-  }
-})
+    `,
+        `${tools}:${base}`,
+      )
+      expect(result).toEqual({
+        exitCode: 0,
+        stderr: "",
+        stdout: "rg::--color=auto needle marker\nwrapped needle\n",
+      })
+    } finally {
+      await rm(home, { recursive: true, force: true })
+    }
+  },
+)

@@ -176,9 +176,9 @@ describe("cursor cli config", () => {
         }
       }
 
-      expect(JSON.parse(await Bun.file(runtimePath).text()).authInfo).toEqual(
-        { accessToken: secret },
-      )
+      expect(JSON.parse(await Bun.file(runtimePath).text()).authInfo).toEqual({
+        accessToken: secret,
+      })
     } finally {
       await rm(root, { recursive: true, force: true })
     }

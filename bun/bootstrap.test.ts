@@ -13,7 +13,9 @@ import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
 
-function withBunHome(check: (home: string, custom: string, link: string) => void) {
+function withBunHome(
+  check: (home: string, custom: string, link: string) => void,
+) {
   const home = mkdtempSync(join(tmpdir(), "bun-bootstrap-"))
   try {
     const custom = join(home, "custom Bun")
@@ -30,7 +32,9 @@ function withBunHome(check: (home: string, custom: string, link: string) => void
 function writeBun(root: string, version: string) {
   const bin = join(root, "bin/bun")
   mkdirSync(dirname(bin), { recursive: true })
-  writeFileSync(bin, `#!/bin/sh\nprintf '%s\\n' '${version}'\n`, { mode: 0o755 })
+  writeFileSync(bin, `#!/bin/sh\nprintf '%s\\n' '${version}'\n`, {
+    mode: 0o755,
+  })
 }
 
 function versionAt(link: string): string {

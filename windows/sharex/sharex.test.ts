@@ -1,15 +1,20 @@
 import { describe, expect, test } from "bun:test"
 import { readFileSync } from "node:fs"
 import { join } from "node:path"
+
 import { managedHotkeys, renderManagedHotkeys } from "./managed-hotkeys.ts"
 
 const sharexDir = import.meta.dir
 
 describe("managed ShareX hotkey generation", () => {
   test("keeps Windows JSON in sync with the documented source", async () => {
-    const generated = await Bun.file(join(sharexDir, "ManagedHotkeys.json")).text()
+    const generated = await Bun.file(
+      join(sharexDir, "ManagedHotkeys.json"),
+    ).text()
     expect(generated).toBe(renderManagedHotkeys())
-    expect(managedHotkeys.Hotkeys.map((item) => item.HotkeyInfo.Hotkey)).toEqual([
+    expect(
+      managedHotkeys.Hotkeys.map((item) => item.HotkeyInfo.Hotkey),
+    ).toEqual([
       "Home, Control",
       "Home, Shift",
       "Home, Shift, Control",
@@ -17,11 +22,7 @@ describe("managed ShareX hotkey generation", () => {
     ])
   })
 })
-const powershellTestPath = join(
-  sharexDir,
-  "tests",
-  "Run-ShareXAudioTests.ps1",
-)
+const powershellTestPath = join(sharexDir, "tests", "Run-ShareXAudioTests.ps1")
 
 const isWsl = (() => {
   if (process.platform !== "linux") {
@@ -71,10 +72,7 @@ const toWindowsPath = (path: string): string => {
   return result.stdout.toString().trim()
 }
 
-const runPowerShellFile = (
-  path: string,
-  args: string[] = [],
-) => {
+const runPowerShellFile = (path: string, args: string[] = []) => {
   return Bun.spawnSync(
     [
       "powershell.exe",
@@ -107,7 +105,9 @@ const expectSuccessfulPowerShellJson = (path: string) => {
 
 sharexDescribe("ShareX audio scripts", () => {
   test("reconciles managed shortcuts without losing other settings", () => {
-    const result = runPowerShellFile(join(sharexDir, "tests", "Run-ShareXSyncTests.ps1"))
+    const result = runPowerShellFile(
+      join(sharexDir, "tests", "Run-ShareXSyncTests.ps1"),
+    )
     expect(result.exitCode).toBe(0)
     expect(result.stderr.toString()).toBe("")
     expect(result.stdout.toString()).toContain("PASS: ShareX sync tests")
@@ -122,15 +122,11 @@ sharexDescribe("ShareX audio scripts", () => {
   })
 
   test("returns structured discovery results", () => {
-    expectSuccessfulPowerShellJson(
-      join(sharexDir, "Get-ShareXFFmpeg.ps1"),
-    )
+    expectSuccessfulPowerShellJson(join(sharexDir, "Get-ShareXFFmpeg.ps1"))
     expectSuccessfulPowerShellJson(
       join(sharexDir, "Get-DefaultRecordingDevice.ps1"),
     )
-    expectSuccessfulPowerShellJson(
-      join(sharexDir, "Get-DirectShowDevices.ps1"),
-    )
+    expectSuccessfulPowerShellJson(join(sharexDir, "Get-DirectShowDevices.ps1"))
 
     const commandResult = runPowerShellFile(
       join(sharexDir, "New-ShareXAudioCommand.ps1"),

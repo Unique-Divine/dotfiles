@@ -8,19 +8,33 @@
  * recordings in its output folders. Sync links ~/.local/bin/ac here. See
  * "Terminal Access" in windows/audio-capture/README.md.
  */
-import { Command } from "commander"
 import { existsSync } from "node:fs"
 import { join } from "node:path"
+import { Command } from "commander"
+
 import { indexEntry, updateIndex } from "./catalog"
 import {
-  colorEnabled, formatDetail, formatRow, painter, type Paint,
+  colorEnabled,
+  formatDetail,
+  formatRow,
+  painter,
+  type Paint,
 } from "./format"
 import {
-  listRecordings, loadContext, outputDirFor, parseSince, resolveId,
-  type Context, type Recording, type RecordingDetail,
+  listRecordings,
+  loadContext,
+  outputDirFor,
+  parseSince,
+  resolveId,
+  type Context,
+  type Recording,
+  type RecordingDetail,
 } from "./recordings"
 import {
-  applySidecarChange, readSidecar, sidecarPath, writeSidecar,
+  applySidecarChange,
+  readSidecar,
+  sidecarPath,
+  writeSidecar,
   type SidecarChange,
 } from "./sidecar"
 import { createSystem, quoteArg, spawnRun, type Run } from "./system"
@@ -49,8 +63,11 @@ export const pickArgs = (showCommand: string[]): string[] => [
   "--delimiter=\t",
   "--with-nth=2",
   "--no-sort",
-  "--preview=" + [...showCommand, "show", "{1}"].map(quoteArg).join(" ")
-    .replace("'{1}'", "{1}"),
+  "--preview=" +
+    [...showCommand, "show", "{1}"]
+      .map(quoteArg)
+      .join(" ")
+      .replace("'{1}'", "{1}"),
   "--preview-window=right,55%,wrap",
   "--header=enter: print path  ctrl-o: open  ctrl-y: copy path  ctrl-n: note",
 ]
@@ -102,8 +119,12 @@ export const main = async (argv: string[], deps: Deps): Promise<number> => {
     resolveId(id, recordings(), (win) => context().system.toWsl(win))
 
   const saveNote = (recording: Recording, change: SidecarChange): void => {
-    const next = applySidecarChange(readSidecar(recording.path), recording.name,
-      change, io.now())
+    const next = applySidecarChange(
+      readSidecar(recording.path),
+      recording.name,
+      change,
+      io.now(),
+    )
     writeSidecar(recording.path, next)
     io.out(`💚 ${paint("Saved", "success")} ${sidecarPath(recording.path)}`)
     // Keep an existing index current; never create one as a side effect.
@@ -117,10 +138,14 @@ export const main = async (argv: string[], deps: Deps): Promise<number> => {
   program
     .description("Find, open, and annotate audio-capture recordings.")
     .option("--dry-run", "print the commands open and --copy would run")
-    .configureOutput({ writeOut: (s) => io.out(s.trimEnd()), writeErr: (s) => io.err(s.trimEnd()) })
+    .configureOutput({
+      writeOut: (s) => io.out(s.trimEnd()),
+      writeErr: (s) => io.err(s.trimEnd()),
+    })
     .exitOverride()
 
-  program.command("last")
+  program
+    .command("last")
     .description("print the latest recording's path")
     .option("--win", "print the Windows path")
     .option("--copy", "copy the path to the Windows clipboard")
@@ -132,7 +157,8 @@ export const main = async (argv: string[], deps: Deps): Promise<number> => {
       io.out(opts.json ? json(recording) : path)
     })
 
-  program.command("ls")
+  program
+    .command("ls")
     .description("list recordings, newest first")
     .option("--since <when>", "only since 30m, 12h, 2d, 1w, or 2026-11-01")
     .option("--limit <n>", "at most n recordings")
@@ -154,7 +180,8 @@ export const main = async (argv: string[], deps: Deps): Promise<number> => {
       else for (const row of rows) io.out(formatRow(row))
     })
 
-  program.command("show")
+  program
+    .command("show")
     .description("print everything known about a recording")
     .argument("<id>", "last, a name prefix such as 26-11-18__1137, or a path")
     .option("--json", "print JSON")
@@ -163,7 +190,8 @@ export const main = async (argv: string[], deps: Deps): Promise<number> => {
       io.out(opts.json ? json(showJson(detail)) : formatDetail(detail))
     })
 
-  program.command("open")
+  program
+    .command("open")
     .description("show a recording in Explorer, or this month's folder")
     .argument("[id]", "last, a name prefix, or a path")
     .action((id: string | undefined) => {
@@ -179,41 +207,62 @@ export const main = async (argv: string[], deps: Deps): Promise<number> => {
       if (!existsSync(month)) {
         warn(`no folder for this month yet: ${month}`)
         if (!ctx.root || !existsSync(ctx.root.wsl)) {
-          throw new Error(`recordings folder not found: ${ctx.root?.wsl ?? month}`)
+          throw new Error(
+            `recordings folder not found: ${ctx.root?.wsl ?? month}`,
+          )
         }
         folder = ctx.root.wsl
       }
       ctx.system.explorer([ctx.system.toWin(folder)])
     })
 
-  program.command("note")
+  program
+    .command("note")
     .description("write or update a recording's sidecar")
     .argument("<id>", "last, a name prefix, or a path")
     .argument("[text]", 'the note; "" clears it')
     .option("--tag <tags>", "add comma-separated tags")
-    .option("--link <url>", "add a link (repeatable)",
-      (value: string, all: string[]) => [...all, value], [] as string[])
-    .action((id: string, text: string | undefined,
-      opts: { tag?: string; link: string[] }) => {
-      const tags = opts.tag?.split(",") ?? []
-      if (text === undefined && tags.length === 0 && opts.link.length === 0) {
-        throw new Error('nothing to change; give a note, --tag, or --link')
-      }
-      saveNote(find(id).recording,
-        { note: text, addTags: tags, addLinks: opts.link })
-    })
+    .option(
+      "--link <url>",
+      "add a link (repeatable)",
+      (value: string, all: string[]) => [...all, value],
+      [] as string[],
+    )
+    .action(
+      (
+        id: string,
+        text: string | undefined,
+        opts: { tag?: string; link: string[] },
+      ) => {
+        const tags = opts.tag?.split(",") ?? []
+        if (text === undefined && tags.length === 0 && opts.link.length === 0) {
+          throw new Error("nothing to change; give a note, --tag, or --link")
+        }
+        saveNote(find(id).recording, {
+          note: text,
+          addTags: tags,
+          addLinks: opts.link,
+        })
+      },
+    )
 
-  program.command("pick")
-    .description("choose a recording with fzf, then print, open, copy, or note it")
+  program
+    .command("pick")
+    .description(
+      "choose a recording with fzf, then print, open, copy, or note it",
+    )
     .option("--limit <n>", "offer at most n recordings", "200")
     .action((opts: { limit: string }) => {
       const ctx = context()
       const rows = recordings().slice(0, Number(opts.limit) || 200)
       if (rows.length === 0) throw new Error("no recordings found")
-      const lines = rows.map(({ recording }) =>
-        `${recording.name}\t${formatRow(recording)}`)
-      const result = ctx.system.fzf(lines,
-        pickArgs([process.execPath, import.meta.path]))
+      const lines = rows.map(
+        ({ recording }) => `${recording.name}\t${formatRow(recording)}`,
+      )
+      const result = ctx.system.fzf(
+        lines,
+        pickArgs([process.execPath, import.meta.path]),
+      )
       // 130: Esc or ctrl-c; 1: nothing matched.
       if (result.code === 130 || result.code === 1) return
       if (result.code !== 0) throw new Error(`fzf exited ${result.code}`)
@@ -243,8 +292,11 @@ export const main = async (argv: string[], deps: Deps): Promise<number> => {
       }
     })
 
-  program.command("index")
-    .description("write the derived index.jsonl in %USERPROFILE%\\.audio-capture")
+  program
+    .command("index")
+    .description(
+      "write the derived index.jsonl in %USERPROFILE%\\.audio-capture",
+    )
     .option("--rebuild", "ignore the old index and write it from scratch")
     .action((opts: { rebuild?: boolean }) => {
       const ctx = context()
@@ -252,11 +304,16 @@ export const main = async (argv: string[], deps: Deps): Promise<number> => {
         throw new Error(`no audio-capture folder at ${ctx.stateDir}`)
       }
       const path = join(ctx.stateDir, "index.jsonl")
-      const plan = updateIndex(path, recordings().map(indexEntry),
-        opts.rebuild === true)
-      io.out(`💚 ${paint("Indexed", "success")} ${path}: ` +
-        `${plan.added} added, ${plan.updated} updated, ${plan.removed} removed, ` +
-        `${plan.unchanged} unchanged`)
+      const plan = updateIndex(
+        path,
+        recordings().map(indexEntry),
+        opts.rebuild === true,
+      )
+      io.out(
+        `💚 ${paint("Indexed", "success")} ${path}: ` +
+          `${plan.added} added, ${plan.updated} updated, ${plan.removed} removed, ` +
+          `${plan.unchanged} unchanged`,
+      )
     })
 
   try {

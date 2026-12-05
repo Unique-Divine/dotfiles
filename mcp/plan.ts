@@ -2,7 +2,10 @@ import { mkdir, rename, rm, writeFile } from "node:fs/promises"
 import { dirname, resolve } from "node:path"
 
 import {
-  isLauncherEntry, isRecord, type DesiredEntries, type McpServer,
+  isLauncherEntry,
+  isRecord,
+  type DesiredEntries,
+  type McpServer,
 } from "./servers.ts"
 
 /**
@@ -44,8 +47,8 @@ const canonical = (value: unknown): string =>
   JSON.stringify(value, (_key, inner: unknown) =>
     isRecord(inner)
       ? Object.fromEntries(
-        Object.entries(inner).sort(([a], [b]) => a.localeCompare(b)),
-      )
+          Object.entries(inner).sort(([a], [b]) => a.localeCompare(b)),
+        )
       : inner,
   )
 
@@ -65,7 +68,10 @@ export const planSync = (
   managedUrlNames: ReadonlySet<string> = new Set(),
 ): McpPlan => {
   const plan: McpPlan = {
-    add: [], update: [], remove: [], skip: [...desired.skip],
+    add: [],
+    update: [],
+    remove: [],
+    skip: [...desired.skip],
   }
   // A Codex server that cannot be mapped still exists, so its old copy stays.
   const keep = new Set([
@@ -89,8 +95,10 @@ export const planSync = (
   }
 
   for (const name of Object.keys(current).sort()) {
-    if (!keep.has(name) &&
-      isManagedEntry(name, current[name], managedUrlNames)) {
+    if (
+      !keep.has(name) &&
+      isManagedEntry(name, current[name], managedUrlNames)
+    ) {
       plan.remove.push(name)
     }
   }
@@ -125,7 +133,8 @@ export interface ManagedState {
 export const managedStatePath = (
   env: NodeJS.ProcessEnv = process.env,
 ): string => {
-  const stateHome = env.XDG_STATE_HOME ||
+  const stateHome =
+    env.XDG_STATE_HOME ||
     (env.HOME ? resolve(env.HOME, ".local/state") : undefined)
 
   if (!stateHome) {
@@ -135,9 +144,7 @@ export const managedStatePath = (
   return resolve(stateHome, "dotfiles/mcp-managed.json")
 }
 
-export const readManagedState = async (
-  path: string,
-): Promise<ManagedState> => {
+export const readManagedState = async (path: string): Promise<ManagedState> => {
   const file = Bun.file(path)
 
   if (!(await file.exists())) {
@@ -161,8 +168,10 @@ export const readManagedState = async (
   const targets: Record<string, string[]> = {}
 
   for (const [target, names] of Object.entries(parsed.targets)) {
-    if (!Array.isArray(names) ||
-      !names.every((name) => typeof name === "string")) {
+    if (
+      !Array.isArray(names) ||
+      !names.every((name) => typeof name === "string")
+    ) {
       throw new Error(`${path} targets entries must be name lists`)
     }
     targets[target] = names
@@ -269,8 +278,10 @@ export const applyWithManagedState = async ({
   const latest = await readManagedState(statePath)
   const current = managedNames(latest, targetPath)
 
-  if (current.size !== final.size ||
-    [...final].some((name) => !current.has(name))) {
+  if (
+    current.size !== final.size ||
+    [...final].some((name) => !current.has(name))
+  ) {
     await writeManagedState(
       statePath,
       withManagedNames(latest, targetPath, final),

@@ -242,7 +242,7 @@ async function requireManagedPath(destination: string): Promise<void> {
       `herdr is missing from PATH. Add ${dirname(destination)} to PATH.`,
     )
   }
-  if (await realpath(pathBinary) !== await realpath(destination)) {
+  if ((await realpath(pathBinary)) !== (await realpath(destination))) {
     throw new Error(
       `PATH selects ${pathBinary}. Put ${dirname(destination)} before it.`,
     )

@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { mkdtempSync, mkdirSync, rmSync } from "node:fs"
+import { mkdirSync, mkdtempSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
@@ -21,10 +21,21 @@ test("fresh Bash resolves a relocated Boku checkout and honors REPO", () => {
       ["/boku/dotfiles", "", "/"],
     ]) {
       const result = Bun.spawnSync(
-        ["bash", "-lc", 'source "$1"; dotfiles_repo_root "$2"', "fixture", bashlib, path],
+        [
+          "bash",
+          "-lc",
+          'source "$1"; dotfiles_repo_root "$2"',
+          "fixture",
+          bashlib,
+          path,
+        ],
         {
           cwd: checkout,
-          env: { HOME: home, PATH: "/usr/bin:/bin", ...(explicit ? { REPO: explicit } : {}) },
+          env: {
+            HOME: home,
+            PATH: "/usr/bin:/bin",
+            ...(explicit ? { REPO: explicit } : {}),
+          },
         },
       )
       expect(result.exitCode, result.stderr.toString()).toBe(0)

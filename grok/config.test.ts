@@ -68,10 +68,11 @@ describe("grok config", () => {
     expect(merged.mcp_servers).toEqual({
       private: { command: "launch", env: { TOKEN: "secret-value" } },
     })
-    expect(mergeRuntimeConfig({ terminal: { fps: 30 } }, dotfilePager))
-      .toEqual({
+    expect(mergeRuntimeConfig({ terminal: { fps: 30 } }, dotfilePager)).toEqual(
+      {
         terminal: { fps: 30, alt_screen: "never" },
-      })
+      },
+    )
   })
 
   test("creates both runtime files, mode 0600, and is idempotent", async () => {
@@ -80,18 +81,18 @@ describe("grok config", () => {
     const pagerFile = join(root, "pager.toml")
 
     try {
-      expect(
-        await applyConfig({ configFile, pagerFile, quiet: true }),
-      ).toBe(true)
+      expect(await applyConfig({ configFile, pagerFile, quiet: true })).toBe(
+        true,
+      )
       const configText = await Bun.file(configFile).text()
       const pagerText = await Bun.file(pagerFile).text()
       expect(parse(configText) as TomlTable).toEqual(dotfileConfig)
       expect(parse(pagerText) as TomlTable).toEqual(dotfilePager)
       expect((await stat(configFile)).mode & 0o777).toBe(0o600)
       expect((await stat(pagerFile)).mode & 0o777).toBe(0o600)
-      expect(
-        await applyConfig({ configFile, pagerFile, quiet: true }),
-      ).toBe(false)
+      expect(await applyConfig({ configFile, pagerFile, quiet: true })).toBe(
+        false,
+      )
       expect(await Bun.file(configFile).text()).toBe(configText)
       expect(await Bun.file(pagerFile).text()).toBe(pagerText)
     } finally {
@@ -161,7 +162,7 @@ describe("grok config", () => {
 
     try {
       await writeFile(configFile, invalidToml)
-      await writeFile(pagerFile, "[terminal]\nalt_screen = \"never\"\n")
+      await writeFile(pagerFile, '[terminal]\nalt_screen = "never"\n')
       await expect(
         applyConfig({ configFile, pagerFile, quiet: true }),
       ).rejects.toThrow()
@@ -178,15 +179,17 @@ describe("grok config", () => {
       const help = await runConfig(root)
       expect(help).toMatchObject({ exitCode: 0, stderr: "" })
       expect(help.stdout).toContain("Usage:")
-      expect(await Bun.file(join(root, ".grok/config.toml")).exists())
-        .toBe(false)
+      expect(await Bun.file(join(root, ".grok/config.toml")).exists()).toBe(
+        false,
+      )
 
       const check = await runConfig(root, ["--check"])
       expect(check.exitCode).toBe(1)
       expect(check.stdout).toContain("Grok config differs")
       expect(check.stdout).toContain("Grok pager differs")
-      expect(await Bun.file(join(root, ".grok/config.toml")).exists())
-        .toBe(false)
+      expect(await Bun.file(join(root, ".grok/config.toml")).exists()).toBe(
+        false,
+      )
 
       const run = await runConfig(root, ["--run", "--quiet"])
       expect(run).toEqual({ exitCode: 0, stdout: "", stderr: "" })
@@ -216,18 +219,14 @@ describe("grok config", () => {
           "",
         ].join("\n"),
       )
-      await writeFile(
-        join(dir, "pager.toml"),
-        "[terminal]\nother = true\n",
-      )
+      await writeFile(join(dir, "pager.toml"), "[terminal]\nother = true\n")
 
       const dryRun = await runConfig(root, ["--dry-run"])
       expect(dryRun.exitCode).toBe(0)
       expect(dryRun.stdout).toContain("~ keys.vim")
       expect(dryRun.stdout).toContain("+ terminal.alt_screen")
       expect(dryRun.stdout).not.toContain(secret)
-      expect(await Bun.file(join(dir, "config.toml")).text())
-        .toContain(secret)
+      expect(await Bun.file(join(dir, "config.toml")).text()).toContain(secret)
     } finally {
       await rm(root, { recursive: true, force: true })
     }

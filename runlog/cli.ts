@@ -5,17 +5,43 @@
  */
 import { createHash } from "node:crypto"
 import {
-  chmodSync, closeSync, constants, existsSync, lstatSync, openSync,
-  readFileSync, readdirSync, renameSync, rmSync, writeFileSync,
+  chmodSync,
+  closeSync,
+  constants,
+  existsSync,
+  lstatSync,
+  openSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
 } from "node:fs"
 import { dirname, join } from "node:path"
 import { Command } from "commander"
 
 import {
-  appendLine, attachRun, bokuHome, checkedRunPaths, createExclusive,
-  ensureDayDir, ensureRealDir, indexLine, indexPath, isRunId, readBootId,
-  readPidStart, redact, redactLine, redactLines, runFilePath, startRun,
-  writeNoFollow, type Env, type Fields, type RunIdentity,
+  appendLine,
+  attachRun,
+  bokuHome,
+  checkedRunPaths,
+  createExclusive,
+  ensureDayDir,
+  ensureRealDir,
+  indexLine,
+  indexPath,
+  isRunId,
+  readBootId,
+  readPidStart,
+  redact,
+  redactLine,
+  redactLines,
+  runFilePath,
+  startRun,
+  writeNoFollow,
+  type Env,
+  type Fields,
+  type RunIdentity,
 } from "./runlog.ts"
 
 const dayMs = 24 * 60 * 60 * 1000
@@ -30,7 +56,12 @@ export const tapNotice =
 
 export type Event = Fields & { event?: string; ts?: string; run_id?: string }
 export type ListStatus =
-  | "ok" | "stopped" | "failed" | "running" | "incomplete" | "managed"
+  | "ok"
+  | "stopped"
+  | "failed"
+  | "running"
+  | "incomplete"
+  | "managed"
 
 export interface RunSummary {
   runId: string
@@ -75,10 +106,19 @@ const isLow = (code: number): boolean => code >= 0xdc00 && code <= 0xdfff
 export const safeSlice = (text: string, start = 0, end?: number): string => {
   let from = Math.max(0, start)
   let to = Math.min(text.length, end ?? text.length)
-  if (from > 0 && isLow(text.charCodeAt(from))
-    && isHigh(text.charCodeAt(from - 1))) from += 1
-  if (to > 0 && to < text.length && isHigh(text.charCodeAt(to - 1))
-    && isLow(text.charCodeAt(to))) to -= 1
+  if (
+    from > 0 &&
+    isLow(text.charCodeAt(from)) &&
+    isHigh(text.charCodeAt(from - 1))
+  )
+    from += 1
+  if (
+    to > 0 &&
+    to < text.length &&
+    isHigh(text.charCodeAt(to - 1)) &&
+    isLow(text.charCodeAt(to))
+  )
+    to -= 1
   return from < to ? text.slice(from, to) : ""
 }
 
@@ -92,8 +132,10 @@ export const cutText = (text: string, max: number): string =>
  * and CSI sequences from agents or repos print as text and do nothing.
  */
 export const printable = (text: string): string =>
-  text.replace(/[\x00-\x08\x0b-\x1f\x7f-\x9f]/g, (c) =>
-    `\\x${c.charCodeAt(0).toString(16).padStart(2, "0")}`)
+  text.replace(
+    /[\x00-\x08\x0b-\x1f\x7f-\x9f]/g,
+    (c) => `\\x${c.charCodeAt(0).toString(16).padStart(2, "0")}`,
+  )
 
 // ---------------------------------------------------------------- days
 
@@ -103,8 +145,13 @@ export const dayOf = (date: Date): string =>
 
 /** Midnight UTC of a `yymmdd` day. */
 export const dayToDate = (day: string): Date =>
-  new Date(Date.UTC(2000 + Number(day.slice(0, 2)),
-    Number(day.slice(2, 4)) - 1, Number(day.slice(4, 6))))
+  new Date(
+    Date.UTC(
+      2000 + Number(day.slice(0, 2)),
+      Number(day.slice(2, 4)) - 1,
+      Number(day.slice(4, 6)),
+    ),
+  )
 
 /** Today and yesterday in UTC: days whose files may still be appended to. */
 export const recentDays = (now: Date): Set<string> =>
@@ -113,7 +160,8 @@ export const recentDays = (now: Date): Set<string> =>
 /** Whole days between a day folder and today, in UTC. */
 export const dayAge = (day: string, now: Date): number =>
   Math.round(
-    (dayToDate(dayOf(now)).getTime() - dayToDate(day).getTime()) / dayMs)
+    (dayToDate(dayOf(now)).getTime() - dayToDate(day).getTime()) / dayMs,
+  )
 
 const isDay = (name: string): boolean => /^\d{6}$/.test(name)
 const isRunFile = (name: string): boolean =>
@@ -156,12 +204,15 @@ const str = (v: unknown): string | null => (typeof v === "string" ? v : null)
 const num = (v: unknown): number | null => (typeof v === "number" ? v : null)
 
 const isStarkRun = (event: Event): boolean =>
-  event.v === 1 && event.source === "stark"
-    && (event.tool === "stark-agent" || event.tool === "stark-job")
+  event.v === 1 &&
+  event.source === "stark" &&
+  (event.tool === "stark-agent" || event.tool === "stark-job")
 
 /** Status of a run with no `end`: alive with the same start, or not. */
 export const liveStatus = (
-  start: Event, probe: LiveProbe, now: Date,
+  start: Event,
+  probe: LiveProbe,
+  now: Date,
 ): "running" | "incomplete" => {
   if (!probe.linux) {
     const startMs = Date.parse(str(start.ts) ?? "")
@@ -199,8 +250,10 @@ export const summarizeEvents = (
     durMs: end ? num(end.dur_ms) : null,
     exit: end ? num(end.exit) : null,
     status: end
-      ? str(end.status) ?? "ok"
-      : isStarkRun(start) ? "managed" : noEnd(start),
+      ? (str(end.status) ?? "ok")
+      : isStarkRun(start)
+        ? "managed"
+        : noEnd(start),
     warns: num(end?.warns) ?? count("warn"),
     errors: num(end?.errors) ?? count("error"),
     agent,
@@ -229,8 +282,10 @@ export const summaryFromIndex = (line: Event): RunSummary | null => {
 /** Ids of a day's run files, sorted. */
 export const runFileIds = (home: string, day: string): string[] => {
   try {
-    return readdirSync(join(home, "runs", day)).filter(isRunFile)
-      .map((name) => name.slice(0, -".jsonl".length)).sort()
+    return readdirSync(join(home, "runs", day))
+      .filter(isRunFile)
+      .map((name) => name.slice(0, -".jsonl".length))
+      .sort()
   } catch {
     return []
   }
@@ -238,23 +293,33 @@ export const runFileIds = (home: string, day: string): string[] => {
 
 /** Summaries from a day's run files, read directly, except `skip`. */
 export const scanDay = (
-  home: string, day: string, noEnd: (start: Event) => ListStatus,
+  home: string,
+  day: string,
+  noEnd: (start: Event) => ListStatus,
   skip: ReadonlySet<string> = new Set(),
-): RunSummary[] => runFileIds(home, day)
-  .filter((runId) => !skip.has(runId))
-  .map((runId) => summarizeEvents(
-    runId, readJsonl(runFilePath(home, runId)), noEnd))
+): RunSummary[] =>
+  runFileIds(home, day)
+    .filter((runId) => !skip.has(runId))
+    .map((runId) =>
+      summarizeEvents(runId, readJsonl(runFilePath(home, runId)), noEnd),
+    )
 
 /** A past day's index summaries, one per run id. */
 const indexSummaries = (
-  home: string, day: string, ignoreOpenManaged = false,
+  home: string,
+  day: string,
+  ignoreOpenManaged = false,
 ): RunSummary[] => {
   const byId = new Map<string, RunSummary>()
   for (const line of readJsonl(indexPath(home, day))) {
     // A reindexed Stark run may finish later. Prefer its journal to an
     // index entry written before it ended, including entries by older readers.
-    if (ignoreOpenManaged && isStarkRun(line)
-      && (line.status === "managed" || line.status === "incomplete")) continue
+    if (
+      ignoreOpenManaged &&
+      isStarkRun(line) &&
+      (line.status === "managed" || line.status === "incomplete")
+    )
+      continue
     const summary = summaryFromIndex(line)
     if (summary && !byId.has(summary.runId)) byId.set(summary.runId, summary)
   }
@@ -276,7 +341,9 @@ export const indexIncomplete = (home: string, day: string): boolean => {
  * Stark runs.
  */
 export const loadRuns = (
-  home: string, now: Date = new Date(), probe: LiveProbe = systemProbe(),
+  home: string,
+  now: Date = new Date(),
+  probe: LiveProbe = systemProbe(),
 ): RunSummary[] => {
   const recent = recentDays(now)
   const live = (start: Event): ListStatus => liveStatus(start, probe, now)
@@ -313,8 +380,8 @@ export const startMs = (run: RunSummary): number => {
  * are random, so runs started in the same second would sort at random.
  */
 export const compareRuns = (a: RunSummary, b: RunSummary): number =>
-  startMs(a) - startMs(b)
-    || (a.runId < b.runId ? -1 : a.runId > b.runId ? 1 : 0)
+  startMs(a) - startMs(b) ||
+  (a.runId < b.runId ? -1 : a.runId > b.runId ? 1 : 0)
 
 export interface ResolveOptions {
   /** `last` means the newest run with an `agent` or `agent-session`. */
@@ -330,7 +397,9 @@ export interface ResolveOptions {
  * others.
  */
 export const resolveRunId = (
-  runs: RunSummary[], query: string, opts: ResolveOptions = {},
+  runs: RunSummary[],
+  query: string,
+  opts: ResolveOptions = {},
 ): string => {
   if (query === "last") {
     const pool = opts.agent
@@ -349,8 +418,11 @@ export const resolveRunId = (
     const others = matches.slice(0, -1).reverse()
     const shown = others.slice(0, 5).join(", ")
     const more = others.length > 5 ? `, and ${others.length - 5} more` : ""
-    opts.note?.(`"${query}" matches ${matches.length} runs; showing ${
-      newest}; others: ${shown}${more}`)
+    opts.note?.(
+      `"${query}" matches ${matches.length} runs; showing ${
+        newest
+      }; others: ${shown}${more}`,
+    )
   }
   return newest
 }
@@ -369,7 +441,8 @@ export const formatDuration = (ms: number | null): string => {
 
 /** Warns and errors summed over a run and its descendants. */
 export const treeCounts = (
-  runs: RunSummary[], runId: string,
+  runs: RunSummary[],
+  runId: string,
 ): { warns: number; errors: number } => {
   const byParent = childrenByParent(runs)
   const total = { warns: 0, errors: 0 }
@@ -399,9 +472,7 @@ const childrenByParent = (runs: RunSummary[]): Map<string, RunSummary[]> => {
 }
 
 /** True when following parents from `run` comes back to `run`. */
-const isInCycle = (
-  run: RunSummary, byId: Map<string, RunSummary>,
-): boolean => {
+const isInCycle = (run: RunSummary, byId: Map<string, RunSummary>): boolean => {
   const seen = new Set<string>()
   let parentId = run.parentRunId
   while (parentId !== null && !seen.has(parentId)) {
@@ -419,34 +490,49 @@ const isInCycle = (
  */
 export const topLevelRuns = (runs: RunSummary[]): RunSummary[] => {
   const byId = new Map(runs.map((r) => [r.runId, r]))
-  return runs.filter((r) => r.parentRunId === null
-    || !byId.has(r.parentRunId) || isInCycle(r, byId))
+  return runs.filter(
+    (r) =>
+      r.parentRunId === null || !byId.has(r.parentRunId) || isInCycle(r, byId),
+  )
 }
 
 export const formatSummary = (
-  run: RunSummary, counts = { warns: run.warns, errors: run.errors },
-): string => [
-  run.ts.slice(0, 19).replace("T", " ") || "-".padEnd(19),
-  run.status.padEnd(10),
-  `exit=${run.exit ?? "-"}`.padEnd(8),
-  formatDuration(run.durMs).padStart(7),
-  `w${counts.warns} e${counts.errors}`.padEnd(7),
-  run.runId,
-].join("  ")
+  run: RunSummary,
+  counts = { warns: run.warns, errors: run.errors },
+): string =>
+  [
+    run.ts.slice(0, 19).replace("T", " ") || "-".padEnd(19),
+    run.status.padEnd(10),
+    `exit=${run.exit ?? "-"}`.padEnd(8),
+    formatDuration(run.durMs).padStart(7),
+    `w${counts.warns} e${counts.errors}`.padEnd(7),
+    run.runId,
+  ].join("  ")
 
 /** The last `limit` top-level runs, newest first. */
 export const listLines = (runs: RunSummary[], limit = 20): string[] =>
-  topLevelRuns(runs).slice(-limit).reverse()
+  topLevelRuns(runs)
+    .slice(-limit)
+    .reverse()
     .map((r) => formatSummary(r, treeCounts(runs, r.runId)))
 
 const commonKeys = new Set([
-  "v", "ts", "source", "run_id", "parent_run_id", "root_run_id", "tool",
+  "v",
+  "ts",
+  "source",
+  "run_id",
+  "parent_run_id",
+  "root_run_id",
+  "tool",
   "event",
 ])
 
-const formatValue = (value: unknown): string => printable(
-  typeof value === "string" && /^[^\s"=]+$/.test(value)
-    ? value : JSON.stringify(value) ?? String(value))
+const formatValue = (value: unknown): string =>
+  printable(
+    typeof value === "string" && /^[^\s"=]+$/.test(value)
+      ? value
+      : (JSON.stringify(value) ?? String(value)),
+  )
 
 /** One readable line for an event. */
 export const formatEvent = (event: Event): string => {
@@ -455,13 +541,20 @@ export const formatEvent = (event: Event): string => {
   const fields = Object.entries(event)
     .filter(([key]) => !commonKeys.has(key))
     .map(([key, value]) => `${key}=${formatValue(value)}`)
-  return printable(`${time}  ${String(event.event ?? "?").padEnd(13)} ${
-    fields.join(" ")}`.trimEnd())
+  return printable(
+    `${time}  ${String(event.event ?? "?").padEnd(13)} ${fields.join(
+      " ",
+    )}`.trimEnd(),
+  )
 }
 
 export const showLines = (
-  home: string, runs: RunSummary[], runId: string, tree: boolean,
-  depth = 0, seen: Set<string> = new Set(),
+  home: string,
+  runs: RunSummary[],
+  runId: string,
+  tree: boolean,
+  depth = 0,
+  seen: Set<string> = new Set(),
 ): string[] => {
   const pad = "  ".repeat(depth)
   // A parent cycle (a corrupt or hand-edited file) prints each run once.
@@ -469,8 +562,9 @@ export const showLines = (
   seen.add(runId)
   const run = runs.find((r) => r.runId === runId)
   const header = run
-    ? `${run.runId}  ${run.tool}  ${run.status}  exit=${run.exit ?? "-"}  ${
-      formatDuration(run.durMs)}`
+    ? `${run.runId}  ${run.tool}  ${run.status}  exit=${run.exit ?? "-"}  ${formatDuration(
+        run.durMs,
+      )}`
     : runId
   const lines = [`${pad}${header}`]
   for (const event of readJsonl(checkedRunPaths(home, runId).file)) {
@@ -478,8 +572,7 @@ export const showLines = (
   }
   if (tree) {
     for (const child of childrenByParent(runs).get(runId) ?? []) {
-      lines.push(...showLines(
-        home, runs, child.runId, true, depth + 1, seen))
+      lines.push(...showLines(home, runs, child.runId, true, depth + 1, seen))
     }
   }
   return lines
@@ -501,8 +594,12 @@ const oneLine = (text: string, max = 100): string => {
 }
 
 const toolArg = (input: Fields): string =>
-  str(input.command) ?? str(input.file_path) ?? str(input.pattern)
-    ?? str(input.path) ?? str(input.description) ?? ""
+  str(input.command) ??
+  str(input.file_path) ??
+  str(input.pattern) ??
+  str(input.path) ??
+  str(input.description) ??
+  ""
 
 /** One readable line for a Claude or Codex stream line. */
 export const describeStreamLine = (line: string): string => {
@@ -520,8 +617,8 @@ export const describeStreamLine = (line: string): string => {
     return `system ${obj.subtype ?? ""}${sid}`
   }
   if (type === "assistant" || type === "user") {
-    const parts = (Array.isArray(message.content) ? message.content : [])
-      .map((block) => {
+    const parts = (Array.isArray(message.content) ? message.content : []).map(
+      (block) => {
         const b = block as Fields
         if (b.type === "text") return `text: ${oneLine(str(b.text) ?? "")}`
         if (b.type === "tool_use") {
@@ -532,7 +629,8 @@ export const describeStreamLine = (line: string): string => {
           return `result${flag}: ${oneLine(textOf(b.content))}`
         }
         return String(b.type ?? "?")
-      })
+      },
+    )
     if (typeof message.content === "string") {
       parts.push(`text: ${oneLine(message.content)}`)
     }
@@ -544,8 +642,10 @@ export const describeStreamLine = (line: string): string => {
   if (type === "thread.started") return `thread.started ${obj.thread_id}`
   if (type.startsWith("item.")) {
     if (item.type === "command_execution") {
-      const exit = item.exit_code === null || item.exit_code === undefined
-        ? "" : ` exit=${item.exit_code}`
+      const exit =
+        item.exit_code === null || item.exit_code === undefined
+          ? ""
+          : ` exit=${item.exit_code}`
       return `${type} $ ${oneLine(unwrapShell(str(item.command) ?? ""))}${exit}`
     }
     if (item.type === "agent_message") {
@@ -557,16 +657,21 @@ export const describeStreamLine = (line: string): string => {
 }
 
 const indentLines = (text: string, pad: string): string[] =>
-  text.replace(/\n$/, "").split("\n").map((line) => `${pad}${line}`)
+  text
+    .replace(/\n$/, "")
+    .split("\n")
+    .map((line) => `${pad}${line}`)
 
 /** A tool call's input: one `key: value` each, long strings below. */
 const inputText = (input: unknown): string => {
   if (!input || typeof input !== "object") return JSON.stringify(input)
-  return Object.entries(input as Fields).map(([key, value]) => {
-    if (typeof value !== "string") return `${key}: ${JSON.stringify(value)}`
-    if (!value.includes("\n")) return `${key}: ${value}`
-    return [`${key}:`, ...indentLines(value, "  ")].join("\n")
-  }).join("\n")
+  return Object.entries(input as Fields)
+    .map(([key, value]) => {
+      if (typeof value !== "string") return `${key}: ${JSON.stringify(value)}`
+      if (!value.includes("\n")) return `${key}: ${value}`
+      return [`${key}:`, ...indentLines(value, "  ")].join("\n")
+    })
+    .join("\n")
 }
 
 /**
@@ -607,8 +712,10 @@ export const renderStreamLine = (line: string): string[] => {
         part(`${type} tool_use ${name}`, inputText(block.input))
       } else if (kind === "tool_result") {
         const flag = block.is_error ? " error" : ""
-        part(`${type} tool_result ${block.tool_use_id ?? ""}${flag}`,
-          textOf(block.content))
+        part(
+          `${type} tool_result ${block.tool_use_id ?? ""}${flag}`,
+          textOf(block.content),
+        )
       } else {
         part(`${type} ${kind}`, json(block))
       }
@@ -617,12 +724,13 @@ export const renderStreamLine = (line: string): string[] => {
   } else if (type === "result") {
     part(`result ${obj.subtype ?? ""}`.trimEnd(), str(obj.result))
   } else if (type.startsWith("item.") && item.type === "command_execution") {
-    const exit = item.exit_code === null || item.exit_code === undefined
-      ? "" : ` exit=${item.exit_code}`
+    const exit =
+      item.exit_code === null || item.exit_code === undefined
+        ? ""
+        : ` exit=${item.exit_code}`
     const cmd = `$ ${unwrapShell(str(item.command) ?? "")}`
     const output = str(item.aggregated_output) ?? ""
-    part(`${type} command_execution${exit}`,
-      output ? `${cmd}\n${output}` : cmd)
+    part(`${type} command_execution${exit}`, output ? `${cmd}\n${output}` : cmd)
   } else if (type.startsWith("item.") && typeof item.text === "string") {
     part(`${type} ${item.type ?? "?"}`, item.text)
   } else {
@@ -632,13 +740,17 @@ export const renderStreamLine = (line: string): string[] => {
 }
 
 export const agentLines = (
-  stream: string, at: number | null, context = 3, raw = false,
+  stream: string,
+  at: number | null,
+  context = 3,
+  raw = false,
 ): string[] => {
   const lines = stream.split("\n")
   if (lines.at(-1) === "") lines.pop()
   if (at === null) {
-    return lines.map((line, i) => `${String(i + 1).padStart(5)}  ${
-      describeStreamLine(line)}`)
+    return lines.map(
+      (line, i) => `${String(i + 1).padStart(5)}  ${describeStreamLine(line)}`,
+    )
   }
   if (at < 1 || at > lines.length) {
     throw new Error(`line ${at} is out of range 1-${lines.length}`)
@@ -680,8 +792,10 @@ export const extractChallenges = (markdown: string): string | null => {
 export const maxSinceDays = 3650
 
 /** `YYYY-MM-DD`, then optionally `[T ]HH:MM[:SS[.fff]]` and a zone. */
-const isoSince = new RegExp("^(\\d{4})-(\\d{2})-(\\d{2})"
-  + "(?:[T ]\\d{2}:\\d{2}(?::\\d{2}(?:\\.\\d+)?)?(?:Z|[+-]\\d{2}:\\d{2})?)?$")
+const isoSince = new RegExp(
+  "^(\\d{4})-(\\d{2})-(\\d{2})" +
+    "(?:[T ]\\d{2}:\\d{2}(?::\\d{2}(?:\\.\\d+)?)?(?:Z|[+-]\\d{2}:\\d{2})?)?$",
+)
 
 /**
  * `Nd`, `Nh`, or an ISO date or datetime (`2026-11-01`,
@@ -691,8 +805,10 @@ const isoSince = new RegExp("^(\\d{4})-(\\d{2})-(\\d{2})"
  * a `UsageError`.
  */
 export const parseSince = (since: string, now: Date = new Date()): Date => {
-  const bad = (why: string): UsageError => new UsageError(
-    `bad --since "${since}": ${why}; use 30d, 12h, or a date like 2026-11-01`)
+  const bad = (why: string): UsageError =>
+    new UsageError(
+      `bad --since "${since}": ${why}; use 30d, 12h, or a date like 2026-11-01`,
+    )
   const text = since.trim()
   const rel = /^(\d+)([dh])$/.exec(text)
   if (rel) {
@@ -709,8 +825,11 @@ export const parseSince = (since: string, now: Date = new Date()): Date => {
   const date = new Date(text.replace(" ", "T"))
   const day = new Date(Date.UTC(y, mo - 1, d))
   // JS rolls 2026-02-31 over to March; refuse days the month lacks.
-  if (Number.isNaN(date.getTime()) || day.getUTCMonth() !== mo - 1
-    || day.getUTCDate() !== d) {
+  if (
+    Number.isNaN(date.getTime()) ||
+    day.getUTCMonth() !== mo - 1 ||
+    day.getUTCDate() !== d
+  ) {
     throw bad("not a real date or time")
   }
   return date
@@ -719,7 +838,9 @@ export const parseSince = (since: string, now: Date = new Date()): Date => {
 /** The run's hex suffix when it names only this run, else the whole id. */
 export const shortId = (runs: RunSummary[], runId: string): string => {
   const hex = runId.slice(-4)
-  const hits = new Set(runs.map((r) => r.runId).filter((id) => id.includes(hex)))
+  const hits = new Set(
+    runs.map((r) => r.runId).filter((id) => id.includes(hex)),
+  )
   return hits.size === 1 ? hex : runId
 }
 
@@ -737,7 +858,9 @@ const agentOutcome = (run: RunSummary, events: Event[]): string => {
  * `agent-session` event, or a `report.md`.
  */
 export const challengeLines = (
-  home: string, runs: RunSummary[], since: Date,
+  home: string,
+  runs: RunSummary[],
+  since: Date,
 ): string[] => {
   const out: string[] = []
   for (const run of [...runs].reverse()) {
@@ -755,8 +878,10 @@ export const challengeLines = (
     } catch {
       report = null
     }
-    const isAgent = run.agent !== null || report !== null || events.some(
-      (e) => e.event === "agent" || e.event === "agent-session")
+    const isAgent =
+      run.agent !== null ||
+      report !== null ||
+      events.some((e) => e.event === "agent" || e.event === "agent-session")
     if (!isAgent) continue
     const time = safeSlice(run.ts, 0, 19).replace("T", " ") || "-"
     out.push(`== ${run.runId}  ${agentOutcome(run, events)}  ${time}`)
@@ -765,17 +890,20 @@ export const challengeLines = (
     } else {
       out.push(extractChallenges(report) ?? "(no Challenges section)")
     }
-    const failed = events.filter((e) => e.event === "agent-command"
-      && e.exit !== 0)
+    const failed = events.filter(
+      (e) => e.event === "agent-command" && e.exit !== 0,
+    )
     if (failed.length) out.push("failed commands:")
     const id = shortId(runs, run.runId)
     for (const e of failed) {
       const exit = `exit ${num(e.exit) ?? "?"}`
       const cmd = oneLine(str(e.cmd) ?? "", 120)
       const line = num((e.ref as Fields | null)?.line)
-      out.push(line === null
-        ? `  (not in agent.jsonl)  # ${exit}: ${cmd}`
-        : `  ud boku runs agent ${id} --at ${line}  # ${exit}: ${cmd}`)
+      out.push(
+        line === null
+          ? `  (not in agent.jsonl)  # ${exit}: ${cmd}`
+          : `  ud boku runs agent ${id} --at ${line}  # ${exit}: ${cmd}`,
+      )
     }
     out.push("")
   }
@@ -800,8 +928,10 @@ export const pathBytes = (path: string): number => {
   try {
     const stat = lstatSync(path)
     if (!stat.isDirectory()) return stat.size
-    return readdirSync(path)
-      .reduce((sum, name) => sum + pathBytes(join(path, name)), stat.size)
+    return readdirSync(path).reduce(
+      (sum, name) => sum + pathBytes(join(path, name)),
+      stat.size,
+    )
   } catch {
     return 0
   }
@@ -813,7 +943,9 @@ export const pathBytes = (path: string): number => {
  * Returns the run count, or null when the day has no folder.
  */
 export const reindexDay = (
-  home: string, day: string, now: Date = new Date(),
+  home: string,
+  day: string,
+  now: Date = new Date(),
 ): number | null => {
   if (recentDays(now).has(day)) {
     throw new Error(`${day} is today or yesterday; its files are read directly`)
@@ -822,14 +954,23 @@ export const reindexDay = (
   const runs = scanDay(home, day, () => "incomplete")
   const lines = runs.map((r) => {
     const id: RunIdentity = {
-      source: "dotfiles", runId: r.runId, parentRunId: r.parentRunId,
-      rootRunId: r.rootRunId, tool: r.tool,
+      source: "dotfiles",
+      runId: r.runId,
+      parentRunId: r.parentRunId,
+      rootRunId: r.rootRunId,
+      tool: r.tool,
     }
     const start = readJsonl(runFilePath(home, r.runId))[0]
     if (start && typeof start.source === "string") id.source = start.source
     return indexLine({
-      id, ts: r.ts, durMs: r.durMs, exit: r.exit, status: r.status,
-      warns: r.warns, errors: r.errors, agent: r.agent,
+      id,
+      ts: r.ts,
+      durMs: r.durMs,
+      exit: r.exit,
+      status: r.status,
+      warns: r.warns,
+      errors: r.errors,
+      agent: r.agent,
     })
   })
   const target = indexPath(home, day)
@@ -866,7 +1007,10 @@ export const pruneRuns = (home: string, opts: PruneOptions): PruneResult => {
   const keep = recentDays(opts.now)
   const candidates = listDays(home).filter((day) => !keep.has(day))
   const result: PruneResult = {
-    removedDays: [], bytesFreed: 0, cappedDays: [], bytesLeft: 0,
+    removedDays: [],
+    bytesFreed: 0,
+    cappedDays: [],
+    bytesLeft: 0,
     reindexedDays: [],
   }
   const remove = (day: string): void => {
@@ -926,7 +1070,8 @@ export const parseExitCode = (text: string): number | null => {
  * `tool_use_id` to its command until the result arrives.
  */
 export const claudeActions = (
-  obj: Fields, pending: Map<string, string>,
+  obj: Fields,
+  pending: Map<string, string>,
 ): TapAction[] => {
   const out: TapAction[] = []
   const content = (obj.message as Fields | undefined)?.content
@@ -940,7 +1085,8 @@ export const claudeActions = (
       const input = (block.input ?? {}) as Fields
       const name = str(block.name) ?? "?"
       out.push({
-        kind: "progress", text: `agent: ${name} ${oneLine(toolArg(input), 80)}`,
+        kind: "progress",
+        text: `agent: ${name} ${oneLine(toolArg(input), 80)}`,
       })
       const id = str(block.id)
       if (name === "Bash" && id) pending.set(id, str(input.command) ?? "")
@@ -974,8 +1120,12 @@ export const codexActions = (obj: Fields): TapAction[] => {
     return sid ? [{ kind: "session", sessionId: sid }] : []
   }
   if (item.type !== "command_execution") {
-    if (obj.type === "item.completed" && item.type
-      && item.type !== "agent_message" && item.type !== "reasoning") {
+    if (
+      obj.type === "item.completed" &&
+      item.type &&
+      item.type !== "agent_message" &&
+      item.type !== "reasoning"
+    ) {
       return [{ kind: "progress", text: `agent: ${item.type}` }]
     }
     return []
@@ -991,7 +1141,8 @@ export const codexActions = (obj: Fields): TapAction[] => {
 
 /** Cuts a stream line over the limit, keeping it valid JSON if it was. */
 export const cutStreamLine = (
-  line: string, max: number = maxStreamLineChars,
+  line: string,
+  max: number = maxStreamLineChars,
 ): string => {
   if (line.length <= max) return line
   let obj: unknown
@@ -1005,7 +1156,8 @@ export const cutStreamLine = (
     if (Array.isArray(value)) return value.map((v) => cutAll(v, n))
     if (value && typeof value === "object") {
       return Object.fromEntries(
-        Object.entries(value).map(([k, v]) => [k, cutAll(v, n)]))
+        Object.entries(value).map(([k, v]) => [k, cutAll(v, n)]),
+      )
     }
     return value
   }
@@ -1043,8 +1195,14 @@ export const createTap = (opts: TapOptions): Tap => {
   const agentFile = run.runDir ? join(run.runDir, "agent.jsonl") : null
   const pending = new Map<string, string>()
   const state = {
-    lineNo: 0, copiedBytes: 0, copying: agentFile !== null, failed: false,
-    session: false, capped: false, copyCreated: false, reportCreated: false,
+    lineNo: 0,
+    copiedBytes: 0,
+    copying: agentFile !== null,
+    failed: false,
+    session: false,
+    capped: false,
+    copyCreated: false,
+    reportCreated: false,
   }
 
   const fail = (error: unknown): void => {
@@ -1085,7 +1243,10 @@ export const createTap = (opts: TapOptions): Tap => {
     } else if (action.kind === "session") {
       if (state.session) return
       state.session = true
-      run.event("agent-session", { cli: opts.cli, session_id: action.sessionId })
+      run.event("agent-session", {
+        cli: opts.cli,
+        session_id: action.sessionId,
+      })
       if (opts.sessionId && opts.sessionId !== action.sessionId) {
         run.event("warn", {
           code: "session-mismatch",
@@ -1095,12 +1256,15 @@ export const createTap = (opts: TapOptions): Tap => {
     } else if (action.kind === "command") {
       const ref = copied ? { file: "agent.jsonl", line: state.lineNo } : null
       run.event("agent-command", {
-        cmd: action.cmd, exit: action.exit, ref,
+        cmd: action.cmd,
+        exit: action.exit,
+        ref,
         truncated: agentFile && !copied ? true : undefined,
       })
       if (action.unparsed) {
         run.event("warn", {
-          code: "exit-unparsed", msg: `no exit code for: ${action.cmd}`,
+          code: "exit-unparsed",
+          msg: `no exit code for: ${action.cmd}`,
         })
       }
     } else if (action.kind === "report" && run.runDir) {
@@ -1143,8 +1307,10 @@ export const createTap = (opts: TapOptions): Tap => {
           return
         }
         if (!obj || typeof obj !== "object") return
-        const actions = opts.cli === "claude"
-          ? claudeActions(obj, pending) : codexActions(obj)
+        const actions =
+          opts.cli === "claude"
+            ? claudeActions(obj, pending)
+            : codexActions(obj)
         for (const action of actions) apply(action, copied)
       } catch (error) {
         fail(error)
@@ -1164,8 +1330,10 @@ export const createTap = (opts: TapOptions): Tap => {
       // git_mf waits for the whole pipeline, so this lands before its `end`.
       if (!agentFile || !state.copyCreated) return
       try {
-        const fd = openSync(agentFile,
-          constants.O_RDONLY | constants.O_NOFOLLOW)
+        const fd = openSync(
+          agentFile,
+          constants.O_RDONLY | constants.O_NOFOLLOW,
+        )
         let data: Buffer
         try {
           data = readFileSync(fd)
@@ -1231,8 +1399,11 @@ export const formatBytes = (bytes: number): string => {
 /** Prune's one-line summary. */
 export const pruneSummary = (result: PruneResult): string => {
   const n = result.removedDays.length
-  const parts = [`removed ${n} day${n === 1 ? "" : "s"} (${
-    formatBytes(result.bytesFreed)} freed)`]
+  const parts = [
+    `removed ${n} day${n === 1 ? "" : "s"} (${formatBytes(
+      result.bytesFreed,
+    )} freed)`,
+  ]
   const r = result.reindexedDays.length
   if (r) parts.push(`reindexed ${r} day${r === 1 ? "" : "s"}`)
   return parts.join("; ")
@@ -1258,16 +1429,18 @@ const parseIntArg = (value: string, name: string): number => {
 export const createProgram = (env: Env = process.env): Command => {
   const program = new Command()
   const home = (): string => bokuHome(env)
-  const managedHelp = "\nA managed run is open in the journal. Check its state "
-    + "with stark agent status <run-id> or stark job status <job-id>."
-  const listAction = (opts: { limit: string }) => guard(() => {
-    const runs = loadRuns(home())
-    if (!topLevelRuns(runs).length) {
-      note(`no runs yet in ${join(home(), "runs")}`)
-      return
-    }
-    print(listLines(runs, parseIntArg(opts.limit, "--limit")))
-  })
+  const managedHelp =
+    "\nA managed run is open in the journal. Check its state " +
+    "with stark agent status <run-id> or stark job status <job-id>."
+  const listAction = (opts: { limit: string }) =>
+    guard(() => {
+      const runs = loadRuns(home())
+      if (!topLevelRuns(runs).length) {
+        note(`no runs yet in ${join(home(), "runs")}`)
+        return
+      }
+      print(listLines(runs, parseIntArg(opts.limit, "--limit")))
+    })
 
   program
     .name("ud boku runs")
@@ -1276,76 +1449,113 @@ export const createProgram = (env: Env = process.env): Command => {
     .option("-n, --limit <n>", "how many top-level runs to list", "20")
     .action((opts: { limit: string }) => listAction(opts)())
 
-  program.command("list")
+  program
+    .command("list")
     .description("the last top-level runs, newest first")
     .addHelpText("after", managedHelp)
     .option("-n, --limit <n>", "how many runs", "20")
     .action((opts: { limit: string }) => listAction(opts)())
 
-  program.command("show <id>")
+  program
+    .command("show <id>")
     .description("a run's events; <id> is last or any part of a run id")
     .option("--tree", "include child runs")
-    .action((query: string, opts: { tree?: boolean }) => guard(() => {
-      const runs = loadRuns(home())
-      if (query === "last" && !topLevelRuns(runs).length) {
-        note(`no runs yet in ${join(home(), "runs")}`)
-        return
-      }
-      const runId = resolveRunId(runs, query, { note })
-      print(showLines(home(), runs, runId, opts.tree === true))
-    })())
+    .action((query: string, opts: { tree?: boolean }) =>
+      guard(() => {
+        const runs = loadRuns(home())
+        if (query === "last" && !topLevelRuns(runs).length) {
+          note(`no runs yet in ${join(home(), "runs")}`)
+          return
+        }
+        const runId = resolveRunId(runs, query, { note })
+        print(showLines(home(), runs, runId, opts.tree === true))
+      })(),
+    )
 
-  program.command("agent <id>")
-    .description("the agent stream, one readable line each; last is the "
-      + "newest agent run")
+  program
+    .command("agent <id>")
+    .description(
+      "the agent stream, one readable line each; last is the " +
+        "newest agent run",
+    )
     .option("--at <n>", "jump to stream line N, with context")
     .option("-C, --context <n>", "lines of context around --at", "3")
     .option("--raw", "print line N as JSON")
-    .action((query: string, opts: {
-      at?: string; context: string; raw?: boolean
-    }) =>
-      guard(() => {
-        const runId = resolveRunId(loadRuns(home()), query, {
-          agent: true, note,
-        })
-        const file = join(checkedRunPaths(home(), runId).dir, "agent.jsonl")
-        if (!existsSync(file)) throw new Error(`${runId} has no agent.jsonl`)
-        const at = opts.at === undefined ? null : parseIntArg(opts.at, "--at")
-        print(agentLines(readFileSync(file, "utf8"), at,
-          parseIntArg(opts.context, "--context"), opts.raw === true))
-      })())
+    .action(
+      (
+        query: string,
+        opts: {
+          at?: string
+          context: string
+          raw?: boolean
+        },
+      ) =>
+        guard(() => {
+          const runId = resolveRunId(loadRuns(home()), query, {
+            agent: true,
+            note,
+          })
+          const file = join(checkedRunPaths(home(), runId).dir, "agent.jsonl")
+          if (!existsSync(file)) throw new Error(`${runId} has no agent.jsonl`)
+          const at = opts.at === undefined ? null : parseIntArg(opts.at, "--at")
+          print(
+            agentLines(
+              readFileSync(file, "utf8"),
+              at,
+              parseIntArg(opts.context, "--context"),
+              opts.raw === true,
+            ),
+          )
+        })(),
+    )
 
-  program.command("challenges")
-    .description("agent runs, newest first: Challenges, outcome, and an "
-      + "--at line per failed command")
+  program
+    .command("challenges")
+    .description(
+      "agent runs, newest first: Challenges, outcome, and an " +
+        "--at line per failed command",
+    )
     .option("--since <when>", "Nd, Nh, or an ISO date or datetime", "30d")
-    .action((opts: { since: string }) => guard(() => {
-      const since = parseSince(opts.since)
-      print(challengeLines(home(), loadRuns(home()), since))
-    })())
+    .action((opts: { since: string }) =>
+      guard(() => {
+        const since = parseSince(opts.since)
+        print(challengeLines(home(), loadRuns(home()), since))
+      })(),
+    )
 
-  program.command("redact-file <file>")
+  program
+    .command("redact-file <file>")
     .description("redact a file in place")
-    .action((file: string) => guard(() => {
-      redactFile(file)
-    })())
+    .action((file: string) =>
+      guard(() => {
+        redactFile(file)
+      })(),
+    )
 
-  program.command("reindex [days...]")
+  program
+    .command("reindex [days...]")
     .description("rebuild past days' index files (default: every past day)")
-    .action((days: string[]) => guard(() => {
-      const now = new Date()
-      const recent = recentDays(now)
-      const targets = days.length
-        ? days : listDays(home()).filter((d) => !recent.has(d))
-      for (const day of targets) {
-        if (!isDay(day)) throw new Error(`bad day "${day}": use yymmdd`)
-        const count = reindexDay(home(), day, now)
-        process.stderr.write(count === null
-          ? `no runs for ${day}\n` : `reindexed ${day}: ${count} runs\n`)
-      }
-    })())
+    .action((days: string[]) =>
+      guard(() => {
+        const now = new Date()
+        const recent = recentDays(now)
+        const targets = days.length
+          ? days
+          : listDays(home()).filter((d) => !recent.has(d))
+        for (const day of targets) {
+          if (!isDay(day)) throw new Error(`bad day "${day}": use yymmdd`)
+          const count = reindexDay(home(), day, now)
+          process.stderr.write(
+            count === null
+              ? `no runs for ${day}\n`
+              : `reindexed ${day}: ${count} runs\n`,
+          )
+        }
+      })(),
+    )
 
-  program.command("prune [days]")
+  program
+    .command("prune [days]")
     .description("delete day folders older than DAYS (default 30)")
     .option("--max-bytes <n>", "size cap for runs/", String(maxRunsBytes))
     .action((days: string | undefined, opts: { maxBytes: string }) =>
@@ -1353,18 +1563,22 @@ export const createProgram = (env: Env = process.env): Command => {
         const keepDays = parseIntArg(days ?? "30", "DAYS")
         const maxBytes = parseIntArg(opts.maxBytes, "--max-bytes")
         const run = startRun("prune", {
-          env, argv: process.argv.slice(2),
+          env,
+          argv: process.argv.slice(2),
         })
         const t0 = Date.now()
         try {
           const result = pruneRuns(home(), {
-            days: keepDays, maxBytes, now: new Date(),
+            days: keepDays,
+            maxBytes,
+            now: new Date(),
           })
           if (result.cappedDays.length) {
             run.event("warn", {
               code: "size-cap",
               msg: `removed ${result.cappedDays.length} more days over the ${
-                maxBytes}-byte cap`,
+                maxBytes
+              }-byte cap`,
             })
           }
           if (result.bytesLeft > maxBytes) {
@@ -1374,7 +1588,9 @@ export const createProgram = (env: Env = process.env): Command => {
             })
           }
           run.event("step", {
-            name: "prune", exit: 0, dur_ms: Date.now() - t0,
+            name: "prune",
+            exit: 0,
+            dur_ms: Date.now() - t0,
             removed_days: result.removedDays.length,
             bytes_freed: result.bytesFreed,
             reindexed_days: result.reindexedDays.length,
@@ -1389,30 +1605,40 @@ export const createProgram = (env: Env = process.env): Command => {
           run.end(1)
           throw error
         }
-      })())
+      })(),
+    )
 
-  program.command("tap")
+  program
+    .command("tap")
     .description("save and log an agent's JSONL stream read on stdin")
     .requiredOption("--cli <cli>", "claude or codex")
     .option("--session-id <uuid>", "expected session id (warns on mismatch)")
-    .option("--max-copy-bytes <n>", "copy cap for agent.jsonl",
-      String(maxCopyBytes))
-    .action(async (opts: {
-      cli: string; sessionId?: string; maxCopyBytes: string
-    }) => {
-      if (opts.cli !== "claude" && opts.cli !== "codex") {
-        process.stderr.write(`ud boku runs: --cli must be claude or codex\n`)
-        process.exitCode = 2
-        return
-      }
-      await runTap({
-        cli: opts.cli, env, sessionId: opts.sessionId,
-        maxCopyBytes: Number(opts.maxCopyBytes) || maxCopyBytes,
-      })
-    })
+    .option(
+      "--max-copy-bytes <n>",
+      "copy cap for agent.jsonl",
+      String(maxCopyBytes),
+    )
+    .action(
+      async (opts: {
+        cli: string
+        sessionId?: string
+        maxCopyBytes: string
+      }) => {
+        if (opts.cli !== "claude" && opts.cli !== "codex") {
+          process.stderr.write(`ud boku runs: --cli must be claude or codex\n`)
+          process.exitCode = 2
+          return
+        }
+        await runTap({
+          cli: opts.cli,
+          env,
+          sessionId: opts.sessionId,
+          maxCopyBytes: Number(opts.maxCopyBytes) || maxCopyBytes,
+        })
+      },
+    )
 
   return program
 }
 
 if (import.meta.main) await createProgram().parseAsync()
-

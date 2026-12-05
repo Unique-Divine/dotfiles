@@ -73,10 +73,13 @@ const createFixture = async () => {
   await expectOk(source, "git config user.name Test")
   await expectOk(
     source,
-    "mkdir -p gh-rev && printf '[package]\\nname = \"gh-rev\"\\nversion = \"0.1.0\"\\n' > gh-rev/Cargo.toml",
+    'mkdir -p gh-rev && printf \'[package]\\nname = "gh-rev"\\nversion = "0.1.0"\\n\' > gh-rev/Cargo.toml',
   )
   await expectOk(source, "git add gh-rev/Cargo.toml && git commit -m initial")
-  await expectOk(source, `git remote add origin ${remote} && git push -u origin main`)
+  await expectOk(
+    source,
+    `git remote add origin ${remote} && git push -u origin main`,
+  )
 
   await expectOk(root, `git init --initial-branch=main ${bokuSource}`)
   await expectOk(bokuSource, "git config user.email test@example.com")
@@ -87,7 +90,10 @@ const createFixture = async () => {
   )
 
   await writeFile(join(source, "gh-rev", "LATEST"), "latest\n")
-  await expectOk(source, "git add gh-rev/LATEST && git commit -m latest && git push")
+  await expectOk(
+    source,
+    "git add gh-rev/LATEST && git commit -m latest && git push",
+  )
   const latest = await expectOk(source, "git rev-parse HEAD")
 
   await expectOk(root, `git clone ${bokuSource} ${boku}`)
@@ -115,7 +121,9 @@ describe("sync-jiyuu.sh", () => {
       const result = await syncOnce(root)
       expect(result.exitCode, `${attempt}: ${result.stderr}`).toBe(0)
       expect(await expectOk(boku, "git -C jiyuu rev-parse HEAD")).toBe(pinned)
-      expect(await expectOk(boku, "git -C jiyuu branch --show-current")).toBe("")
+      expect(await expectOk(boku, "git -C jiyuu branch --show-current")).toBe(
+        "",
+      )
       expect(await expectOk(boku, "git status --porcelain")).toBe("")
     }
   })
@@ -129,7 +137,10 @@ describe("sync-jiyuu.sh", () => {
       "printf mine > jiyuu/MINE && git -C jiyuu add MINE && git -C jiyuu commit -qm mine",
     )
     await writeFile(join(source, "UPSTREAM"), "upstream\n")
-    await expectOk(source, "git add UPSTREAM && git commit -qm upstream && git push -q")
+    await expectOk(
+      source,
+      "git add UPSTREAM && git commit -qm upstream && git push -q",
+    )
     const upstream = await expectOk(source, "git rev-parse HEAD")
 
     const result = await syncOnce(root)
@@ -138,7 +149,10 @@ describe("sync-jiyuu.sh", () => {
       "feature",
     )
     expect(
-      await expectOk(boku, `git -C jiyuu merge-base --is-ancestor ${upstream} HEAD && echo yes`),
+      await expectOk(
+        boku,
+        `git -C jiyuu merge-base --is-ancestor ${upstream} HEAD && echo yes`,
+      ),
     ).toBe("yes")
   })
 
@@ -193,16 +207,21 @@ describe("sync-jiyuu.sh", () => {
     })
     expect(result.exitCode, result.stderr).toBe(0)
     const text = await expectOk(home, "cat runs/*/*.jsonl")
-    const events = text.split("\n").filter(Boolean).map((l) => JSON.parse(l))
+    const events = text
+      .split("\n")
+      .filter(Boolean)
+      .map((l) => JSON.parse(l))
     const jiyuu = events.filter((e) => e.tool === "sync-jiyuu")
     const gitMf = events.filter((e) => e.tool === "git_mf")
     expect(jiyuu.some((e) => e.code === "jiyuu-left-as-is")).toBe(true)
     expect(jiyuu.find((e) => e.event === "end")).toMatchObject({
-      exit: 0, status: "ok",
+      exit: 0,
+      status: "ok",
     })
     expect(gitMf[0].parent_run_id).toBe(jiyuu[0].run_id)
     expect(gitMf.find((e) => e.event === "end")).toMatchObject({
-      exit: 2, status: "stopped",
+      exit: 2,
+      status: "stopped",
     })
   })
 

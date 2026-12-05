@@ -15,9 +15,17 @@
  * are removed, even when their inactive shim still exists. A real file
  * or a link elsewhere in ~/.local/bin is left alone and reported.
  */
-import { lstat, mkdir, readdir, readlink, symlink, unlink } from "node:fs/promises"
+import {
+  lstat,
+  mkdir,
+  readdir,
+  readlink,
+  symlink,
+  unlink,
+} from "node:fs/promises"
 import { homedir } from "node:os"
 import { join } from "node:path"
+
 import { activeCommands } from "./commands"
 
 const repair = "repair: just mise-install"
@@ -57,13 +65,18 @@ export function planLinks(
       plan.create.push(shim)
     } else if (entry.kind === "link" && entry.target === wanted) {
       continue
-    } else if (entry.kind === "link" && entry.target.startsWith(shimDir + "/")) {
+    } else if (
+      entry.kind === "link" &&
+      entry.target.startsWith(shimDir + "/")
+    ) {
       plan.create.push(shim)
     } else {
       plan.conflicts.push(shim)
     }
   }
-  for (const [name, entry] of [...existing].sort(([a], [b]) => a.localeCompare(b))) {
+  for (const [name, entry] of [...existing].sort(([a], [b]) =>
+    a.localeCompare(b),
+  )) {
     if (
       !shimSet.has(name) &&
       entry.kind === "link" &&
@@ -78,7 +91,8 @@ export function planLinks(
 async function readEntry(path: string): Promise<Entry> {
   try {
     const stats = await lstat(path)
-    if (stats.isSymbolicLink()) return { kind: "link", target: await readlink(path) }
+    if (stats.isSymbolicLink())
+      return { kind: "link", target: await readlink(path) }
     return { kind: stats.isFile() ? "file" : "other" }
   } catch {
     return { kind: "missing" }
@@ -101,7 +115,10 @@ export async function reconcileLinks(
   const existing = new Map<string, Entry>()
   for (const name of names) {
     const entry = await readEntry(join(binDir, name))
-    if (shims.includes(name) || (entry.kind === "link" && entry.target.startsWith(shimDir + "/"))) {
+    if (
+      shims.includes(name) ||
+      (entry.kind === "link" && entry.target.startsWith(shimDir + "/"))
+    ) {
       existing.set(name, entry)
     }
   }
@@ -124,9 +141,13 @@ export async function reconcileLinks(
   }
 
   if (mode === "--check") {
-    for (const name of plan.create) console.error(`mise: missing link ${join(binDir, name)} (${repair})`)
-    for (const name of plan.remove) console.error(`mise: stale link ${join(binDir, name)} (${repair})`)
-    return plan.create.length + plan.remove.length + plan.conflicts.length > 0 ? 1 : 0
+    for (const name of plan.create)
+      console.error(`mise: missing link ${join(binDir, name)} (${repair})`)
+    for (const name of plan.remove)
+      console.error(`mise: stale link ${join(binDir, name)} (${repair})`)
+    return plan.create.length + plan.remove.length + plan.conflicts.length > 0
+      ? 1
+      : 0
   }
 
   await mkdir(binDir, { recursive: true })
@@ -154,12 +175,14 @@ if (import.meta.main) {
   try {
     const home = homedir()
     const commands = activeCommands(join(home, ".local", "bin", "mise"))
-    process.exit(await reconcileLinks(
-      mode,
-      join(home, ".local", "share", "mise", "shims"),
-      join(home, ".local", "bin"),
-      [...commands.keys()].sort(),
-    ))
+    process.exit(
+      await reconcileLinks(
+        mode,
+        join(home, ".local", "share", "mise", "shims"),
+        join(home, ".local", "bin"),
+        [...commands.keys()].sort(),
+      ),
+    )
   } catch (error) {
     console.error(`mise: ${error} (${repair})`)
     process.exit(1)

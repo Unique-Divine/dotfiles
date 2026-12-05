@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from "bun:test"
-import { mkdtemp, mkdir, rm, symlink, writeFile } from "node:fs/promises"
+import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
 
@@ -9,19 +9,28 @@ const command = process.env.MDTOC_TEST_COMMAND || Bun.which("ud-mdtoc")
 const integration = nvim && command ? test : test.skip
 
 afterEach(async () => {
-  await Promise.all(roots.splice(0).map((p) => rm(p, { recursive: true, force: true })))
+  await Promise.all(
+    roots.splice(0).map((p) => rm(p, { recursive: true, force: true })),
+  )
 })
 
-integration("Toc and TocCopy use the installed CLI and preserve errors", async () => {
-  const root = await mkdtemp(join(tmpdir(), "nvim mdtoc "))
-  roots.push(root)
-  const bin = join(root, "bin")
-  await mkdir(bin)
-  await symlink(resolve(command!), join(bin, "ud-mdtoc"))
-  const document = join(root, "notes with spaces.md")
-  await writeFile(document, "# Title\n\n<!-- toc -->\nold TOC\n<!-- tocstop -->\n\n## One\n### Two\n")
-  const script = join(root, "verify.lua")
-  await writeFile(script, `
+integration(
+  "Toc and TocCopy use the installed CLI and preserve errors",
+  async () => {
+    const root = await mkdtemp(join(tmpdir(), "nvim mdtoc "))
+    roots.push(root)
+    const bin = join(root, "bin")
+    await mkdir(bin)
+    await symlink(resolve(command!), join(bin, "ud-mdtoc"))
+    const document = join(root, "notes with spaces.md")
+    await writeFile(
+      document,
+      "# Title\n\n<!-- toc -->\nold TOC\n<!-- tocstop -->\n\n## One\n### Two\n",
+    )
+    const script = join(root, "verify.lua")
+    await writeFile(
+      script,
+      `
 vim.opt.runtimepath:prepend(vim.env.MDTOC_NVIM_ROOT)
 local errors = {}
 vim.notify = function(message, level)
@@ -65,15 +74,24 @@ vim.cmd('enew!')
 vim.cmd('Toc')
 assert(errors[#errors]:find('save the buffer first', 1, true))
 vim.cmd('qa!')
-`)
-  const proc = Bun.spawn([nvim!, "--headless", "-u", "NONE", "-l", script], {
-    env: {
-      ...process.env, PATH: `${bin}:${process.env.PATH}`,
-      MDTOC_NVIM_ROOT: join(import.meta.dir, "..", "nvim"),
-      MDTOC_DOCUMENT: document, MDTOC_BIN: bin,
-    },
-    stdout: "pipe", stderr: "pipe",
-  })
-  const [code, stderr] = await Promise.all([proc.exited, new Response(proc.stderr).text()])
-  expect(code, stderr).toBe(0)
-}, 30000)
+`,
+    )
+    const proc = Bun.spawn([nvim!, "--headless", "-u", "NONE", "-l", script], {
+      env: {
+        ...process.env,
+        PATH: `${bin}:${process.env.PATH}`,
+        MDTOC_NVIM_ROOT: join(import.meta.dir, "..", "nvim"),
+        MDTOC_DOCUMENT: document,
+        MDTOC_BIN: bin,
+      },
+      stdout: "pipe",
+      stderr: "pipe",
+    })
+    const [code, stderr] = await Promise.all([
+      proc.exited,
+      new Response(proc.stderr).text(),
+    ])
+    expect(code, stderr).toBe(0)
+  },
+  30000,
+)

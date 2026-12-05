@@ -11,6 +11,7 @@
 import { lstatSync, readlinkSync, realpathSync } from "node:fs"
 import { homedir } from "node:os"
 import { join } from "node:path"
+
 import { activeCommands } from "./commands"
 
 const repair = "repair: just mise-install"
@@ -35,7 +36,9 @@ export function toolProblems(ls: MiseLs): string[] {
     if (!current) {
       problems.push(`${tool}: no version configured`)
     } else if (!current.installed) {
-      problems.push(`${tool}@${current.requested_version ?? current.version}: not installed`)
+      problems.push(
+        `${tool}@${current.requested_version ?? current.version}: not installed`,
+      )
     } else if (
       current.requested_version !== undefined &&
       current.requested_version !== current.version
@@ -72,7 +75,8 @@ export function shadowProblems(
     const actual = resolve(command)
     if (actual === shim || (actual !== null && paths.includes(actual))) continue
     const actualPath = actual === null ? undefined : realPath(actual)
-    if (actualPath && paths.some((path) => realPath(path) === actualPath)) continue
+    if (actualPath && paths.some((path) => realPath(path) === actualPath))
+      continue
 
     problems.push(
       `${command}: resolves to ${actual ?? "nothing"}. ` +
@@ -91,7 +95,9 @@ async function check(): Promise<number> {
   }
   const proc = Bun.spawnSync([mise, "ls", "--current", "--json"])
   if (proc.exitCode !== 0) {
-    console.error(`mise ls failed: ${proc.stderr.toString().trim()} (${repair})`)
+    console.error(
+      `mise ls failed: ${proc.stderr.toString().trim()} (${repair})`,
+    )
     return 1
   }
   const problems = toolProblems(JSON.parse(proc.stdout.toString()) as MiseLs)
@@ -105,7 +111,8 @@ async function check(): Promise<number> {
       // bash and sh find tools through it.
       const found = Bun.which(command)
       if (
-        found && lstatSync(found).isSymbolicLink() &&
+        found &&
+        lstatSync(found).isSymbolicLink() &&
         readlinkSync(found) === join(shimDir, command)
       ) {
         return join(shimDir, command)

@@ -34,7 +34,9 @@ interface Fixture {
   cursorConfig: string
   statePath: string
   run: (flag: string) => Promise<{
-    exitCode: number; stdout: string; stderr: string
+    exitCode: number
+    stdout: string
+    stderr: string
   }>
 }
 
@@ -46,10 +48,20 @@ const withFixture = async (
   const cursorConfig = join(dir, "mcp.json")
   const statePath = join(dir, "state.json")
   const run = async (flag: string) => {
-    const proc = Bun.spawn([
-      "bun", script, flag, "--mcp-source", source,
-      "--cursor-config", cursorConfig, "--state", statePath,
-    ], { stdout: "pipe", stderr: "pipe" })
+    const proc = Bun.spawn(
+      [
+        "bun",
+        script,
+        flag,
+        "--mcp-source",
+        source,
+        "--cursor-config",
+        cursorConfig,
+        "--state",
+        statePath,
+      ],
+      { stdout: "pipe", stderr: "pipe" },
+    )
     const [exitCode, stdout, stderr] = await Promise.all([
       proc.exited,
       new Response(proc.stdout).text(),
@@ -96,7 +108,9 @@ describe("cursor mcp", () => {
       expect(check.exitCode).toBe(1)
       expect(check.stdout).toContain("+ add docs")
       expect(check.stdout).not.toContain(secret)
-      expect(check.stdout).toContain("~ replace notion (unmanaged Cursor entry)")
+      expect(check.stdout).toContain(
+        "~ replace notion (unmanaged Cursor entry)",
+      )
       expect(check.stdout).not.toContain("personal")
 
       const result = await run("--run")
@@ -111,11 +125,14 @@ describe("cursor mcp", () => {
       expect((await stat(cursorConfig)).mode & 0o777).toBe(0o600)
 
       // Codex already holds the replaced notion definition: no backup.
-      expect((await readdir(dir))
-        .filter((name) => name.startsWith("mcp.json.before-dotfiles-")))
-        .toEqual([])
+      expect(
+        (await readdir(dir)).filter((name) =>
+          name.startsWith("mcp.json.before-dotfiles-"),
+        ),
+      ).toEqual([])
       expect(await Bun.file(statePath).json()).toEqual({
-        version: 1, targets: { [cursorConfig]: ["docs", "keyed"] },
+        version: 1,
+        targets: { [cursorConfig]: ["docs", "keyed"] },
       })
 
       const again = await run("--check")
@@ -124,35 +141,38 @@ describe("cursor mcp", () => {
     })
   })
 
-  test("backs up the file before replacing a differing user entry",
-    async () => {
-      await withFixture(async ({ dir, cursorConfig, run }) => {
-        const file = {
-          mcpServers: { notion: { command: "npx", args: ["notion"] } },
-        }
-        await writeFile(cursorConfig, JSON.stringify(file))
+  test("backs up the file before replacing a differing user entry", async () => {
+    await withFixture(async ({ dir, cursorConfig, run }) => {
+      const file = {
+        mcpServers: { notion: { command: "npx", args: ["notion"] } },
+      }
+      await writeFile(cursorConfig, JSON.stringify(file))
 
-        const result = await run("--run")
-        expect(result.exitCode).toBe(0)
-        expect(result.stdout).toContain("Saved the previous Cursor file")
+      const result = await run("--run")
+      expect(result.exitCode).toBe(0)
+      expect(result.stdout).toContain("Saved the previous Cursor file")
 
-        const backups = (await readdir(dir))
-          .filter((name) => name.startsWith("mcp.json.before-dotfiles-"))
-        expect(backups.length).toBe(1)
-        const backupPath = join(dir, backups[0])
-        expect((await stat(backupPath)).mode & 0o777).toBe(0o600)
-        expect(await Bun.file(backupPath).json()).toEqual(file)
-      })
+      const backups = (await readdir(dir)).filter((name) =>
+        name.startsWith("mcp.json.before-dotfiles-"),
+      )
+      expect(backups.length).toBe(1)
+      const backupPath = join(dir, backups[0])
+      expect((await stat(backupPath)).mode & 0o777).toBe(0o600)
+      expect(await Bun.file(backupPath).json()).toEqual(file)
     })
+  })
 
   test("removes owned servers that left Codex and keeps the rest", async () => {
     await withFixture(async ({ source, cursorConfig, run }) => {
       await run("--run")
       await writeFile(source, "")
       const { servers: before } = await readCursorMcpFile(cursorConfig)
-      await writeFile(cursorConfig, JSON.stringify({
-        mcpServers: { ...before, mine: { url: "https://mine.example.com" } },
-      }))
+      await writeFile(
+        cursorConfig,
+        JSON.stringify({
+          mcpServers: { ...before, mine: { url: "https://mine.example.com" } },
+        }),
+      )
 
       const result = await run("--run")
       expect(result.exitCode).toBe(0)
@@ -171,11 +191,15 @@ describe("cursor mcp", () => {
 
       const text = await Bun.file(cursorConfig).text()
       expect(text).not.toContain("NOTION_TOKEN")
-      expect(JSON.parse(text).mcpServers.keyed.headers)
-        .toEqual({ "X-Api-Key": `header-${secret}` })
+      expect(JSON.parse(text).mcpServers.keyed.headers).toEqual({
+        "X-Api-Key": `header-${secret}`,
+      })
       const printed = await run("--print")
-      expect(Object.keys(JSON.parse(printed.stdout)))
-        .toEqual(["docs", "keyed", "notion"])
+      expect(Object.keys(JSON.parse(printed.stdout))).toEqual([
+        "docs",
+        "keyed",
+        "notion",
+      ])
       expect(printed.stdout).not.toContain("NOTION_TOKEN")
     })
   })

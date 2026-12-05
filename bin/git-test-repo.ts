@@ -23,7 +23,13 @@
 //   longer limit only when it needs one, with a comment saying why (the
 //   nine-run --subs test has 15 s).
 import { afterAll } from "bun:test"
-import { accessSync, constants, mkdtempSync, realpathSync, rmSync } from "node:fs"
+import {
+  accessSync,
+  constants,
+  mkdtempSync,
+  realpathSync,
+  rmSync,
+} from "node:fs"
 import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
@@ -147,7 +153,10 @@ export async function repoPair() {
   await ok(root, `git init -q --bare --initial-branch=main ${remote}`)
   await ok(root, `git clone -q ${remote} ${peer}`)
   await ok(peer, "git switch -q -c main")
-  await ok(peer, "printf 'one\\n' > file.txt && git add . && git commit -qm one")
+  await ok(
+    peer,
+    "printf 'one\\n' > file.txt && git add . && git commit -qm one",
+  )
   await ok(peer, "git push -q -u origin main")
   await ok(root, `git clone -q ${remote} ${clone}`)
   /** Commit `content` to file.txt on the remote's main through the peer. */
@@ -171,7 +180,8 @@ export const jqDir: string = (() => {
   let fromMise = ""
   if (Bun.which("mise")) {
     const viaMise = Bun.spawnSync(["mise", "which", "jq"], {
-      stdout: "pipe", stderr: "ignore",
+      stdout: "pipe",
+      stderr: "ignore",
     })
     if (viaMise.exitCode === 0) fromMise = viaMise.stdout.toString().trim()
   }

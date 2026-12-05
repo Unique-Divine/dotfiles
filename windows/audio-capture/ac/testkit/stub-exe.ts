@@ -37,15 +37,17 @@ switch (name) {
     write("C:\\Users\\test\r\n")
     break
   case "powershell.exe":
-    write(JSON.stringify({
-      MyDocuments: "C:\\Users\\test\\Documents",
-      MyMusic: "C:\\Users\\test\\Music",
-      MyVideos: "C:\\Users\\test\\Videos",
-      DesktopDirectory: "C:\\Users\\test\\Desktop",
-      UserProfile: "C:\\Users\\test",
-      ApplicationData: "C:\\Users\\test\\AppData\\Roaming",
-      LocalApplicationData: "C:\\Users\\test\\AppData\\Local",
-    }) + "\r\n")
+    write(
+      JSON.stringify({
+        MyDocuments: "C:\\Users\\test\\Documents",
+        MyMusic: "C:\\Users\\test\\Music",
+        MyVideos: "C:\\Users\\test\\Videos",
+        DesktopDirectory: "C:\\Users\\test\\Desktop",
+        UserProfile: "C:\\Users\\test",
+        ApplicationData: "C:\\Users\\test\\AppData\\Roaming",
+        LocalApplicationData: "C:\\Users\\test\\AppData\\Local",
+      }) + "\r\n",
+    )
     break
   case "wslpath": {
     const [flag, path = ""] = argv

@@ -121,7 +121,11 @@ test("managed sync replaces stale or foreign files without reinstalling a match"
   const script = fileURLToPath(new URL("./install.ts", import.meta.url))
   const invoke = (mode: string, path = managedBin) =>
     Bun.spawnSync([process.execPath, script, mode], {
-      env: { HOME: root, PATH: `${path}:/usr/bin:/bin`, XDG_CACHE_HOME: cacheRoot },
+      env: {
+        HOME: root,
+        PATH: `${path}:/usr/bin:/bin`,
+        XDG_CACHE_HOME: cacheRoot,
+      },
     })
   for (const existing of [
     null,
@@ -247,8 +251,12 @@ test("prepare CLI records the candidate commit without publishing", async () => 
   const version = await candidateVersion()
   const child = Bun.spawn(
     [
-      "bun", "run", "herdr-release/publish.ts", "prepare",
-      `herdr-ud/v${version}`, root,
+      "bun",
+      "run",
+      "herdr-release/publish.ts",
+      "prepare",
+      `herdr-ud/v${version}`,
+      root,
     ],
     {
       env: { ...process.env, PATH: `${tools}:${process.env.PATH}` },
@@ -273,7 +281,13 @@ test("prepare CLI records the candidate commit without publishing", async () => 
   if (await note.exists()) expect(body).toContain((await note.text()).trim())
 })
 test("just forwards flags", async () => {
-  for (const args of [[], ["--ver", "source"], ["--get", "0.9.4"], ["--check"], ["--sync"]]) {
+  for (const args of [
+    [],
+    ["--ver", "source"],
+    ["--get", "0.9.4"],
+    ["--check"],
+    ["--sync"],
+  ]) {
     const p = Bun.spawn(["just", "--dry-run", "herdr-install", ...args], {
       stdout: "pipe",
       stderr: "pipe",
@@ -332,20 +346,34 @@ test("native release checks prepare all five assets while only tag pushes publis
     ),
   ).toBe(true)
   expect(workflow.jobs.validate.needs).toBe("changes")
-  expect(workflow.jobs.validate.if).toBe("needs.changes.outputs.validate == 'true'")
+  expect(workflow.jobs.validate.if).toBe(
+    "needs.changes.outputs.validate == 'true'",
+  )
   expect(workflow.jobs.build.needs).toEqual(["changes", "validate"])
-  expect(workflow.jobs.build.if).toBe("needs.changes.outputs.herdr_native == 'true'")
-  expect(workflow.jobs.build.uses).toBe("./.github/workflows/herdr-native-build.yml")
+  expect(workflow.jobs.build.if).toBe(
+    "needs.changes.outputs.herdr_native == 'true'",
+  )
+  expect(workflow.jobs.build.uses).toBe(
+    "./.github/workflows/herdr-native-build.yml",
+  )
   expect(workflow.jobs.build.with).toEqual({
     source_sha: "${{ needs.validate.outputs.source_sha }}",
     release_tag: "${{ needs.validate.outputs.tag }}",
   })
   expect(workflow.jobs.build.secrets).toBeUndefined()
   expect(workflow.jobs.prepare.needs).toEqual(["validate", "build"])
-  expect(workflow.jobs.publish.needs).toEqual(["changes", "validate", "prepare"])
+  expect(workflow.jobs.publish.needs).toEqual([
+    "changes",
+    "validate",
+    "prepare",
+  ])
   expect(workflow.jobs.publish.if).toContain("!cancelled()")
-  expect(workflow.jobs.publish.if).toContain("needs.changes.result == 'success'")
-  expect(workflow.jobs.publish.if).toContain("needs.prepare.result == 'success'")
+  expect(workflow.jobs.publish.if).toContain(
+    "needs.changes.result == 'success'",
+  )
+  expect(workflow.jobs.publish.if).toContain(
+    "needs.prepare.result == 'success'",
+  )
   const [noop, ...publication] = workflow.jobs.publish.steps
   expect(noop.if).toBe("needs.changes.outputs.publish != 'true'")
   expect(noop.run).toContain("Publication only runs")
@@ -368,19 +396,31 @@ test("native release checks prepare all five assets while only tag pushes publis
   )
   expect(native.jobs.build.steps[0].with.ref).toBe("${{ inputs.source_sha }}")
   expect(native.jobs.build.steps[0].with["persist-credentials"]).toBe(false)
-  expect(native.jobs.build.steps.some((step: any) => step.env?.GH_TOKEN)).toBe(false)
-  expect(native.jobs.build.steps.find((step: any) => step.uses === "dtolnay/rust-toolchain@stable").with.toolchain).toBe("1.96.1")
-  expect(native.jobs.build.steps.find((step: any) => step.uses === "vercel-labs/setup-zig@v1.0.2").with.version).toBe("0.16.0")
+  expect(native.jobs.build.steps.some((step: any) => step.env?.GH_TOKEN)).toBe(
+    false,
+  )
+  expect(
+    native.jobs.build.steps.find(
+      (step: any) => step.uses === "dtolnay/rust-toolchain@stable",
+    ).with.toolchain,
+  ).toBe("1.96.1")
+  expect(
+    native.jobs.build.steps.find(
+      (step: any) => step.uses === "vercel-labs/setup-zig@v1.0.2",
+    ).with.version,
+  ).toBe("0.16.0")
   for (const name of ["prepare", "publish"]) {
-    const checkout = workflow.jobs[name].steps.find(
-      (step: { uses?: string }) => step.uses?.startsWith("actions/checkout@"),
+    const checkout = workflow.jobs[name].steps.find((step: { uses?: string }) =>
+      step.uses?.startsWith("actions/checkout@"),
     )
     expect(checkout?.with?.ref).toBe("${{ needs.validate.outputs.source_sha }}")
   }
   const prepareSteps = workflow.jobs.prepare.steps
-  expect(prepareSteps.some((step: any) =>
-    step.run?.includes('publish.ts prepare "$RELEASE_TAG"'),
-  )).toBe(true)
+  expect(
+    prepareSteps.some((step: any) =>
+      step.run?.includes('publish.ts prepare "$RELEASE_TAG"'),
+    ),
+  ).toBe(true)
   const upload = prepareSteps.find(
     (step: any) => step.uses === "actions/upload-artifact@v7",
   )

@@ -7,9 +7,20 @@
  */
 import { createHash, randomBytes } from "node:crypto"
 import {
-  accessSync, chmodSync, closeSync, constants, lstatSync, mkdirSync,
-  openSync, readFileSync, readSync, renameSync, rmSync, statSync,
-  writeFileSync, writeSync,
+  accessSync,
+  chmodSync,
+  closeSync,
+  constants,
+  lstatSync,
+  mkdirSync,
+  openSync,
+  readFileSync,
+  readSync,
+  renameSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+  writeSync,
 } from "node:fs"
 import { homedir, hostname } from "node:os"
 import { join, resolve, sep } from "node:path"
@@ -127,8 +138,11 @@ const pemBegin = /-----BEGIN [A-Z ]{0,30}PRIVATE KEY(?: BLOCK)?-----/i
  */
 const pemBody = /^([-+ ]?[ \t]*(?:[0-9]+\t)?)[A-Za-z0-9+/=]{16,100}(\r?)$/
 /** A blank or armor header line inside a block, with the same prefix. */
-const pemKeep = new RegExp("^[-+ ]?[ \t]*(?:[0-9]+\t)?"
-  + "(?:(?:Proc-Type|DEK-Info|Version|Comment|Charset|Hash):[^\n]*)?\r?$", "i")
+const pemKeep = new RegExp(
+  "^[-+ ]?[ \t]*(?:[0-9]+\t)?" +
+    "(?:(?:Proc-Type|DEK-Info|Version|Comment|Charset|Hash):[^\n]*)?\r?$",
+  "i",
+)
 
 /**
  * Replaces the body lines that follow a PEM private key header with
@@ -156,18 +170,22 @@ export const redactPemLines = (lines: string[]): string[] => {
 /** `redactPemLines` on a multi-line string; other strings pass through. */
 const redactPemText = (text: string): string =>
   text.includes("\n") && pemBegin.test(text)
-    ? redactPemLines(text.split("\n")).join("\n") : text
+    ? redactPemLines(text.split("\n")).join("\n")
+    : text
 
 /**
  * The replacement for one match: a `keep` group, when the pattern has one
  * and it took part, stays readable in front of `[redacted:<kind>]`, as
  * `"\(.keep // "")"` does in jq.
  */
-const replacer = (replacement: string) =>
+const replacer =
+  (replacement: string) =>
   (...args: unknown[]): string => {
     const groups = args.at(-1)
-    const keep = groups !== null && typeof groups === "object"
-      ? (groups as Record<string, string | undefined>).keep ?? "" : ""
+    const keep =
+      groups !== null && typeof groups === "object"
+        ? ((groups as Record<string, string | undefined>).keep ?? "")
+        : ""
     return `${keep}${replacement}`
   }
 
@@ -179,8 +197,8 @@ export const redact = (
   text: string,
   patterns: RedactPattern[] = redactPatterns,
 ): string => {
-  const compiled = patterns === redactPatterns
-    ? defaultCompiled : compiledPatterns(patterns)
+  const compiled =
+    patterns === redactPatterns ? defaultCompiled : compiledPatterns(patterns)
   let out = redactPemText(text)
   for (const [regex, replacement] of compiled) {
     regex.lastIndex = 0
@@ -195,8 +213,9 @@ export const redactValue = (value: unknown): unknown => {
   if (Array.isArray(value)) return value.map(redactValue)
   if (value !== null && typeof value === "object") {
     // fromEntries keeps a `__proto__` key as data, as JSON.parse does.
-    return Object.fromEntries(Object.entries(value)
-      .map(([key, inner]) => [key, redactValue(inner)]))
+    return Object.fromEntries(
+      Object.entries(value).map(([key, inner]) => [key, redactValue(inner)]),
+    )
   }
   return value
 }
@@ -233,7 +252,8 @@ export const redactLine = (line: string): string => {
 export const redactLines = (text: string): string => {
   const lines = text.split("\n")
   return (pemBegin.test(text) ? redactPemLines(lines) : lines)
-    .map(redactLine).join("\n")
+    .map(redactLine)
+    .join("\n")
 }
 
 /**
@@ -280,7 +300,11 @@ export const statusFor = (exit: number, status?: RunStatus): RunStatus => {
 
 /** `yymmddTHHMMSSZ` for a date, in UTC. */
 export const compactStamp = (date: Date): string =>
-  date.toISOString().replace(/[-:]/g, "").replace(/\.\d+Z$/, "Z").slice(2)
+  date
+    .toISOString()
+    .replace(/[-:]/g, "")
+    .replace(/\.\d+Z$/, "Z")
+    .slice(2)
 
 /**
  * Keeps a tool name safe for file names, as `_runlog_new_id` does: other
@@ -354,7 +378,8 @@ export const indexPath = (home: string, day: string): string =>
  * the environment or an index line can't point outside the run log.
  */
 export const checkedRunPaths = (
-  home: string, runId: string,
+  home: string,
+  runId: string,
 ): { file: string; dir: string } => {
   if (!isRunId(runId)) {
     throw new Error(`not a run id: ${JSON.stringify(cutString(runId, 80))}`)
@@ -434,8 +459,11 @@ export const ensureDayDir = (home: string, runId: string): void => {
   ensureRealDir(join(home, "runs", dayOfRunId(runId)))
 }
 
-const appendFlags = constants.O_WRONLY | constants.O_APPEND | constants.O_CREAT
-  | constants.O_NOFOLLOW
+const appendFlags =
+  constants.O_WRONLY |
+  constants.O_APPEND |
+  constants.O_CREAT |
+  constants.O_NOFOLLOW
 
 /**
  * Appends one line with a single write; the file is created `0600`.
@@ -455,8 +483,14 @@ export const appendLine = (file: string, line: string): void => {
  * `O_NOFOLLOW` refuses a symlinked file.
  */
 export const writeNoFollow = (file: string, text: string): void => {
-  const fd = openSync(file, constants.O_WRONLY | constants.O_CREAT
-    | constants.O_TRUNC | constants.O_NOFOLLOW, 0o600)
+  const fd = openSync(
+    file,
+    constants.O_WRONLY |
+      constants.O_CREAT |
+      constants.O_TRUNC |
+      constants.O_NOFOLLOW,
+    0o600,
+  )
   try {
     writeSync(fd, text)
   } finally {
@@ -466,8 +500,16 @@ export const writeNoFollow = (file: string, text: string): void => {
 
 /** Creates `file` (`0600`) and fails if anything, a link too, is there. */
 export const createExclusive = (file: string): void => {
-  closeSync(openSync(file, constants.O_WRONLY | constants.O_CREAT
-    | constants.O_EXCL | constants.O_NOFOLLOW, 0o600))
+  closeSync(
+    openSync(
+      file,
+      constants.O_WRONLY |
+        constants.O_CREAT |
+        constants.O_EXCL |
+        constants.O_NOFOLLOW,
+      0o600,
+    ),
+  )
 }
 
 export const isLoggingOff = (env: Env): boolean => env.BOKU_RUNLOG === "0"
@@ -502,7 +544,8 @@ export const artifactName = (kind: string, src: string): string => {
  * line, so no token is left half cut for redaction to miss.
  */
 export const readCapped = (
-  file: string, max: number,
+  file: string,
+  max: number,
 ): { data: Buffer; truncated: boolean } => {
   const size = statSync(file).size
   if (size <= max) return { data: readFileSync(file), truncated: false }
@@ -557,7 +600,10 @@ interface Sink {
 }
 
 const makeSink = (
-  env: Env, home: string, id: RunIdentity, now: () => Date,
+  env: Env,
+  home: string,
+  id: RunIdentity,
+  now: () => Date,
 ): Sink => ({
   write(kind, fields) {
     if (writerState.disabled) return false
@@ -676,7 +722,9 @@ export const startRun = (tool: string, opts: StartOptions = {}): RunLog => {
     runDir,
     event,
     async step<T>(
-      name: string, fn: () => T | Promise<T>, fields: Fields = {},
+      name: string,
+      fn: () => T | Promise<T>,
+      fields: Fields = {},
     ): Promise<T> {
       const t0 = Date.now()
       try {
@@ -686,7 +734,11 @@ export const startRun = (tool: string, opts: StartOptions = {}): RunLog => {
       } catch (error) {
         const msg = error instanceof Error ? error.message : String(error)
         event("step", {
-          name, ...fields, exit: 1, dur_ms: Date.now() - t0, msg,
+          name,
+          ...fields,
+          exit: 1,
+          dur_ms: Date.now() - t0,
+          msg,
         })
         throw error
       }
@@ -716,8 +768,10 @@ export const startRun = (tool: string, opts: StartOptions = {}): RunLog => {
         const dest = join(runDir, name)
         const { data, truncated } = readCapped(src, artifactMax(env))
         const text = redactLines(data.toString("utf8"))
-        tmp = join(runDir, `.artifact.${process.pid}.${
-          randomBytes(3).toString("hex")}`)
+        tmp = join(
+          runDir,
+          `.artifact.${process.pid}.${randomBytes(3).toString("hex")}`,
+        )
         writeFileSync(tmp, text, { mode: 0o600, flag: "wx" })
         renameSync(tmp, dest)
         tmp = null
@@ -743,7 +797,8 @@ export const startRun = (tool: string, opts: StartOptions = {}): RunLog => {
         debug(env, error)
         // One lost artifact is worth a warning, not the rest of the log.
         event("warn", {
-          code: "artifact-failed", msg: `cannot save artifact ${kind}`,
+          code: "artifact-failed",
+          msg: `cannot save artifact ${kind}`,
         })
       }
     },
@@ -754,13 +809,23 @@ export const startRun = (tool: string, opts: StartOptions = {}): RunLog => {
       // Other processes (the tap) write warns too; the file has them all.
       const total = countProblems(runFilePath(home, id.runId)) ?? counts
       const wrote = sink.write("end", {
-        exit, status, dur_ms: durMs, warns: total.warns, errors: total.errors,
+        exit,
+        status,
+        dur_ms: durMs,
+        warns: total.warns,
+        errors: total.errors,
       })
       ended = true
       if (!wrote) return
       const index = indexLine({
-        id, ts: startedAt.toISOString(), durMs, exit, status,
-        warns: total.warns, errors: total.errors, agent,
+        id,
+        ts: startedAt.toISOString(),
+        durMs,
+        exit,
+        status,
+        warns: total.warns,
+        errors: total.errors,
+        agent,
       })
       try {
         ensureDayDir(home, id.runId)
@@ -787,38 +852,44 @@ export interface IndexInput {
 
 /** The per-day index line for a run, cut and capped like an event. */
 export const indexLine = (input: IndexInput): string => {
-  const line = JSON.stringify(cleanValue({
-    v: schemaVersion,
-    ts: input.ts,
-    source: input.id.source,
-    run_id: input.id.runId,
-    parent_run_id: input.id.parentRunId,
-    root_run_id: input.id.rootRunId,
-    tool: input.id.tool,
-    dur_ms: input.durMs,
-    exit: input.exit,
-    status: input.status,
-    warns: input.warns,
-    errors: input.errors,
-    agent: input.agent,
-  }))
+  const line = JSON.stringify(
+    cleanValue({
+      v: schemaVersion,
+      ts: input.ts,
+      source: input.id.source,
+      run_id: input.id.runId,
+      parent_run_id: input.id.parentRunId,
+      root_run_id: input.id.rootRunId,
+      tool: input.id.tool,
+      dur_ms: input.durMs,
+      exit: input.exit,
+      status: input.status,
+      warns: input.warns,
+      errors: input.errors,
+      agent: input.agent,
+    }),
+  )
   if (Buffer.byteLength(line) <= maxLineBytes) return line
   // The common fields, as the bash writer's fallback keeps them.
-  return JSON.stringify(cleanValue({
-    v: schemaVersion,
-    ts: input.ts,
-    source: input.id.source,
-    run_id: input.id.runId,
-    parent_run_id: input.id.parentRunId,
-    root_run_id: input.id.rootRunId,
-    tool: input.id.tool,
-    truncated: true,
-  }))
+  return JSON.stringify(
+    cleanValue({
+      v: schemaVersion,
+      ts: input.ts,
+      source: input.id.source,
+      run_id: input.id.runId,
+      parent_run_id: input.id.parentRunId,
+      root_run_id: input.id.rootRunId,
+      tool: input.id.tool,
+      truncated: true,
+    }),
+  )
 }
 
 /** Reads the identity of an existing run from its `start` line. */
 export const readRunIdentity = (
-  home: string, runId: string, rootRunId?: string,
+  home: string,
+  runId: string,
+  rootRunId?: string,
 ): RunIdentity => {
   let start: Fields = {}
   try {
@@ -850,7 +921,10 @@ export interface AttachedRun {
  */
 export const attachRun = (env: Env = process.env): AttachedRun => {
   const inactive: AttachedRun = {
-    active: false, runId: null, runDir: null, event() {},
+    active: false,
+    runId: null,
+    runDir: null,
+    event() {},
   }
   const runId = env.BOKU_RUN_ID
   if (isLoggingOff(env) || !runId) return inactive
