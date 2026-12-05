@@ -1,7 +1,0 @@
-{
-  "access_token": "ya29.fixture-source-access-token",
-  "expires_in": 3599,
-  "refresh_token_expires_in": 604800,
-  "scope": "https://www.googleapis.com/auth/gmail.readonly",
-  "token_type": "Bearer"
-}
