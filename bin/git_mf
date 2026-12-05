@@ -650,7 +650,11 @@ if (( recurse_submodules )); then
     pre_rc=0
     "$script_dir/git_mf" "$target" --dry-run --subs "${merge_flags[@]}" >&2 \
       || pre_rc=$?
-    if (( pre_rc != 0 )); then
+    if (( use_agent )) && (( pre_rc == 2 || pre_rc == 3 )); then
+      # These are the stops --agent hands to an agent, so go on: each
+      # repository that needs judgment gets one when its turn comes.
+      say "preflight would stop with exit $pre_rc; --agent takes it from there"
+    elif (( pre_rc != 0 )); then
       say "preflight would stop with exit $pre_rc; nothing was changed"
       say "fix the repository named above (git_mf $target --agent there), then rerun"
       exit "$pre_rc"
