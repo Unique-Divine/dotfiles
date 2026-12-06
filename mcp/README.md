@@ -83,10 +83,10 @@ session type through `mcp_info`.
 ### Discord Encrypted Profile
 
 Normal sync preserves Discord launches that still use `DISCORD_TOKEN` or
-`--config`. If a launch uses `--config`, move the token into the encrypted
-profile and remove the flag. Run `just discord-mcp stdio` to preview and
-`just discord-mcp stdio --run` to migrate the clients. The mode switch can
-also move a token already in the Codex entry into the encrypted profile.
+`--config`. Start Discord MCP 2.0.1 or later with its existing launch settings
+so it can verify the bot and create the encrypted profile. Then run
+`just discord-mcp stdio` to preview the client changes and
+`just discord-mcp stdio --run` to remove the legacy settings.
 
 ### Bump a Pin
 
@@ -187,10 +187,9 @@ The server loads its encrypted profile through the helper supplied by the
 package.
 
 From dotfiles, run `just discord-mcp shared` to preview, then
-`just discord-mcp shared --run` to apply. The command accepts the current
-`DISCORD_TOKEN` from the Codex Discord entry or a pre-seeded encrypted entry.
-It verifies the token in `${BOKU_HOME:-$HOME/.boku}/discord-mcp/secrets` under
-the name `discord-token`. It records the selected Boku path so a user service
+`just discord-mcp shared --run` to apply. The mode switch reads the existing
+`discord-token` entry in `${BOKU_HOME:-$HOME/.boku}/discord-mcp/secrets`.
+Any token in the Codex entry must match. It records the selected Boku path so a user service
 started outside an interactive shell and the stdio fallback read the same
 entry. Direct Claude or Cursor copies must use the same credential.
 
