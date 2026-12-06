@@ -412,10 +412,6 @@ case "$3" in
       exit 1
     fi
     cat "$2/fixture" ;;
-  put)
-    [[ -p /dev/stdin ]]
-    mkdir -p "$2"
-    cat > "$2/fixture" ;;
 esac
 `)
     await Bun.write(bun, `#!/usr/bin/env bash
@@ -497,6 +493,14 @@ globalThis.fetch = async () => new Response(null, {
     expect(await Bun.file(join(dir, ".claude.json")).json()).toEqual(clients)
     expect(await Bun.file(join(dir, "cursor.json")).json()).toEqual(clients)
 
+    const missing = await invoke([...args, "shared", "--run"], env)
+    expect(missing.code).toBe(1)
+    expect(missing.output).toContain("verify and migrate its legacy bot token before cleanup")
+    expect(missing.output).not.toContain(secret)
+    expect(await Bun.file(join(dir, "config.toml")).text()).toBe(original)
+    await mkdir(join(storeHome, "discord-mcp/secrets"), { recursive: true })
+    await Bun.write(fixtureStore, secret)
+
     const wrong = await invoke([...args, "shared", "--run"], {
       ...env, FIXTURE_READY_ID: crypto.randomUUID().replaceAll("-", ""),
     })
@@ -508,6 +512,15 @@ globalThis.fetch = async () => new Response(null, {
     expect(await Bun.file(join(dir, "cursor.json")).json()).toEqual(clients)
     expect(await Bun.file(state).text()).not.toContain("--user enable")
 
+    // Cleanup also removes matching legacy --config arguments.
+    await Bun.write(join(dir, "config.toml"), original.replace(
+      'command = "mcp-discord"', `command = "mcp-discord"\r\nargs = ["--config=${secret}"]`,
+    ))
+    const configClients = { ...clients, mcpServers: { ...clients.mcpServers,
+      [name]: { command: "mcp-discord", args: ["--config", JSON.stringify({ DISCORD_TOKEN: secret })] },
+    } }
+    await Bun.write(join(dir, ".claude.json"), JSON.stringify(configClients))
+    await Bun.write(join(dir, "cursor.json"), JSON.stringify(configClients))
     const shared = await invoke([...args, "shared", "--run"], {
       ...env, FIXTURE_READY_ID: invocation,
     })
