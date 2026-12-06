@@ -55,21 +55,51 @@ export const discordPaths = async (
 
 /** Only the known Discord credential qualifies for this migration. */
 export const discordToken = (entry: unknown): string | undefined => {
-  if (!isRecord(entry) || entry.env === undefined) return undefined
-  if (!isRecord(entry.env) ||
-    Object.keys(entry.env).some(key => key !== tokenField)) {
+  if (!isRecord(entry)) return undefined
+  const env = entry.env
+  if (env !== undefined &&
+    (!isRecord(env) || Object.keys(env).some(key => key !== tokenField))) {
     throw new Error("Discord MCP has extra environment settings; review them before switching")
   }
-  const token = entry.env[tokenField]
-  if (token === undefined) return undefined
-  if (typeof token !== "string" || !token.length || /\s|\0/.test(token)) {
-    throw new Error("Discord MCP DISCORD_TOKEN must be a nonempty token without whitespace")
+  const inherited = isRecord(env) ? env[tokenField] : undefined
+  let configured: unknown
+  if (Array.isArray(entry.args)) {
+    for (const [index, arg] of entry.args.entries()) {
+      if (typeof arg !== "string" || !/^--config(?:=|$)/.test(arg)) continue
+      if (configured !== undefined) throw new Error("Discord MCP has duplicate --config arguments")
+      const value: unknown = arg === "--config" ? entry.args[index + 1] : arg.slice(9)
+      if (typeof value !== "string" || !value || value.startsWith("--")) {
+        throw new Error("Discord MCP --config requires a bot token")
+      }
+      configured = value
+      if (value.startsWith("{")) {
+        try {
+          const parsed: unknown = JSON.parse(value)
+          if (!isRecord(parsed) || !Object.hasOwn(parsed, tokenField)) throw new Error()
+          configured = parsed[tokenField]
+        } catch {
+          throw new Error("Discord MCP --config does not contain a bot token")
+        }
+      }
+    }
   }
-  return token
+  const validate = (token: unknown): string | undefined => {
+    if (token === undefined) return
+    if (typeof token !== "string" || !token.trim() || /\s|\0/.test(token.trim())) {
+      throw new Error("Discord MCP requires a nonempty bot token without whitespace")
+    }
+    return token.trim()
+  }
+  const fromEnvironment = validate(inherited)
+  const fromArgument = validate(configured)
+  if (fromEnvironment && fromArgument && fromEnvironment !== fromArgument) {
+    throw new Error("Discord MCP has conflicting legacy bot tokens")
+  }
+  return fromArgument ?? fromEnvironment
 }
 
-const hasDiscordConfigArg = (args: unknown): boolean =>
-  Array.isArray(args) && args.some(
+const hasDiscordConfigArg = (entry: unknown): boolean =>
+  isRecord(entry) && Array.isArray(entry.args) && entry.args.some(
     arg => typeof arg === "string" && /^--config(?:=|$)/.test(arg),
   )
 
@@ -77,7 +107,7 @@ export const usesLegacyDiscordCredential = (entry: unknown): boolean =>
   isRecord(entry) && typeof entry.command === "string" && (
     (isRecord(entry.env) && Object.hasOwn(entry.env, tokenField)) ||
     (Array.isArray(entry.env_vars) && entry.env_vars.includes(tokenField)) ||
-    hasDiscordConfigArg(entry.args)
+    hasDiscordConfigArg(entry)
   )
 
 /**
@@ -93,9 +123,6 @@ export const discordDefinition = (
   if (entry.enabled === false) throw new Error("Discord MCP is disabled in Codex")
   if (entry.url !== undefined && entry.url !== discordUrl) {
     throw new Error("Discord MCP points to a different HTTP server")
-  }
-  if (hasDiscordConfigArg(entry.args)) {
-    throw new Error("Discord MCP uses --config; move its token to DISCORD_TOKEN first")
   }
   const preferences = Object.fromEntries(Object.entries(entry).filter(
     ([key]) => !(transportFields as readonly string[]).includes(key),
@@ -226,16 +253,6 @@ const readToken = async (paths: DiscordPaths): Promise<string | undefined> => {
   throw new Error("Unable to read the encrypted Discord MCP token")
 }
 
-const writeToken = async (paths: DiscordPaths, token: string): Promise<void> => {
-  const child = Bun.spawn([
-    "bash", "-o", "pipefail", "-c", 'cat | "$@"',
-    "discord-secret", ...await helperCommand(paths), "--store", paths.store, "put", secretName,
-  ], { stdin: new Blob([token]), stdout: "ignore", stderr: "ignore" })
-  if (await child.exited !== 0 || await readToken(paths) !== token) {
-    throw new Error("Unable to store and verify the Discord MCP token")
-  }
-}
-
 export const prepareDiscordCredential = async (
   paths: DiscordPaths,
   sourceToken: string | undefined,
@@ -254,15 +271,15 @@ export const prepareDiscordCredential = async (
     throw new Error("The configured Discord MCP store uses a different BOKU_HOME")
   }
   const stored = await readToken(paths)
-  if (stored !== undefined && sourceToken !== undefined && stored !== sourceToken) {
-    throw new Error("The encrypted Discord token differs from Codex DISCORD_TOKEN")
+  if (stored === undefined) {
+    throw new Error("Start the updated Discord MCP to verify and migrate its legacy bot token before cleanup")
   }
-  const token = stored ?? sourceToken
-  if (token === undefined) throw new Error("Discord MCP DISCORD_TOKEN is missing from Codex and the store")
-  if (clientTokens.some(value => value !== token)) {
-    throw new Error("A direct Discord MCP client has a different DISCORD_TOKEN")
+  if (sourceToken !== undefined && stored !== sourceToken) {
+    throw new Error("The encrypted Discord token differs from the Codex token")
   }
-  if (stored === undefined) await writeToken(paths, token)
+  if (clientTokens.some(value => value !== stored)) {
+    throw new Error("A direct Discord MCP client has a different bot token")
+  }
   await writePrivateFile(paths.marker, location)
 }
 
