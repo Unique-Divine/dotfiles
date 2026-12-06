@@ -194,7 +194,7 @@ const helperCommand = async (paths: DiscordPaths): Promise<string[]> => {
     return [paths.helper]
   } catch {
     return [
-      paths.bun, "--no-env-file", "x",
+      paths.bun, "--no-env-file", "x", "--silent",
       "--package", "@uniquedivine/encrypt-secrets@0.1.0", "encrypt-secrets",
     ]
   }
@@ -212,7 +212,7 @@ const readToken = async (paths: DiscordPaths): Promise<string | undefined> => {
   ])
   if (status === 0 && value.length && !/\s|\0/.test(value)) return value
   if (status !== 0 &&
-    error.trim() === "encrypt-secrets: encrypted entry does not exist") return undefined
+    error.trimEnd().split("\n").at(-1) === "encrypt-secrets: encrypted entry does not exist") return undefined
   throw new Error("Unable to read the encrypted Discord MCP token")
 }
 
