@@ -52,8 +52,9 @@ and skips migration while the Codex entry is disabled.
 
 ### Slack Encrypted Profile
 
-Slack MCP 5 installs the matching `encrypt-secrets` executable. Run the
-Slack setup command on each machine before syncing its client launches.
+Slack MCP 5 uses the matching npm helper when available. It can use a local
+`encrypt-secrets` executable or recover it from the verified Jiyuu release.
+Run setup on each machine before syncing its Slack launchers.
 
 ```sh
 bunx @uniquedivine/mcp-slack@5.0.0 --setup
@@ -74,8 +75,9 @@ The Telegram registry launch uses `TELEGRAM_STORED_ACCOUNTS=default` and
 transport. It removes legacy session and API settings from the active Codex
 entry, keeps unrelated settings, and backs up the previous config before
 writing. A recognized Claude Code or Cursor launch with distinct environment
-settings gets the same pin directly, so it keeps those settings. The package supplies `encrypt-secrets`. Provision the
-`default` profile on each machine before using this entry. The packaged server reports the
+settings gets the same pin directly, so it keeps those settings. Telegram uses a local `encrypt-secrets` executable or recovers it from the
+verified Jiyuu release. Provision the `default` profile on each machine before
+using this entry. The packaged server reports the
 session type through `mcp_info`.
 
 ### Discord Encrypted Profile
