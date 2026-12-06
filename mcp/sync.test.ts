@@ -570,7 +570,7 @@ test("Discord vault migration retries without plaintext client backups", async (
     const secret = crypto.randomUUID()
     const name = "discord-mcp"
     const launcher = join(dir, ".local/bin/mcp-discord-launch")
-    const helper = join(dir, ".local/bin/local-secret-store")
+    const helper = join(dir, ".local/bin/encrypt-secrets")
     const bun = join(dir, ".bun/bin/bun")
     const storeHome = join(dir, "custom boku")
     const fixtureStore = join(storeHome, "discord-mcp/secrets/fixture")
@@ -591,14 +591,10 @@ case "$3" in
   get)
     [[ -p /dev/stdout ]]
     if [[ ! -f "$2/fixture" ]]; then
-      echo 'local-secret-store: encrypted entry does not exist' >&2
+      echo 'encrypt-secrets: encrypted entry does not exist' >&2
       exit 1
     fi
     cat "$2/fixture" ;;
-  put)
-    [[ -p /dev/stdin ]]
-    mkdir -p "$2"
-    cat > "$2/fixture" ;;
 esac
 `,
     )
@@ -606,7 +602,7 @@ esac
       bun,
       `#!/usr/bin/env bash
 set -Eeuo pipefail
-[[ "$PWD" = / && "$DISCORD_TOKEN" = "$FIXTURE_TOKEN" ]]
+[[ "$PWD" = / && ! -v DISCORD_TOKEN ]]
 printf '%s\n' "$@"
 `,
     )
@@ -705,6 +701,16 @@ globalThis.fetch = async () => new Response(null, {
     expect(await Bun.file(join(dir, ".claude.json")).json()).toEqual(clients)
     expect(await Bun.file(join(dir, "cursor.json")).json()).toEqual(clients)
 
+    const missing = await invoke([...args, "shared", "--run"], env)
+    expect(missing.code).toBe(1)
+    expect(missing.output).toContain(
+      "verify and migrate its legacy bot token before cleanup",
+    )
+    expect(missing.output).not.toContain(secret)
+    expect(await Bun.file(join(dir, "config.toml")).text()).toBe(original)
+    await mkdir(join(storeHome, "discord-mcp/secrets"), { recursive: true })
+    await Bun.write(fixtureStore, secret)
+
     const wrong = await invoke([...args, "shared", "--run"], {
       ...env,
       FIXTURE_READY_ID: crypto.randomUUID().replaceAll("-", ""),
@@ -717,6 +723,26 @@ globalThis.fetch = async () => new Response(null, {
     expect(await Bun.file(join(dir, "cursor.json")).json()).toEqual(clients)
     expect(await Bun.file(state).text()).not.toContain("--user enable")
 
+    // Cleanup also removes matching legacy --config arguments.
+    await Bun.write(
+      join(dir, "config.toml"),
+      original.replace(
+        'command = "mcp-discord"',
+        `command = "mcp-discord"\r\nargs = ["--config=${secret}"]`,
+      ),
+    )
+    const configClients = {
+      ...clients,
+      mcpServers: {
+        ...clients.mcpServers,
+        [name]: {
+          command: "mcp-discord",
+          args: ["--config", JSON.stringify({ DISCORD_TOKEN: secret })],
+        },
+      },
+    }
+    await Bun.write(join(dir, ".claude.json"), JSON.stringify(configClients))
+    await Bun.write(join(dir, "cursor.json"), JSON.stringify(configClients))
     const shared = await invoke([...args, "shared", "--run"], {
       ...env,
       FIXTURE_READY_ID: invocation,
@@ -905,7 +931,7 @@ test("CLI pins Telegram with encrypted credentials and checks clean after", asyn
   })
 })
 
-test("CLI migrates direct client entries of pinned servers to Codex launchers", async () => {
+test("CLI scrubs Slack credentials from direct clients, Codex and backups", async () => {
   await withCliFixture(async (dir, invoke) => {
     const codexToken = crypto.randomUUID()
     const directToken = crypto.randomUUID()
@@ -938,22 +964,28 @@ test("CLI migrates direct client entries of pinned servers to Codex launchers", 
         },
       }),
     )
+    const preflight = await invoke(["--export", "--servers", "slack"])
+    expect(preflight.code).toBe(0)
+    expect(preflight.output).not.toContain(codexToken)
+    expect(preflight.output).not.toContain("SLACK_TOKEN")
     const pending = await invoke(["--check"])
     expect(pending.code).toBe(1)
     expect(pending.output).toContain("claude: ~ replace slack")
     const result = await invoke(["--run"])
     expect(result.code).toBe(0)
-    expect(result.output).toContain("env differs (keys: EXTRA, SLACK_TOKEN)")
     expect(result.output).not.toContain(codexToken)
     expect(result.output).not.toContain(directToken)
     const claude = await Bun.file(join(dir, ".claude.json")).json()
     const cursor = await Bun.file(join(dir, "cursor.json")).json()
-    expect(claude.mcpServers.slack.args.slice(1)).toEqual([
-      "--source",
-      join(dir, "config.toml"),
-      "slack",
-    ])
-    expect(cursor.mcpServers.slack.args[3]).toBe("slack")
+    for (const client of [claude, cursor]) {
+      expect(client.mcpServers.slack.command).toBe("bunx")
+      expect(client.mcpServers.slack.env).toEqual({ EXTRA: "x" })
+      expect(JSON.stringify(client)).not.toContain(directToken)
+    }
+    const exported = await invoke(["--export", "--servers", "slack"])
+    expect(exported.code).toBe(0)
+    expect(exported.output).not.toContain("SLACK_TOKEN")
+    expect(exported.output).not.toContain(codexToken)
     const { readdir, readFile } = await import("node:fs/promises")
     const files = await readdir(dir)
     const claudeBackup = files.find((f) =>
@@ -964,13 +996,62 @@ test("CLI migrates direct client entries of pinned servers to Codex launchers", 
     )
     expect(claudeBackup).toBeDefined()
     expect(cursorBackup).toBeDefined()
-    expect(await readFile(join(dir, claudeBackup!), "utf8")).toContain(
-      directToken,
+    const codexBackup = files.find((f) =>
+      f.startsWith("config.toml.before-mcp-sync-"),
     )
-    expect(await readFile(join(dir, cursorBackup!), "utf8")).toContain(
-      directToken,
-    )
+    expect(codexBackup).toBeDefined()
+    for (const file of [codexBackup!, claudeBackup!, cursorBackup!]) {
+      const backup = await readFile(join(dir, file), "utf8")
+      expect(backup).not.toContain(codexToken)
+      expect(backup).not.toContain(directToken)
+      expect(backup).not.toContain("SLACK_TOKEN")
+    }
     expect((await invoke(["--check"])).code).toBe(0)
+  })
+})
+
+test("normal sync preserves legacy Discord stdio until explicit migration", async () => {
+  await withCliFixture(async (dir, invoke) => {
+    const token = crypto.randomUUID()
+    const codex = [
+      "[mcp_servers.discord-mcp]",
+      'command = "bunx"',
+      'args = ["@uniquedivine/mcp-discord@1.3.11"]',
+      `env = { DISCORD_TOKEN = "${token}" }`,
+      "",
+    ].join("\n")
+    const direct = {
+      type: "stdio",
+      command: "mcp-discord",
+      args: ["--config=legacy.json"],
+    }
+    await Bun.write(join(dir, "config.toml"), codex)
+    await Bun.write(
+      join(dir, ".claude.json"),
+      JSON.stringify({
+        mcpServers: {
+          "discord-mcp": direct,
+        },
+      }),
+    )
+    const result = await invoke(["--run"])
+    expect(result.code).toBe(0)
+    expect(result.output).toContain("legacy credential launch preserved")
+    expect(result.output).not.toContain(token)
+    expect(await Bun.file(join(dir, "config.toml")).text()).toBe(codex)
+    expect(
+      (await Bun.file(join(dir, ".claude.json")).json()).mcpServers[
+        "discord-mcp"
+      ],
+    ).toEqual(direct)
+    expect(await Bun.file(join(dir, "cursor.json")).exists()).toBe(false)
+    expect((await invoke(["--check"])).code).toBe(1)
+
+    // A legacy direct entry alone must not be copied into another client.
+    await Bun.write(join(dir, "config.toml"), "")
+    expect((await invoke(["--run"])).code).toBe(0)
+    expect(await Bun.file(join(dir, "config.toml")).text()).toBe("")
+    expect(await Bun.file(join(dir, "cursor.json")).exists()).toBe(false)
   })
 })
 
@@ -1013,7 +1094,13 @@ test("CLI leaves direct client entries alone when the Codex entry is disabled", 
       join(dir, "config.toml"),
       '[mcp_servers.slack]\ncommand = "slack-mcp"\nenabled = false\n',
     )
-    const direct = { type: "stdio", command: "slack-mcp" }
+    const direct = {
+      type: "stdio",
+      command: "slack-mcp",
+      env: {
+        SLACK_TOKEN: crypto.randomUUID(),
+      },
+    }
     await Bun.write(
       join(dir, ".claude.json"),
       JSON.stringify({ mcpServers: { slack: direct } }),
@@ -1038,7 +1125,13 @@ test("CLI preserves unrecognized direct entries of pinned servers with a warning
       url: "https://slack.example/mcp",
       headers: { A: "b" },
     }
-    const custom = { command: "npx", args: ["some-other-slack"] }
+    const custom = {
+      command: "npx",
+      args: ["some-other-slack"],
+      env: {
+        SLACK_COOKIE: crypto.randomUUID(),
+      },
+    }
     await Bun.write(
       join(dir, ".claude.json"),
       JSON.stringify({ mcpServers: { slack: remote } }),
@@ -1071,7 +1164,13 @@ test("CLI preserves a recognized Jiyuu launch that sets fields the launcher can'
       join(dir, "config.toml"),
       '[mcp_servers.slack]\ncommand = "slack-mcp"\n',
     )
-    const direct = { command: "slack-mcp", envFile: "/secrets/slack.env" }
+    const direct = {
+      command: "slack-mcp",
+      envFile: "/secrets/slack.env",
+      env: {
+        SLACK_TOKEN: crypto.randomUUID(),
+      },
+    }
     await Bun.write(
       join(dir, "cursor.json"),
       JSON.stringify({ mcpServers: { slack: direct } }),

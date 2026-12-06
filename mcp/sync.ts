@@ -27,6 +27,7 @@ import {
   rewriteDiscordToml,
   startDiscord,
   stopDiscord,
+  usesLegacyDiscordCredential,
   writeDiscordClaude,
   type DiscordMode,
 } from "./discord.ts"
@@ -37,6 +38,7 @@ import {
   jiyuuMcpPins,
   localEnvVar,
   parseLocalNames,
+  redactSlackServers,
   type JiyuuMcpPin,
   type PinOptions,
 } from "./pins.ts"
@@ -234,7 +236,7 @@ export const migrateDirectPins = (
       targetPlan.add = targetPlan.add.filter((a) => a.name !== name)
       const codex = plan.codex[name]!
       const direct =
-        name === "telegram-mcp"
+        name === "telegram-mcp" || name === "slack"
           ? (applyJiyuuPins(
               { [name]: existing },
               {
@@ -315,7 +317,7 @@ export const exportPayload = (
   names?: string[],
 ): TransferPayload => ({
   version: transferVersion,
-  mcp_servers: selectServers(servers, names),
+  mcp_servers: selectServers(redactSlackServers(servers), names),
 })
 
 /**
@@ -631,8 +633,10 @@ export const createProgram = (): Command =>
         options.import === undefined
           ? undefined
           : selectServers(
-              parseTransferPayload(await readImport(options.import))
-                .mcp_servers,
+              redactSlackServers(
+                parseTransferPayload(await readImport(options.import))
+                  .mcp_servers,
+              ),
               serverNames,
             )
       const before = Object.fromEntries(
@@ -687,13 +691,30 @@ export const createProgram = (): Command =>
         }
         raw.codex = merged.servers
       }
-      const pins = scoped
-        ? Object.fromEntries(
-            Object.entries(jiyuuMcpPins).filter(([name]) =>
-              scoped.includes(name),
-            ),
-          )
-        : jiyuuMcpPins
+      const discordPending =
+        mode === undefined &&
+        (!scoped || scoped.includes(discordServer)) &&
+        platforms.some((p) =>
+          usesLegacyDiscordCredential(raw[p][discordServer]),
+        )
+      if (discordPending) {
+        console.log(
+          "! warning discord-mcp: legacy credential launch preserved; run just discord-mcp stdio --run to migrate",
+        )
+      }
+      const selected = discordPending
+        ? (
+            scoped ??
+            [...new Set(platforms.flatMap((p) => Object.keys(raw[p])))].sort()
+          ).filter((name) => name !== discordServer)
+        : scoped
+      const pins = Object.fromEntries(
+        Object.entries(jiyuuMcpPins).filter(
+          ([name]) =>
+            (!scoped || scoped.includes(name)) &&
+            (!discordPending || name !== discordServer),
+        ),
+      )
       const pinOptions = {
         local: parseLocalNames(process.env[localEnvVar]),
         jiyuuDir: jiyuuCheckoutDir(process.env),
@@ -737,7 +758,7 @@ export const createProgram = (): Command =>
       }
       const ctx = defaultLauncherContext(paths.codex)
       if (options.launcherPath) ctx.launcherPath = resolve(options.launcherPath)
-      const plan = planUnion(raw, definitions, ctx, options.from, scoped)
+      const plan = planUnion(raw, definitions, ctx, options.from, selected)
       // A directional source can carry an old launch command; pins still win.
       plan.codex = applyJiyuuPins(plan.codex, pinOptions).servers as McpServers
       const migrated = migrateDirectPins(
@@ -781,9 +802,10 @@ export const createProgram = (): Command =>
           : []
       if (missing.length) {
         console.log(`! missing pinned servers in Codex: ${missing.join(", ")}`)
-      } else if (!changed) console.log("MCP union is current")
+      } else if (!changed && !discordPending)
+        console.log("MCP union is current")
       if (options.check) {
-        if (changed || missing.length) process.exitCode = 1
+        if (changed || missing.length || discordPending) process.exitCode = 1
         return
       }
       if (!options.run || options.dryRun) {
@@ -815,12 +837,18 @@ export const createProgram = (): Command =>
           // previous config could retain the credential we just migrated.
           if (!discord && before.codex && codexText !== before.codex) {
             const backup = `${paths.codex}.before-mcp-sync-${Date.now()}`
-            await writePrivateFile(backup, before.codex)
+            const safe = redactSlackServers(original)
+            await writePrivateFile(
+              backup,
+              safe === original
+                ? before.codex
+                : serialize({ ...config, mcp_servers: safe as TomlTable }),
+            )
             console.log(`Saved previous Codex config to ${backup}`)
             if (hasTomlComments(before.codex)) {
+              const note = safe === original ? `; they remain in ${backup}` : ""
               console.log(
-                `! warning codex: comments in ${paths.codex} were not ` +
-                  `preserved; they remain in ${backup}`,
+                `! warning codex: comments in ${paths.codex} were not preserved${note}`,
               )
             }
           }
@@ -832,12 +860,18 @@ export const createProgram = (): Command =>
         }
         if (hasChanges(plan.targets.cursor)) {
           await assertUnchanged("cursor")
+          const safe = redactSlackServers(cursor.servers)
+          const backupText =
+            safe === cursor.servers
+              ? cursor.text
+              : JSON.stringify({ ...cursor.config, mcpServers: safe }, null, 2)
           const backup = await writeCursorFile(
             paths.cursor,
             cursor,
             plan.targets.cursor,
             plan.codex,
             !discord,
+            backupText,
           )
           if (backup) console.log(`Saved previous Cursor file to ${backup}`)
         }
@@ -848,7 +882,7 @@ export const createProgram = (): Command =>
           await assertUnchanged("claude")
           const backup = await backupReplacedEntries(
             plan.targets.claude,
-            raw.claude,
+            redactSlackServers(raw.claude),
             plan.codex,
             paths.claude,
             resolve(paths.claude, "../mcp-sync-state.json"),

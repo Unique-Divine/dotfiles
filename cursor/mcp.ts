@@ -121,6 +121,7 @@ export const writeCursorFile = async (
   plan: McpPlan,
   codexServers: McpServers,
   saveBackup = true,
+  backupText = before.text,
 ): Promise<string | undefined> => {
   const latest = await readCursorMcpFile(path)
 
@@ -137,7 +138,7 @@ export const writeCursorFile = async (
   ) {
     // The old file can hold tokens, so the backup is private too.
     backup = `${path}.before-dotfiles-${Date.now()}`
-    await writeFile(backup, before.text, { mode: 0o600, flag: "wx" })
+    await writeFile(backup, backupText, { mode: 0o600, flag: "wx" })
   }
 
   const next = applyPlan(before.config, before.servers, plan)
