@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs"
 import { basename, resolve } from "node:path"
 
 import { isRecord, type McpServer, type McpServers } from "./servers.ts"
@@ -26,7 +27,7 @@ export const jiyuuMcpPins = {
     runner: "bunx",
     package: "@uniquedivine/mcp-slack",
     version: "5.0.0",
-    local: { command: "bun", entry: "mcp/slack/src/cli.js" },
+    local: { command: "bun", entry: "mcp/slack/src/cli.ts", previousEntry: "mcp/slack/src/cli.js" },
     legacy: {
       commands: ["slack-mcp", "slack-mcp-server"], component: "mcp/slack",
     },
@@ -48,7 +49,7 @@ export interface JiyuuMcpPin {
   version: string
   /** How to run the server from a Jiyuu checkout, relative to its root. */
   local:
-    | { command: "bun"; entry: string }
+    | { command: "bun"; entry: string; previousEntry?: string }
     | { command: "uv"; directory: string; entry: string }
   /**
    * Launches used before the pins: global command names linked to Jiyuu,
@@ -99,16 +100,20 @@ export const pinnedLaunch = (pin: JiyuuMcpPin): Launch => ({
 })
 
 /** The development launch for one pin from a Jiyuu checkout. */
-export const localLaunch = (pin: JiyuuMcpPin, jiyuuDir: string): Launch =>
-  pin.local.command === "uv"
-    ? {
+export const localLaunch = (pin: JiyuuMcpPin, jiyuuDir: string): Launch => {
+  if (pin.local.command === "uv") {
+    return {
       command: "uv",
-      args: [
-        "--directory", resolve(jiyuuDir, pin.local.directory),
-        "run", pin.local.entry,
-      ],
+      args: ["--directory", resolve(jiyuuDir, pin.local.directory), "run", pin.local.entry],
     }
-    : { command: "bun", args: [resolve(jiyuuDir, pin.local.entry)] }
+  }
+  const entry = resolve(jiyuuDir, pin.local.entry)
+  if (pin.local.previousEntry && !existsSync(entry)) {
+    const previous = resolve(jiyuuDir, pin.local.previousEntry)
+    if (existsSync(previous)) return { command: "bun", args: [previous] }
+  }
+  return { command: "bun", args: [entry] }
+}
 
 /**
  * Parses `JIYUU_MCP_LOCAL`: a comma-separated list of pinned server names,
