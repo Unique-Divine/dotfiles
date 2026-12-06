@@ -1,3 +1,6 @@
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
 import { describe, expect, test } from "bun:test"
 
 import {
@@ -182,4 +185,20 @@ describe("isLegacyJiyuuLaunch", () => {
     expect(isLegacyJiyuuLaunch({ command: "slack-mcp" }, pins["discord-mcp"]))
       .toBe(false)
   })
+})
+
+test("Slack launches TypeScript when available and supports an older checkout", () => {
+  const checkout = mkdtempSync(join(tmpdir(), "slack-source-launch-"))
+  try {
+    const src = join(checkout, "mcp/slack/src")
+    mkdirSync(src, { recursive: true })
+    const previous = join(src, "cli.js")
+    const current = join(src, "cli.ts")
+    writeFileSync(previous, "")
+    expect(localLaunch(jiyuuMcpPins.slack, checkout)).toEqual({ command: "bun", args: [previous] })
+    writeFileSync(current, "")
+    expect(localLaunch(jiyuuMcpPins.slack, checkout)).toEqual({ command: "bun", args: [current] })
+  } finally {
+    rmSync(checkout, { recursive: true, force: true })
+  }
 })
