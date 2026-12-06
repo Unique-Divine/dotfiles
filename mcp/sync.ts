@@ -17,7 +17,8 @@ import {
 } from "./discord.ts"
 import {
   applyJiyuuPins, isLegacyJiyuuLaunch, jiyuuCheckoutDir, jiyuuMcpPins,
-  localEnvVar, parseLocalNames, type JiyuuMcpPin, type PinOptions,
+  localEnvVar, parseLocalNames, redactSlackCredential, redactSlackServers,
+  type JiyuuMcpPin, type PinOptions,
 } from "./pins.ts"
 import { describePlan, hasChanges, sameEntry, writePrivateFile, type McpPlan } from "./plan.ts"
 import {
@@ -161,7 +162,7 @@ export const migrateDirectPins = (
       targetPlan.update = targetPlan.update.filter(u => u.name !== name)
       targetPlan.add = targetPlan.add.filter(a => a.name !== name)
       const codex = plan.codex[name]!
-      const direct = name === "telegram-mcp"
+      const direct = name === "telegram-mcp" || name === "slack"
         ? applyJiyuuPins({ [name]: existing }, {
           ...pinOptions, pins: { [name]: pin },
         })
@@ -184,6 +185,29 @@ export const migrateDirectPins = (
           `Codex launcher; env differs (keys: ${keys.join(", ")}); check the ` +
           "backup and move needed values into the Codex entry")
       }
+    }
+  }
+  if (pins.slack) {
+    for (const target of ["claude", "cursor"] as const) {
+      const existing = raw[target].slack
+      const redacted = redactSlackCredential(existing)
+      const clean = redacted !== existing && isLegacyJiyuuLaunch(existing, pins.slack)
+        ? applyJiyuuPins({ slack: redacted }, {
+          ...pinOptions, pins: { slack: pins.slack },
+        }).servers.slack
+        : redacted
+      const targetPlan = plan.targets[target]
+      for (const item of [...targetPlan.add, ...targetPlan.update]) {
+        if (item.name === "slack") {
+          const entry = redactSlackCredential(item.entry)
+          if (isRecord(entry)) item.entry = entry as McpServer
+        }
+      }
+      if (clean === existing || !isRecord(clean) ||
+          targetPlan.update.some(update => update.name === "slack") ||
+          targetPlan.add.some(add => add.name === "slack") ||
+          targetPlan.remove.includes("slack")) continue
+      targetPlan.update.push({ name: "slack", entry: clean, replacesUnmanaged: true })
     }
   }
   return warnings
@@ -220,7 +244,7 @@ export const exportPayload = (
   servers: Record<string, unknown>,
   names?: string[],
 ): TransferPayload => ({
-  version: transferVersion, mcp_servers: selectServers(servers, names),
+  version: transferVersion, mcp_servers: selectServers(redactSlackServers(servers), names),
 })
 
 /**
@@ -454,8 +478,8 @@ export const createProgram = (): Command => new Command()
       return
     }
     const imported = options.import === undefined ? undefined
-      : selectServers(parseTransferPayload(await readImport(options.import)).mcp_servers,
-        serverNames)
+      : selectServers(redactSlackServers(
+        parseTransferPayload(await readImport(options.import)).mcp_servers), serverNames)
     const before = Object.fromEntries(await Promise.all(platforms.map(async p =>
       [p, await readText(paths[p])])) ) as Record<Platform, string>
     let config: TomlTable
@@ -574,11 +598,13 @@ export const createProgram = (): Command => new Command()
         // previous config could retain the credential we just migrated.
         if (!discord && before.codex && codexText !== before.codex) {
           const backup = `${paths.codex}.before-mcp-sync-${Date.now()}`
-          await writePrivateFile(backup, before.codex)
+          const safe = redactSlackServers(original)
+          await writePrivateFile(backup, safe === original ? before.codex
+            : serialize({ ...config, mcp_servers: safe as TomlTable }))
           console.log(`Saved previous Codex config to ${backup}`)
           if (hasTomlComments(before.codex)) {
-            console.log(`! warning codex: comments in ${paths.codex} were not ` +
-              `preserved; they remain in ${backup}`)
+            const note = safe === original ? `; they remain in ${backup}` : ""
+            console.log(`! warning codex: comments in ${paths.codex} were not preserved${note}`)
           }
         }
         await writePrivateFile(paths.codex, codexText, discord
@@ -586,7 +612,12 @@ export const createProgram = (): Command => new Command()
       }
       if (hasChanges(plan.targets.cursor)) {
         await assertUnchanged("cursor")
-        const backup = await writeCursorFile(paths.cursor, cursor, plan.targets.cursor, plan.codex, !discord)
+        const safe = redactSlackServers(cursor.servers)
+        const backupText = safe === cursor.servers ? cursor.text
+          : JSON.stringify({ ...cursor.config, mcpServers: safe }, null, 2)
+        const backup = await writeCursorFile(
+          paths.cursor, cursor, plan.targets.cursor, plan.codex, !discord, backupText,
+        )
         if (backup) console.log(`Saved previous Cursor file to ${backup}`)
       }
       if (discordClaude) {
@@ -595,7 +626,7 @@ export const createProgram = (): Command => new Command()
       } else if (hasChanges(plan.targets.claude)) {
         await assertUnchanged("claude")
         const backup = await backupReplacedEntries(
-          plan.targets.claude, raw.claude, plan.codex, paths.claude,
+          plan.targets.claude, redactSlackServers(raw.claude), plan.codex, paths.claude,
           resolve(paths.claude, "../mcp-sync-state.json"),
         )
         if (backup) console.log(`Saved previous Claude entries to ${backup}`)

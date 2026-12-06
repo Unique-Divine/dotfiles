@@ -637,7 +637,7 @@ test("CLI pins Telegram with encrypted credentials and checks clean after", asyn
   })
 })
 
-test("CLI migrates direct client entries of pinned servers to Codex launchers", async () => {
+test("CLI scrubs Slack credentials from direct clients, Codex and backups", async () => {
   await withCliFixture(async (dir, invoke) => {
     const codexToken = crypto.randomUUID()
     const directToken = crypto.randomUUID()
@@ -656,27 +656,42 @@ test("CLI migrates direct client entries of pinned servers to Codex launchers", 
     await Bun.write(join(dir, "cursor.json"), JSON.stringify({ mcpServers: {
       slack: direct,
     } }))
+    const preflight = await invoke(["--export", "--servers", "slack"])
+    expect(preflight.code).toBe(0)
+    expect(preflight.output).not.toContain(codexToken)
+    expect(preflight.output).not.toContain("SLACK_TOKEN")
     const pending = await invoke(["--check"])
     expect(pending.code).toBe(1)
     expect(pending.output).toContain("claude: ~ replace slack")
     const result = await invoke(["--run"])
     expect(result.code).toBe(0)
-    expect(result.output).toContain("env differs (keys: EXTRA, SLACK_TOKEN)")
     expect(result.output).not.toContain(codexToken)
     expect(result.output).not.toContain(directToken)
     const claude = await Bun.file(join(dir, ".claude.json")).json()
     const cursor = await Bun.file(join(dir, "cursor.json")).json()
-    expect(claude.mcpServers.slack.args.slice(1)).toEqual(
-      ["--source", join(dir, "config.toml"), "slack"])
-    expect(cursor.mcpServers.slack.args[3]).toBe("slack")
+    for (const client of [claude, cursor]) {
+      expect(client.mcpServers.slack.command).toBe("bunx")
+      expect(client.mcpServers.slack.env).toEqual({ EXTRA: "x" })
+      expect(JSON.stringify(client)).not.toContain(directToken)
+    }
+    const exported = await invoke(["--export", "--servers", "slack"])
+    expect(exported.code).toBe(0)
+    expect(exported.output).not.toContain("SLACK_TOKEN")
+    expect(exported.output).not.toContain(codexToken)
     const { readdir, readFile } = await import("node:fs/promises")
     const files = await readdir(dir)
     const claudeBackup = files.find(f => f.startsWith("claude-mcp-before-dotfiles-"))
     const cursorBackup = files.find(f => f.startsWith("cursor.json.before-dotfiles-"))
     expect(claudeBackup).toBeDefined()
     expect(cursorBackup).toBeDefined()
-    expect(await readFile(join(dir, claudeBackup!), "utf8")).toContain(directToken)
-    expect(await readFile(join(dir, cursorBackup!), "utf8")).toContain(directToken)
+    const codexBackup = files.find(f => f.startsWith("config.toml.before-mcp-sync-"))
+    expect(codexBackup).toBeDefined()
+    for (const file of [codexBackup!, claudeBackup!, cursorBackup!]) {
+      const backup = await readFile(join(dir, file), "utf8")
+      expect(backup).not.toContain(codexToken)
+      expect(backup).not.toContain(directToken)
+      expect(backup).not.toContain("SLACK_TOKEN")
+    }
     expect((await invoke(["--check"])).code).toBe(0)
   })
 })

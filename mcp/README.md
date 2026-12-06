@@ -50,6 +50,22 @@ migration runs. Sync leaves other direct definitions, such as a remote HTTP
 server or a launch that also sets `envFile` or `cwd`, alone with a warning,
 and skips migration while the Codex entry is disabled.
 
+### Slack Encrypted Profile
+
+Slack MCP 5 uses the Boku `local-secret-store` executable. After the release
+is available, install the updated helper and run the Slack setup command on
+each machine before syncing its client launches.
+
+```sh
+bunx @uniquedivine/mcp-slack@5.0.0 --setup
+bunx @uniquedivine/mcp-slack@5.0.0 --doctor
+```
+
+Sync strips legacy Slack token and cookie keys from stdio definitions, their
+exports, and new migration backups. It does not copy credential stores.
+After verifying a Slack read on each updated client, remove the legacy
+`~/.slack-mcp-tokens.json` by path where present.
+
 ### Telegram Encrypted Profiles
 
 The Telegram registry launch uses `TELEGRAM_STORED_ACCOUNTS=default` and
