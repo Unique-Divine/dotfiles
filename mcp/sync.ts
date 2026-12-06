@@ -13,11 +13,11 @@ import { cursorMcpConfigPath, readCursorMcpFile, writeCursorFile } from "../curs
 import {
   discordClientTokens, discordDefinition, discordPaths, discordServer,
   discordToken, lockDiscord, prepareDiscordCredential, rewriteDiscordToml,
-  startDiscord, stopDiscord, writeDiscordClaude, type DiscordMode,
+  startDiscord, stopDiscord, usesLegacyDiscordCredential, writeDiscordClaude, type DiscordMode,
 } from "./discord.ts"
 import {
   applyJiyuuPins, isLegacyJiyuuLaunch, jiyuuCheckoutDir, jiyuuMcpPins,
-  localEnvVar, parseLocalNames, redactSlackCredential, redactSlackServers,
+  localEnvVar, parseLocalNames, redactSlackServers,
   type JiyuuMcpPin, type PinOptions,
 } from "./pins.ts"
 import { describePlan, hasChanges, sameEntry, writePrivateFile, type McpPlan } from "./plan.ts"
@@ -185,29 +185,6 @@ export const migrateDirectPins = (
           `Codex launcher; env differs (keys: ${keys.join(", ")}); check the ` +
           "backup and move needed values into the Codex entry")
       }
-    }
-  }
-  if (pins.slack) {
-    for (const target of ["claude", "cursor"] as const) {
-      const existing = raw[target].slack
-      const redacted = redactSlackCredential(existing)
-      const clean = redacted !== existing && isLegacyJiyuuLaunch(existing, pins.slack)
-        ? applyJiyuuPins({ slack: redacted }, {
-          ...pinOptions, pins: { slack: pins.slack },
-        }).servers.slack
-        : redacted
-      const targetPlan = plan.targets[target]
-      for (const item of [...targetPlan.add, ...targetPlan.update]) {
-        if (item.name === "slack") {
-          const entry = redactSlackCredential(item.entry)
-          if (isRecord(entry)) item.entry = entry as McpServer
-        }
-      }
-      if (clean === existing || !isRecord(clean) ||
-          targetPlan.update.some(update => update.name === "slack") ||
-          targetPlan.add.some(add => add.name === "slack") ||
-          targetPlan.remove.includes("slack")) continue
-      targetPlan.update.push({ name: "slack", entry: clean, replacesUnmanaged: true })
     }
   }
   return warnings
@@ -518,9 +495,17 @@ export const createProgram = (): Command => new Command()
       }
       raw.codex = merged.servers
     }
-    const pins = scoped
-      ? Object.fromEntries(Object.entries(jiyuuMcpPins).filter(([name]) => scoped.includes(name)))
-      : jiyuuMcpPins
+    const discordPending = mode === undefined && (!scoped || scoped.includes(discordServer)) &&
+      platforms.some(p => usesLegacyDiscordCredential(raw[p][discordServer]))
+    if (discordPending) {
+      console.log("! warning discord-mcp: legacy credential launch preserved; run just discord-mcp stdio --run to migrate")
+    }
+    const selected = discordPending
+      ? (scoped ?? [...new Set(platforms.flatMap(p => Object.keys(raw[p])))].sort())
+        .filter(name => name !== discordServer)
+      : scoped
+    const pins = Object.fromEntries(Object.entries(jiyuuMcpPins).filter(([name]) =>
+      (!scoped || scoped.includes(name)) && (!discordPending || name !== discordServer)))
     const pinOptions = {
       local: parseLocalNames(process.env[localEnvVar]),
       jiyuuDir: jiyuuCheckoutDir(process.env),
@@ -544,7 +529,7 @@ export const createProgram = (): Command => new Command()
     }
     const ctx = defaultLauncherContext(paths.codex)
     if (options.launcherPath) ctx.launcherPath = resolve(options.launcherPath)
-    const plan = planUnion(raw, definitions, ctx, options.from, scoped)
+    const plan = planUnion(raw, definitions, ctx, options.from, selected)
     // A directional source can carry an old launch command; pins still win.
     plan.codex = applyJiyuuPins(plan.codex, pinOptions).servers as McpServers
     const migrated = migrateDirectPins(plan, raw, definitions, ctx, pinOptions)
@@ -570,8 +555,8 @@ export const createProgram = (): Command => new Command()
       ? missingPins(original) : []
     if (missing.length) {
       console.log(`! missing pinned servers in Codex: ${missing.join(", ")}`)
-    } else if (!changed) console.log("MCP union is current")
-    if (options.check) { if (changed || missing.length) process.exitCode = 1; return }
+    } else if (!changed && !discordPending) console.log("MCP union is current")
+    if (options.check) { if (changed || missing.length || discordPending) process.exitCode = 1; return }
     if (!options.run || options.dryRun) {
       if (imported) console.log("Dry run: nothing written; add --run to apply")
       return

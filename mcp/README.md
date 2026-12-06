@@ -31,9 +31,9 @@ fallback share the release in [`discord-pin.txt`](discord-pin.txt).
 | `telegram-mcp` | PyPI `uniquedivine-telegram-mcp`         | `uvx`  |
 
 Before the union, sync sets `command` and `args` of each named Codex entry to
-its pin, such as `bunx @uniquedivine/mcp-slack@4.5.4`. It preserves `cwd`,
-`enabled`, and timeouts, and keeps existing environment settings except when
-transitioning Telegram to encrypted stdio. Claude Code and Cursor
+its pin, such as `bunx @uniquedivine/mcp-slack@5.0.0`. It preserves `cwd`,
+`enabled`, and timeouts. Slack and Telegram pins remove legacy credential
+settings from managed launches. Claude Code and Cursor
 launchers read the Codex entry when a server starts, so they run the same
 release. Sync doesn't create a missing entry, because only you can add its
 `env`; it prints a warning, and `--check` fails until the entry exists. To
@@ -60,8 +60,9 @@ bunx @uniquedivine/mcp-slack@5.0.0 --setup
 bunx @uniquedivine/mcp-slack@5.0.0 --doctor
 ```
 
-Sync strips legacy Slack token and cookie keys from stdio definitions, their
-exports, and new migration backups. It does not copy credential stores.
+Sync strips legacy Slack token and cookie keys from managed stdio definitions.
+It also redacts those keys from exports and new migration backups. It does not
+copy credential stores.
 After verifying a Slack read on each updated client, remove the legacy
 `~/.slack-mcp-tokens.json` by path where present.
 
@@ -76,6 +77,14 @@ writing. A recognized Claude Code or Cursor launch with distinct environment
 settings gets the same pin directly, so it keeps those settings. The package supplies `encrypt-secrets`. Provision the
 `default` profile on each machine before using this entry. The packaged server reports the
 session type through `mcp_info`.
+
+### Discord Encrypted Profile
+
+Normal sync preserves Discord launches that still use `DISCORD_TOKEN` or
+`--config`. If a launch uses `--config`, move the token into the encrypted
+profile and remove the flag. Run `just discord-mcp stdio` to preview and
+`just discord-mcp stdio --run` to migrate the clients. The mode switch can
+also move a token already in the Codex entry into the encrypted profile.
 
 ### Bump a Pin
 

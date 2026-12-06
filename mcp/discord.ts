@@ -68,6 +68,18 @@ export const discordToken = (entry: unknown): string | undefined => {
   return token
 }
 
+const hasDiscordConfigArg = (args: unknown): boolean =>
+  Array.isArray(args) && args.some(
+    arg => typeof arg === "string" && /^--config(?:=|$)/.test(arg),
+  )
+
+export const usesLegacyDiscordCredential = (entry: unknown): boolean =>
+  isRecord(entry) && typeof entry.command === "string" && (
+    (isRecord(entry.env) && Object.hasOwn(entry.env, tokenField)) ||
+    (Array.isArray(entry.env_vars) && entry.env_vars.includes(tokenField)) ||
+    hasDiscordConfigArg(entry.args)
+  )
+
 /**
  * Preserve Codex preferences such as timeouts, enabled tools, and approval
  * settings. The service and managed launcher own the transport.
@@ -82,9 +94,7 @@ export const discordDefinition = (
   if (entry.url !== undefined && entry.url !== discordUrl) {
     throw new Error("Discord MCP points to a different HTTP server")
   }
-  if (Array.isArray(entry.args) && entry.args.some(
-    arg => typeof arg === "string" && /^--config(?:=|$)/.test(arg),
-  )) {
+  if (hasDiscordConfigArg(entry.args)) {
     throw new Error("Discord MCP uses --config; move its token to DISCORD_TOKEN first")
   }
   const preferences = Object.fromEntries(Object.entries(entry).filter(

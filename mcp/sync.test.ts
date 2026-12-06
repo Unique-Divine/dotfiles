@@ -696,6 +696,41 @@ test("CLI scrubs Slack credentials from direct clients, Codex and backups", asyn
   })
 })
 
+test("normal sync preserves legacy Discord stdio until explicit migration", async () => {
+  await withCliFixture(async (dir, invoke) => {
+    const token = crypto.randomUUID()
+    const codex = [
+      '[mcp_servers.discord-mcp]',
+      'command = "bunx"',
+      'args = ["@uniquedivine/mcp-discord@1.3.11"]',
+      `env = { DISCORD_TOKEN = "${token}" }`,
+      '',
+    ].join("\n")
+    const direct = {
+      type: "stdio", command: "mcp-discord", args: ["--config=legacy.json"],
+    }
+    await Bun.write(join(dir, "config.toml"), codex)
+    await Bun.write(join(dir, ".claude.json"), JSON.stringify({ mcpServers: {
+      "discord-mcp": direct,
+    } }))
+    const result = await invoke(["--run"])
+    expect(result.code).toBe(0)
+    expect(result.output).toContain("legacy credential launch preserved")
+    expect(result.output).not.toContain(token)
+    expect(await Bun.file(join(dir, "config.toml")).text()).toBe(codex)
+    expect((await Bun.file(join(dir, ".claude.json")).json()).mcpServers["discord-mcp"])
+      .toEqual(direct)
+    expect(await Bun.file(join(dir, "cursor.json")).exists()).toBe(false)
+    expect((await invoke(["--check"])).code).toBe(1)
+
+    // A legacy direct entry alone must not be copied into another client.
+    await Bun.write(join(dir, "config.toml"), "")
+    expect((await invoke(["--run"])).code).toBe(0)
+    expect(await Bun.file(join(dir, "config.toml")).text()).toBe("")
+    expect(await Bun.file(join(dir, "cursor.json")).exists()).toBe(false)
+  })
+})
+
 test("CLI backs up the Codex config before a default rewrite and flags lost comments", async () => {
   await withCliFixture(async (dir, invoke) => {
     const original = [
@@ -729,7 +764,9 @@ test("CLI leaves direct client entries alone when the Codex entry is disabled", 
   await withCliFixture(async (dir, invoke) => {
     await Bun.write(join(dir, "config.toml"),
       '[mcp_servers.slack]\ncommand = "slack-mcp"\nenabled = false\n')
-    const direct = { type: "stdio", command: "slack-mcp" }
+    const direct = { type: "stdio", command: "slack-mcp", env: {
+      SLACK_TOKEN: crypto.randomUUID(),
+    } }
     await Bun.write(join(dir, ".claude.json"), JSON.stringify({ mcpServers: { slack: direct } }))
     expect((await invoke(["--run"])).code).toBe(0)
     const claude = await Bun.file(join(dir, ".claude.json")).json()
@@ -744,7 +781,9 @@ test("CLI preserves unrecognized direct entries of pinned servers with a warning
   await withCliFixture(async (dir, invoke) => {
     await Bun.write(join(dir, "config.toml"), '[mcp_servers.slack]\ncommand = "slack-mcp"\n')
     const remote = { type: "http", url: "https://slack.example/mcp", headers: { A: "b" } }
-    const custom = { command: "npx", args: ["some-other-slack"] }
+    const custom = { command: "npx", args: ["some-other-slack"], env: {
+      SLACK_COOKIE: crypto.randomUUID(),
+    } }
     await Bun.write(join(dir, ".claude.json"), JSON.stringify({ mcpServers: { slack: remote } }))
     await Bun.write(join(dir, "cursor.json"), JSON.stringify({ mcpServers: { slack: custom } }))
     const result = await invoke(["--run"])
@@ -760,7 +799,9 @@ test("CLI preserves unrecognized direct entries of pinned servers with a warning
 test("CLI preserves a recognized Jiyuu launch that sets fields the launcher can't reproduce", async () => {
   await withCliFixture(async (dir, invoke) => {
     await Bun.write(join(dir, "config.toml"), '[mcp_servers.slack]\ncommand = "slack-mcp"\n')
-    const direct = { command: "slack-mcp", envFile: "/secrets/slack.env" }
+    const direct = { command: "slack-mcp", envFile: "/secrets/slack.env", env: {
+      SLACK_TOKEN: crypto.randomUUID(),
+    } }
     await Bun.write(join(dir, "cursor.json"), JSON.stringify({ mcpServers: { slack: direct } }))
     const result = await invoke(["--run"])
     expect(result.code).toBe(0)

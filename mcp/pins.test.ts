@@ -120,6 +120,13 @@ describe("applyJiyuuPins", () => {
     expect(result.warnings).toHaveLength(2)
     expect(result.changes).toEqual([])
   })
+
+  test("preserves custom Slack commands and their launch environment", () => {
+    const slack = { command: "custom-slack", env: { SLACK_TOKEN: secret } }
+    const result = applyJiyuuPins({ slack })
+    expect(result.servers.slack).toEqual(slack)
+    expect(result.warnings).toContain("slack: unrecognized Slack launch; preserved")
+  })
 })
 
 test("applies encrypted settings to an already pinned Telegram entry", () => {

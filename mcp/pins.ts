@@ -173,7 +173,7 @@ const slackCredentialKey = (key: unknown): boolean =>
   key === "SLACK_TOKEN" || key === "SLACK_COOKIE"
 
 /** Strip legacy Slack credentials without inspecting their values. */
-export const redactSlackCredential = (entry: unknown): unknown => {
+const redactSlackCredential = (entry: unknown): unknown => {
   if (!isRecord(entry) || typeof entry.command !== "string" ||
       entry.url !== undefined) return entry
   const env = isRecord(entry.env) ? entry.env : {}
@@ -217,6 +217,11 @@ export const applyJiyuuPins = (
 
   for (const [name, pin] of Object.entries(pins)) {
     const original = servers[name]
+    if (name === "slack" && isRecord(original) && typeof original.command === "string" &&
+      !isLegacyJiyuuLaunch(original, pin)) {
+      warnings.push("slack: unrecognized Slack launch; preserved")
+      continue
+    }
     const server = name === "slack" ? redactSlackCredential(original) : original
     const useLocal = local.has(name)
     const label = useLocal ? "local Jiyuu checkout"
