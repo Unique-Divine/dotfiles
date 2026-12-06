@@ -389,7 +389,7 @@ test("Discord vault migration retries without plaintext client backups", async (
     const secret = crypto.randomUUID()
     const name = "discord-mcp"
     const launcher = join(dir, ".local/bin/mcp-discord-launch")
-    const helper = join(dir, ".local/bin/local-secret-store")
+    const helper = join(dir, ".local/bin/encrypt-secrets")
     const bun = join(dir, ".bun/bin/bun")
     const storeHome = join(dir, "custom boku")
     const fixtureStore = join(storeHome, "discord-mcp/secrets/fixture")
@@ -408,7 +408,7 @@ case "$3" in
   get)
     [[ -p /dev/stdout ]]
     if [[ ! -f "$2/fixture" ]]; then
-      echo 'local-secret-store: encrypted entry does not exist' >&2
+      echo 'encrypt-secrets: encrypted entry does not exist' >&2
       exit 1
     fi
     cat "$2/fixture" ;;
@@ -420,7 +420,7 @@ esac
 `)
     await Bun.write(bun, `#!/usr/bin/env bash
 set -Eeuo pipefail
-[[ "$PWD" = / && "$DISCORD_TOKEN" = "$FIXTURE_TOKEN" ]]
+[[ "$PWD" = / && ! -v DISCORD_TOKEN ]]
 printf '%s\n' "$@"
 `)
     const systemctl = join(dir, "systemctl")

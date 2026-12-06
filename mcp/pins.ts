@@ -18,7 +18,7 @@ export const jiyuuMcpPins = {
   "discord-mcp": {
     runner: "bunx",
     package: "@uniquedivine/mcp-discord",
-    version: "1.3.10",
+    version: "2.0.0",
     local: { command: "bun", entry: "mcp/discord/src/index.ts" },
     legacy: { commands: ["mcp-discord"], component: "mcp/discord" },
   },
@@ -34,7 +34,7 @@ export const jiyuuMcpPins = {
   "telegram-mcp": {
     runner: "uvx",
     package: "uniquedivine-telegram-mcp",
-    version: "2.0.6",
+    version: "3.0.0",
     local: { command: "uv", directory: "mcp/telegram", entry: "main.py" },
     legacy: { commands: ["telegram-mcp-bridge"], component: "mcp/telegram" },
   },
