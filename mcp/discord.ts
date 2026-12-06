@@ -47,7 +47,7 @@ export const discordPaths = async (
     bokuHome,
     marker,
     launcher: join(env.HOME, ".local/bin/mcp-discord-launch"),
-    helper: join(env.HOME, ".local/bin/local-secret-store"),
+    helper: join(env.HOME, ".local/bin/encrypt-secrets"),
     store: join(bokuHome, "discord-mcp/secrets"),
     bun: join(env.HOME, ".bun/bin/bun"),
   }
@@ -68,6 +68,18 @@ export const discordToken = (entry: unknown): string | undefined => {
   return token
 }
 
+const hasDiscordConfigArg = (args: unknown): boolean =>
+  Array.isArray(args) && args.some(
+    arg => typeof arg === "string" && /^--config(?:=|$)/.test(arg),
+  )
+
+export const usesLegacyDiscordCredential = (entry: unknown): boolean =>
+  isRecord(entry) && typeof entry.command === "string" && (
+    (isRecord(entry.env) && Object.hasOwn(entry.env, tokenField)) ||
+    (Array.isArray(entry.env_vars) && entry.env_vars.includes(tokenField)) ||
+    hasDiscordConfigArg(entry.args)
+  )
+
 /**
  * Preserve Codex preferences such as timeouts, enabled tools, and approval
  * settings. The service and managed launcher own the transport.
@@ -82,9 +94,7 @@ export const discordDefinition = (
   if (entry.url !== undefined && entry.url !== discordUrl) {
     throw new Error("Discord MCP points to a different HTTP server")
   }
-  if (Array.isArray(entry.args) && entry.args.some(
-    arg => typeof arg === "string" && /^--config(?:=|$)/.test(arg),
-  )) {
+  if (hasDiscordConfigArg(entry.args)) {
     throw new Error("Discord MCP uses --config; move its token to DISCORD_TOKEN first")
   }
   const preferences = Object.fromEntries(Object.entries(entry).filter(
@@ -188,26 +198,38 @@ export const writeDiscordClaude = async (
   await writePrivateFile(path, `${JSON.stringify(next, null, 2)}\n`, async () => { await verify() })
 }
 
+const helperCommand = async (paths: DiscordPaths): Promise<string[]> => {
+  try {
+    await access(paths.helper, constants.X_OK)
+    return [paths.helper]
+  } catch {
+    return [
+      paths.bun, "--no-env-file", "x", "--silent",
+      "--package", "@uniquedivine/encrypt-secrets@0.1.0", "encrypt-secrets",
+    ]
+  }
+}
+
 const readToken = async (paths: DiscordPaths): Promise<string | undefined> => {
   // Bash command substitution gives the Rust helper a FIFO. Bun's native
   // subprocess pipes can be sockets, which the helper deliberately refuses.
   const child = Bun.spawn([
     "bash", "-c", 'value=$("$@") || exit; printf "%s" "$value"',
-    "discord-secret", paths.helper, "--store", paths.store, "get", secretName,
+    "discord-secret", ...await helperCommand(paths), "--store", paths.store, "get", secretName,
   ], { stdin: "ignore", stdout: "pipe", stderr: "pipe" })
   const [status, value, error] = await Promise.all([
     child.exited, new Response(child.stdout).text(), new Response(child.stderr).text(),
   ])
   if (status === 0 && value.length && !/\s|\0/.test(value)) return value
   if (status !== 0 &&
-    error.trim() === "local-secret-store: encrypted entry does not exist") return undefined
+    error.trimEnd().split("\n").at(-1) === "encrypt-secrets: encrypted entry does not exist") return undefined
   throw new Error("Unable to read the encrypted Discord MCP token")
 }
 
 const writeToken = async (paths: DiscordPaths, token: string): Promise<void> => {
   const child = Bun.spawn([
     "bash", "-o", "pipefail", "-c", 'cat | "$@"',
-    "discord-secret", paths.helper, "--store", paths.store, "put", secretName,
+    "discord-secret", ...await helperCommand(paths), "--store", paths.store, "put", secretName,
   ], { stdin: new Blob([token]), stdout: "ignore", stderr: "ignore" })
   if (await child.exited !== 0 || await readToken(paths) !== token) {
     throw new Error("Unable to store and verify the Discord MCP token")
@@ -219,7 +241,7 @@ export const prepareDiscordCredential = async (
   sourceToken: string | undefined,
   clientTokens: string[],
 ): Promise<void> => {
-  for (const executable of [paths.helper, paths.bun, paths.launcher]) {
+  for (const executable of [paths.bun, paths.launcher]) {
     try {
       await access(executable, constants.X_OK)
     } catch {

@@ -31,9 +31,9 @@ fallback share the release in [`discord-pin.txt`](discord-pin.txt).
 | `telegram-mcp` | PyPI `uniquedivine-telegram-mcp`         | `uvx`  |
 
 Before the union, sync sets `command` and `args` of each named Codex entry to
-its pin, such as `bunx @uniquedivine/mcp-slack@4.5.4`. It preserves `cwd`,
-`enabled`, and timeouts, and keeps existing environment settings except when
-transitioning Telegram to encrypted stdio. Claude Code and Cursor
+its pin, such as `bunx @uniquedivine/mcp-slack@5.0.0`. It preserves `cwd`,
+`enabled`, and timeouts. Slack and Telegram pins remove legacy credential
+settings from managed launches. Claude Code and Cursor
 launchers read the Codex entry when a server starts, so they run the same
 release. Sync doesn't create a missing entry, because only you can add its
 `env`; it prints a warning, and `--check` fails until the entry exists. To
@@ -50,6 +50,23 @@ migration runs. Sync leaves other direct definitions, such as a remote HTTP
 server or a launch that also sets `envFile` or `cwd`, alone with a warning,
 and skips migration while the Codex entry is disabled.
 
+### Slack Encrypted Profile
+
+Slack MCP 5 uses the matching npm helper when available. It can use a local
+`encrypt-secrets` executable or recover it from the verified Jiyuu release.
+Run setup on each machine before syncing its Slack launchers.
+
+```sh
+bunx @uniquedivine/mcp-slack@5.0.0 --setup
+bunx @uniquedivine/mcp-slack@5.0.0 --doctor
+```
+
+Sync strips legacy Slack token and cookie keys from managed stdio definitions.
+It also redacts those keys from exports and new migration backups. It does not
+copy credential stores.
+After verifying a Slack read on each updated client, remove the legacy
+`~/.slack-mcp-tokens.json` by path where present.
+
 ### Telegram Encrypted Profiles
 
 The Telegram registry launch uses `TELEGRAM_STORED_ACCOUNTS=default` and
@@ -58,10 +75,18 @@ The Telegram registry launch uses `TELEGRAM_STORED_ACCOUNTS=default` and
 transport. It removes legacy session and API settings from the active Codex
 entry, keeps unrelated settings, and backs up the previous config before
 writing. A recognized Claude Code or Cursor launch with distinct environment
-settings gets the same pin directly, so it keeps those settings. Install
-`local-secret-store` and provision the `default` profile
-on each machine before using this entry. The packaged server reports the
+settings gets the same pin directly, so it keeps those settings. Telegram uses a local `encrypt-secrets` executable or recovers it from the
+verified Jiyuu release. Provision the `default` profile on each machine before
+using this entry. The packaged server reports the
 session type through `mcp_info`.
+
+### Discord Encrypted Profile
+
+Normal sync preserves Discord launches that still use `DISCORD_TOKEN` or
+`--config`. If a launch uses `--config`, move the token into the encrypted
+profile and remove the flag. Run `just discord-mcp stdio` to preview and
+`just discord-mcp stdio --run` to migrate the clients. The mode switch can
+also move a token already in the Codex entry into the encrypted profile.
 
 ### Bump a Pin
 
@@ -158,11 +183,8 @@ A Codex server with `enabled = false` remains disabled and is not propagated.
 
 On Linux with a working systemd user manager, Discord can run as one
 loopback HTTP service. Run `just sync` to link the user unit and launcher.
-Install the Boku credential helper once per host from your Boku checkout:
-
-```bash
-cargo install --locked --path crates/local-secret-store --root "$HOME/.local"
-```
+The server loads its encrypted profile through the helper supplied by the
+package.
 
 From dotfiles, run `just discord-mcp shared` to preview, then
 `just discord-mcp shared --run` to apply. The command accepts the current
