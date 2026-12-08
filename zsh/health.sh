@@ -141,6 +141,10 @@ if ! which_ok bun; then
   exit 1
 fi
 
+if command -v tailscale >/dev/null && ! bun tailscale/health.ts; then
+  failed=1
+fi
+
 if ! bun --no-install bun/sync.ts --check; then
   failed=1
 fi
