@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Markdown Preview</title>
+    <link rel="stylesheet" href="/github-markdown.css" />
+    <link rel="stylesheet" href="/highlightjs-github.css" media="(prefers-color-scheme: light)" />
+    <link rel="stylesheet" href="/highlightjs-github-dark-dimmed.css" media="(prefers-color-scheme: dark)" />
+    <style>
+      .frontmatter { font-size: 12px; margin-bottom: 24px; }
+      .frontmatter summary { cursor: pointer; color: #57606a; }
+      .frontmatter table { margin-top: 8px; }
+      .frontmatter td:first-child { font-weight: 600; white-space: nowrap; }
+    </style>
+  </head>
+  <!-- Template for markdown-preview: like the default, but YAML frontmatter
+       becomes a collapsed metadata table instead of rendering as a heading. -->
+  <body class="markdown-body" style="box-sizing: border-box; min-width: 200px; max-width: 1012px; margin: 0 auto; padding: 45px">
+    <div id="frontmatter"></div>
+    <div id="content"></div>
+    <script type="module">
+      import { connectMarkdownPreview } from "/markdown-preview-websocket.js";
+      import { convertMarkdownToHtml } from "/convert-markdown.js";
+
+      const escape = (s) =>
+        s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+
+      // Split "key: value" lines; indented "- item" lines join the previous key.
+      const frontmatterTable = (yaml) => {
+        const rows = [];
+        for (const line of yaml.split("\n")) {
+          const item = line.match(/^\s+-\s+(.*)$/);
+          const pair = line.match(/^([\w-]+):\s*(.*)$/);
+          if (item && rows.length) rows.at(-1)[1].push(item[1]);
+          else if (pair) rows.push([pair[1], pair[2] ? [pair[2]] : []]);
+        }
+        const body = rows
+          .map(([k, v]) => `<tr><td>${escape(k)}</td><td>${v.map(escape).join("<br>")}</td></tr>`)
+          .join("");
+        return `<details class="frontmatter"><summary>Frontmatter</summary><table>${body}</table></details>`;
+      };
+
+      connectMarkdownPreview(async ({ markdown }) => {
+        const m = markdown.match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n/);
+        document.getElementById("frontmatter").innerHTML = m ? frontmatterTable(m[1]) : "";
+        await convertMarkdownToHtml(document.getElementById("content"), m ? markdown.slice(m[0].length) : markdown);
+      });
+    </script>
+  </body>
+</html>
