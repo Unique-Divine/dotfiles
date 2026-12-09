@@ -43,4 +43,5 @@ Boku's `scripts/md-preview.ts` wraps both previews:
 ```bash
 ~/boku/scripts/md-preview.ts FILE.md          # self-contained HTML, opened
 ~/boku/scripts/md-preview.ts FILE.md --live   # live reload with this template
+~/boku/scripts/md-preview.ts [DIR] --browse    # browse a tree: links, breadcrumbs
 ```
