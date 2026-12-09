@@ -35,15 +35,12 @@ auto-pandoc calc-liq.md -s --katex \
 
 Template for the live previewer `markdown-preview`
 (`bun install -g @mryhryki/markdown-preview`). It matches the default
-GitHub look, but shows YAML frontmatter as a collapsed metadata table instead
-of rendering it as a heading. Run from the Boku root so repository-root
-links such as `/epics/.../assets/x.svg` resolve:
+GitHub look, but shows YAML frontmatter as a metadata table under the first
+h1 instead of rendering it as a heading.
+
+Boku's `scripts/md-preview.ts` wraps both previews:
 
 ```bash
-cd ~/boku && markdown-preview --template "$DOTFILES/css/markdown-preview.html" \
-  --file epics/nibiru/11-rust-native-chain/06-evm-on-revm.md
+~/boku/scripts/md-preview.ts FILE.md          # self-contained HTML, opened
+~/boku/scripts/md-preview.ts FILE.md --live   # live reload with this template
 ```
-
-Then open http://localhost:34567. The page reloads when the file changes.
-Setting `MARKDOWN_PREVIEW_TEMPLATE="$DOTFILES/css/markdown-preview.html"`
-makes the template the default.

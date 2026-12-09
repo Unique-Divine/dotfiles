@@ -8,16 +8,13 @@
     <link rel="stylesheet" href="/highlightjs-github.css" media="(prefers-color-scheme: light)" />
     <link rel="stylesheet" href="/highlightjs-github-dark-dimmed.css" media="(prefers-color-scheme: dark)" />
     <style>
-      .frontmatter { font-size: 12px; margin-bottom: 24px; }
-      .frontmatter summary { cursor: pointer; color: #57606a; }
-      .frontmatter table { margin-top: 8px; }
+      .frontmatter { font-size: 12px; }
       .frontmatter td:first-child { font-weight: 600; white-space: nowrap; }
     </style>
   </head>
   <!-- Template for markdown-preview: like the default, but YAML frontmatter
-       becomes a collapsed metadata table instead of rendering as a heading. -->
+       becomes a metadata table under the first h1 instead of a heading. -->
   <body class="markdown-body" style="box-sizing: border-box; min-width: 200px; max-width: 1012px; margin: 0 auto; padding: 45px">
-    <div id="frontmatter"></div>
     <div id="content"></div>
     <script type="module">
       import { connectMarkdownPreview } from "/markdown-preview-websocket.js";
@@ -38,13 +35,18 @@
         const body = rows
           .map(([k, v]) => `<tr><td>${escape(k)}</td><td>${v.map(escape).join("<br>")}</td></tr>`)
           .join("");
-        return `<details class="frontmatter"><summary>Frontmatter</summary><table>${body}</table></details>`;
+        return `<table class="frontmatter">${body}</table>`;
       };
 
       connectMarkdownPreview(async ({ markdown }) => {
         const m = markdown.match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n/);
-        document.getElementById("frontmatter").innerHTML = m ? frontmatterTable(m[1]) : "";
-        await convertMarkdownToHtml(document.getElementById("content"), m ? markdown.slice(m[0].length) : markdown);
+        const content = document.getElementById("content");
+        await convertMarkdownToHtml(content, m ? markdown.slice(m[0].length) : markdown);
+        if (!m) return;
+        // Under the first h1 when there is one, otherwise at the top.
+        const h1 = content.querySelector("h1");
+        if (h1) h1.insertAdjacentHTML("afterend", frontmatterTable(m[1]));
+        else content.insertAdjacentHTML("afterbegin", frontmatterTable(m[1]));
       });
     </script>
   </body>
