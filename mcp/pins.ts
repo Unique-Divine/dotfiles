@@ -12,20 +12,22 @@ import { isRecord, type McpServer, type McpServers } from "./servers.ts"
  * registry pin also selects its encrypted profile. Claude Code and Cursor
  * CLI launchers read the Codex definition.
  *
- * Bump a release by editing its `version` line, then run `ud boku sync`.
+ * Each server runs `@latest`, so a new release reaches every machine the
+ * next time the server starts. Set an exact `version` only to hold a server
+ * back from a bad release, then run `ud boku sync`.
  */
 export const jiyuuMcpPins = {
   "discord-mcp": {
     runner: "bunx",
     package: "@uniquedivine/mcp-discord",
-    version: "2.0.0",
+    version: "latest",
     local: { command: "bun", entry: "mcp/discord/src/index.ts" },
     legacy: { commands: ["mcp-discord"], component: "mcp/discord" },
   },
   slack: {
     runner: "bunx",
     package: "@uniquedivine/mcp-slack",
-    version: "5.0.0",
+    version: "latest",
     local: { command: "bun", entry: "mcp/slack/src/cli.js" },
     legacy: {
       commands: ["slack-mcp", "slack-mcp-server"],
@@ -35,7 +37,7 @@ export const jiyuuMcpPins = {
   "telegram-mcp": {
     runner: "uvx",
     package: "uniquedivine-telegram-mcp",
-    version: "3.0.0",
+    version: "latest",
     local: { command: "uv", directory: "mcp/telegram", entry: "main.py" },
     legacy: { commands: ["telegram-mcp-bridge"], component: "mcp/telegram" },
   },
@@ -99,7 +101,7 @@ export interface Launch {
   args: string[]
 }
 
-/** The registry launch for one pin, such as `bunx pkg@1.2.3`. */
+/** The registry launch for one pin, such as `bunx pkg@latest`. */
 export const pinnedLaunch = (pin: JiyuuMcpPin): Launch => ({
   command: pin.runner,
   args: [`${pin.package}@${pin.version}`],

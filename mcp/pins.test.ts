@@ -50,9 +50,9 @@ describe("pinned and local launches", () => {
     })
   })
 
-  test("every real pin is an exact semver release", () => {
+  test("every real pin follows the latest release", () => {
     for (const pin of Object.values(jiyuuMcpPins)) {
-      expect(pin.version).toMatch(/^\d+\.\d+\.\d+$/)
+      expect(pin.version).toBe("latest")
     }
   })
 
