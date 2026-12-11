@@ -148,7 +148,7 @@ describe("execute", () => {
 
 describe("runPlan", () => {
   test("the status file records a failed repo", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "cbm-reindex-test-"))
+    const dir = mkdtempSync(join(tmpdir(), "mori-reindex-test-"))
     let tick = 0
     const code = await runPlan(plan(["a", "b"], ["a", "b"]), dir, {
       run: async () => [aborted, aborted, indexed(1), linked][tick++]!,
@@ -178,7 +178,7 @@ describe("runPlan", () => {
  * each call and sleeps for FAKE_SLEEP seconds.
  */
 function sandbox(binaries = ["mori"]) {
-  const root = mkdtempSync(join(tmpdir(), "cbm-reindex-run-"))
+  const root = mkdtempSync(join(tmpdir(), "mori-reindex-run-"))
   mkdirSync(join(root, "home/x/.git"), { recursive: true })
   mkdirSync(join(root, "bin"))
   for (const binary of binaries) {
@@ -204,7 +204,7 @@ function sandbox(binaries = ["mori"]) {
   const calls = () => existsSync(join(root, "calls"))
     ? readFileSync(join(root, "calls"), "utf8").trim().split("\n").length
     : 0
-  return { root, env, argv, calls, dir: join(root, "cache/cbm-reindex") }
+  return { root, env, argv, calls, dir: join(root, "cache/mori-reindex") }
 }
 
 describe("reindex executable selection", () => {
@@ -222,26 +222,29 @@ describe("reindex executable selection", () => {
     )
   }
 
-  test.each([
-    [["codebase-memory-mcp", "mori"], "mori"],
-    [["codebase-memory-mcp"], "codebase-memory-mcp"],
-  ] as const)("uses the expected executable with %j", async (binaries, want) => {
-    const box = sandbox([...binaries])
-    await expectPlan(box, join(box.root, "bin", want))
+  test("uses the Mori executable", async () => {
+    const box = sandbox(["mori"])
+    await expectPlan(box, join(box.root, "bin/mori"))
   })
 
   test.each([true, false])("ignores an inactive shim with mise on PATH = %s", async (miseOnPath) => {
-    const box = sandbox(["codebase-memory-mcp"])
+    const box = sandbox([])
     const path = join(box.root, "bin")
     const mise = join(miseOnPath ? path : box.root, "mise")
-    writeFileSync(mise, "#!/bin/sh\nexit 1\n")
-    chmodSync(mise, 0o755)
+    writeFileSync(mise, "#!/bin/sh\nexit 1\n", { mode: 0o755 })
     symlinkSync(mise, join(path, "mori"))
-    await expectPlan(box, join(path, "codebase-memory-mcp"))
+    const run = Bun.spawn([...box.argv, "--plan"], {
+      env: { ...box.env(0), PATH: path },
+      stdout: "pipe",
+    })
+    expect(await run.exited).toBe(0)
+    expect(await new Response(run.stdout).text()).toBe(
+      "Mori is not installed; skipping\n",
+    )
   })
 
   test("keeps searching for Mori after rejecting an inactive shim", async () => {
-    const box = sandbox(["codebase-memory-mcp"])
+    const box = sandbox([])
     const shims = join(box.root, "shims")
     const bin = join(box.root, "bin")
     const mise = join(box.root, "mise")
@@ -309,7 +312,7 @@ describe("the run lock", () => {
 
 describe("launchBackground", () => {
   test("starts a run under the lock with its output in last.log", () => {
-    const dir = mkdtempSync(join(tmpdir(), "cbm-reindex-test-"))
+    const dir = mkdtempSync(join(tmpdir(), "mori-reindex-test-"))
     const spawned: string[][] = []
     const got = launchBackground(dir, ["bun", "reindex.ts", "--run"],
       (argv) => { spawned.push(argv); return 777 }, () => false)
@@ -319,7 +322,7 @@ describe("launchBackground", () => {
   })
 
   test("does not start a second run while one holds the lock", () => {
-    const dir = mkdtempSync(join(tmpdir(), "cbm-reindex-test-"))
+    const dir = mkdtempSync(join(tmpdir(), "mori-reindex-test-"))
     const got = launchBackground(dir, ["bun"], () => {
       throw new Error("must not spawn")
     }, () => true)

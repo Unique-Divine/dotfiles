@@ -1,4 +1,4 @@
-# Personal Codebase Memory MCP excludes (local only: listed in .git/info/exclude).
+# Personal Mori excludes (local only: listed in .git/info/exclude).
 # Goal: index the Terraform modules, scripts, and docs that tie deployments to
 # the services they run, not data.
 

@@ -1,4 +1,4 @@
-# Personal Codebase Memory MCP excludes for ~/gh, the gh-rev review store
+# Personal Mori excludes for ~/gh, the gh-rev review store
 # (not a git repo). Index the Markdown review ledgers: their file and URL
 # references link reviews back to code and epics.
 

@@ -259,13 +259,14 @@ sync:
   if mori_bin=$(mise which mori 2>/dev/null); then
     if [[ -f "$mori_state/accepted" && -d "$mori_state/cache" &&
           -d "$mori_state/runtime" ]]; then
-      runlog_step cbm-reindex env "PATH=${mori_bin%/*}:$PATH" \
+      runlog_step mori-reindex env "PATH=${mori_bin%/*}:$PATH" \
+        "MORI_CACHE_DIR=$mori_state/cache" "MORI_RUNTIME_DIR=$mori_state/runtime" \
         "CBM_CACHE_DIR=$mori_state/cache" "CBM_RUNTIME_DIR=$mori_state/runtime" \
-        just cbm-reindex --background --no-link || true
+        just mori-reindex --background --no-link || true
     fi
   else
-    runlog_step cbm-reindex env -u CBM_CACHE_DIR -u CBM_RUNTIME_DIR \
-      just cbm-reindex --background || true
+    runlog_step mori-reindex env -u MORI_CACHE_DIR -u MORI_RUNTIME_DIR -u CBM_CACHE_DIR -u CBM_RUNTIME_DIR \
+      just mori-reindex --background || true
   fi
   # Pruning old runs must never fail the sync.
   runlog_step prune bun run runlog/cli.ts prune || true
@@ -575,24 +576,20 @@ nvim-mason-restore:
   nvim --headless "+MasonRestore" +qa
 
 # Reindex the Mori code graphs and relink them (--plan prints only).
-cbm-reindex *ARGS:
-  @bun run cbm/reindex.ts --run {{ARGS}}
+mori-reindex *ARGS:
+  @bun run mori/reindex.ts --run {{ARGS}}
 
-# Serve the cross-repo map of Codebase Memory projects (default port 9750).
-cbm-map *ARGS:
-  @bun run cbm/xrepo.ts --serve {{ARGS}}
+# Serve the cross-repo map of Mori projects (default port 9750).
+mori-map *ARGS:
+  @bun run mori/xrepo.ts --serve {{ARGS}}
 
-# Manage the always-indexed repos and their .cbmignore files (cbm/repos.json; --capture, --add, --restore).
-cbm-repos *ARGS:
-  @bun run cbm/repos.ts {{ARGS}}
+# Manage the always-indexed repos and their .cbmignore files (mori/repos.json; --capture, --add, --restore).
+mori-repos *ARGS:
+  @bun run mori/repos.ts {{ARGS}}
 
-# Build Codebase Memory from the fork's ud/main and install it (--run applies; --rollback restores).
-cbm-install *ARGS:
-  @bun run cbm/install.ts {{ARGS}}
-
-# Print the last cbm-reindex run's result, or that one is running.
-cbm-status:
-  @bun run cbm/reindex.ts --status
+# Print the last mori-reindex run's result, or that one is running.
+mori-status:
+  @bun run mori/reindex.ts --status
 
 # Preview or apply the MCP union (--from picks direction; --export/--import move Codex servers).
 mcp-sync *ARGS:
