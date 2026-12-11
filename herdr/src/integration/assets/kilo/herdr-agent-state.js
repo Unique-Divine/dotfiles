@@ -4,58 +4,56 @@
 // HERDR_INTEGRATION_ID=kilo
 // HERDR_INTEGRATION_VERSION=4
 
-import net from "node:net"
+import net from "node:net";
 
-const SOURCE = "herdr:kilo"
-const AGENT = "kilo"
-let reportSeq = Date.now() * 1000
+const SOURCE = "herdr:kilo";
+const AGENT = "kilo";
+let reportSeq = Date.now() * 1000;
 
 function nextReportSeq() {
-  reportSeq += 1
-  return reportSeq
+  reportSeq += 1;
+  return reportSeq;
 }
 
 function sessionIDFromProperties(properties) {
   return typeof properties?.sessionID === "string" && properties.sessionID
     ? properties.sessionID
-    : undefined
+    : undefined;
 }
 
 function stateFromSessionStatus(status) {
   if (typeof status !== "string") {
-    return undefined
+    return undefined;
   }
   switch (status.toLowerCase()) {
     case "idle":
-      return "idle"
+      return "idle";
     case "active":
     case "busy":
     case "pending":
     case "running":
     case "streaming":
     case "working":
-      return "working"
+      return "working";
     default:
-      return undefined
+      return undefined;
   }
 }
 
 function request(method, params) {
-  const paneId = process.env.HERDR_PANE_ID
-  const socketPath = process.env.HERDR_SOCKET_PATH
+  const paneId = process.env.HERDR_PANE_ID;
+  const socketPath = process.env.HERDR_SOCKET_PATH;
 
   if (!paneId || !socketPath) {
-    return Promise.resolve()
+    return Promise.resolve();
   }
 
   const socketEndpoint =
-    process.platform === "win32" ? `\\\\.\\pipe\\${socketPath}` : socketPath
+    process.platform === "win32" ? `\\\\.\\pipe\\${socketPath}` : socketPath;
 
-  const requestId = `${SOURCE}:${Date.now()}:${Math.floor(
-    Math.random() * 1_000_000,
-  )
+  const requestId = `${SOURCE}:${Date.now()}:${Math.floor(Math.random() * 1_000_000)
     .toString()
-    .padStart(6, "0")}`
+    .padStart(6, "0")}`;
   const request = {
     id: requestId,
     method,
@@ -66,42 +64,42 @@ function request(method, params) {
       seq: nextReportSeq(),
       ...params,
     },
-  }
+  };
 
   return new Promise((resolve) => {
     const client = net.createConnection(socketEndpoint, () => {
-      client.write(`${JSON.stringify(request)}\n`)
-    })
+      client.write(`${JSON.stringify(request)}\n`);
+    });
 
     const finish = () => {
-      client.destroy()
-      resolve()
-    }
+      client.destroy();
+      resolve();
+    };
 
-    client.setTimeout(500, finish)
-    client.on("data", finish)
-    client.on("error", finish)
-    client.on("end", finish)
-    client.on("close", resolve)
-  })
+    client.setTimeout(500, finish);
+    client.on("data", finish);
+    client.on("error", finish);
+    client.on("end", finish);
+    client.on("close", resolve);
+  });
 }
 
 function reportSession(sessionID) {
   if (!sessionID) {
-    return Promise.resolve()
+    return Promise.resolve();
   }
   return request("pane.report_agent_session", {
     agent_session_id: sessionID,
     session_start_source: "startup",
-  })
+  });
 }
 
 function reportState(state, sessionID) {
-  const params = { state }
+  const params = { state };
   if (sessionID) {
-    params.agent_session_id = sessionID
+    params.agent_session_id = sessionID;
   }
-  return request("pane.report_agent", params)
+  return request("pane.report_agent", params);
 }
 
 export const HerdrAgentStatePlugin = async () => {
@@ -110,31 +108,31 @@ export const HerdrAgentStatePlugin = async () => {
     !process.env.HERDR_SOCKET_PATH ||
     !process.env.HERDR_PANE_ID
   ) {
-    return {}
+    return {};
   }
 
   return {
     "chat.message": async ({ sessionID }) => {
-      await reportState("working", sessionID)
+      await reportState("working", sessionID);
     },
     event: async ({ event }) => {
-      const type = event?.type
-      const properties = event?.properties ?? {}
-      const sessionID = sessionIDFromProperties(properties)
+      const type = event?.type;
+      const properties = event?.properties ?? {};
+      const sessionID = sessionIDFromProperties(properties);
 
       switch (type) {
         case "session.created":
         case "session.updated":
-          await reportSession(sessionID)
-          break
+          await reportSession(sessionID);
+          break;
         case "session.status": {
-          const state = stateFromSessionStatus(properties.status)
+          const state = stateFromSessionStatus(properties.status);
           if (state) {
-            await reportState(state, sessionID)
+            await reportState(state, sessionID);
           } else {
-            await reportSession(sessionID)
+            await reportSession(sessionID);
           }
-          break
+          break;
         }
         case "tool.execute.before":
         case "tool.execute.after":
@@ -142,21 +140,21 @@ export const HerdrAgentStatePlugin = async () => {
         case "question.replied":
         case "question.rejected":
         case "session.compacted":
-          await reportState("working", sessionID)
-          break
+          await reportState("working", sessionID);
+          break;
         case "permission.asked":
         case "question.asked":
         case "session.error":
-          await reportState("blocked", sessionID)
-          break
+          await reportState("blocked", sessionID);
+          break;
         case "session.idle":
-          await reportState("idle", sessionID)
-          break
+          await reportState("idle", sessionID);
+          break;
         case "session.deleted":
-          break
+          break;
         default:
-          break
+          break;
       }
     },
-  }
-}
+  };
+};
