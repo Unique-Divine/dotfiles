@@ -1,19 +1,31 @@
 import { afterEach, describe, expect, test } from "bun:test"
 import {
-  chmod, mkdir, mkdtemp, realpath, rm, symlink, writeFile,
+  chmod,
+  mkdir,
+  mkdtemp,
+  realpath,
+  rm,
+  symlink,
+  writeFile,
 } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
 
 import {
-  findMissingExecutables, formatProblems, herdrPlatform, parsePluginList,
-  repairHint, resolveProgram, type HerdrPlugin,
+  findMissingExecutables,
+  formatProblems,
+  herdrPlatform,
+  parsePluginList,
+  repairHint,
+  resolveProgram,
+  type HerdrPlugin,
 } from "./plugins"
 
 const roots: string[] = []
 afterEach(async () => {
-  await Promise.all(roots.splice(0).map((root) =>
-    rm(root, { recursive: true, force: true })))
+  await Promise.all(
+    roots.splice(0).map((root) => rm(root, { recursive: true, force: true })),
+  )
 })
 
 async function pluginRoot(): Promise<string> {
@@ -28,24 +40,33 @@ async function executable(path: string, mode = 0o755): Promise<void> {
   await chmod(path, mode)
 }
 
-function plugin(root: string, overrides: Partial<HerdrPlugin> = {}):
-  HerdrPlugin {
+function plugin(
+  root: string,
+  overrides: Partial<HerdrPlugin> = {},
+): HerdrPlugin {
   return {
     plugin_id: "unique-divine.herdr-tmux",
     enabled: true,
     plugin_root: root,
     source: { kind: "local" },
-    build: [{ command: ["cargo", "build", "--release", "--target-dir",
-      "target"] }],
+    build: [
+      { command: ["cargo", "build", "--release", "--target-dir", "target"] },
+    ],
     actions: [
-      { id: "even-vertical",
-        command: ["./target/release/herdr-tmux", "layout", "even-vertical"] },
-      { id: "focus-pane",
-        command: ["./target/release/herdr-tmux", "plugin", "open", "pane"] },
+      {
+        id: "even-vertical",
+        command: ["./target/release/herdr-tmux", "layout", "even-vertical"],
+      },
+      {
+        id: "focus-pane",
+        command: ["./target/release/herdr-tmux", "plugin", "open", "pane"],
+      },
     ],
     panes: [
-      { id: "pane-picker",
-        command: ["./target/release/herdr-tmux", "focus-pane"] },
+      {
+        id: "pane-picker",
+        command: ["./target/release/herdr-tmux", "focus-pane"],
+      },
     ],
     ...overrides,
   }
@@ -53,47 +74,57 @@ function plugin(root: string, overrides: Partial<HerdrPlugin> = {}):
 
 describe("parsePluginList", () => {
   test("reads plugins from the CLI envelope", () => {
-    const text = JSON.stringify({ id: "cli:plugin", result: {
-      type: "plugin_list", plugins: [plugin("/p")] } })
-    expect(parsePluginList(text).map((p) => p.plugin_id))
-      .toEqual(["unique-divine.herdr-tmux"])
+    const text = JSON.stringify({
+      id: "cli:plugin",
+      result: {
+        type: "plugin_list",
+        plugins: [plugin("/p")],
+      },
+    })
+    expect(parsePluginList(text).map((p) => p.plugin_id)).toEqual([
+      "unique-divine.herdr-tmux",
+    ])
   })
 
   test("rejects output without a plugins array", () => {
-    expect(() => parsePluginList(JSON.stringify({ result: {} })))
-      .toThrow("no plugins array")
+    expect(() => parsePluginList(JSON.stringify({ result: {} }))).toThrow(
+      "no plugins array",
+    )
   })
 })
 
 describe("resolveProgram", () => {
   test("joins relative paths with separators to the plugin root", () => {
-    expect(resolveProgram("./bin/tool", "/root", {}))
-      .toBe(join("/root", "bin/tool"))
-    expect(resolveProgram("bin/tool", "/root", {}))
-      .toBe(join("/root", "bin/tool"))
+    expect(resolveProgram("./bin/tool", "/root", {})).toBe(
+      join("/root", "bin/tool"),
+    )
+    expect(resolveProgram("bin/tool", "/root", {})).toBe(
+      join("/root", "bin/tool"),
+    )
   })
 
   test("keeps absolute paths and looks bare names up on PATH", async () => {
     const root = await pluginRoot()
     await executable(join(root, "bin", "tool"))
     expect(resolveProgram("/usr/bin/x", root, {})).toBe("/usr/bin/x")
-    expect(resolveProgram("tool", "/elsewhere", { PATH: join(root, "bin") }))
-      .toBe(join(root, "bin", "tool"))
+    expect(
+      resolveProgram("tool", "/elsewhere", { PATH: join(root, "bin") }),
+    ).toBe(join(root, "bin", "tool"))
     expect(resolveProgram("tool", root, { PATH: "" })).toBeUndefined()
   })
 })
 
 describe("findMissingExecutables", () => {
-  test("reports every action and pane when the build output is gone",
-    async () => {
-      const root = await pluginRoot()
-      const missing = await findMissingExecutables([plugin(root)], {})
-      expect(missing.map((item) => `${item.kind}:${item.entryId}`)).toEqual([
-        "action:even-vertical", "action:focus-pane", "pane:pane-picker",
-      ])
-      expect(missing[0]!.executable)
-        .toBe(join(root, "target/release/herdr-tmux"))
-    })
+  test("reports every action and pane when the build output is gone", async () => {
+    const root = await pluginRoot()
+    const missing = await findMissingExecutables([plugin(root)], {})
+    expect(missing.map((item) => `${item.kind}:${item.entryId}`)).toEqual([
+      "action:even-vertical",
+      "action:focus-pane",
+      "pane:pane-picker",
+    ])
+    expect(missing[0]!.executable).toBe(join(root, "target/release/herdr-tmux"))
+  })
 
   test("passes once the built executable exists", async () => {
     const root = await pluginRoot()
@@ -109,40 +140,56 @@ describe("findMissingExecutables", () => {
 
   test("reports a directory at the executable path", async () => {
     const root = await pluginRoot()
-    await mkdir(join(root, "target", "release", "herdr-tmux"),
-      { recursive: true })
+    await mkdir(join(root, "target", "release", "herdr-tmux"), {
+      recursive: true,
+    })
     expect(await findMissingExecutables([plugin(root)], {})).toHaveLength(3)
   })
 
   test("skips disabled plugins", async () => {
     const root = await pluginRoot()
-    expect(await findMissingExecutables(
-      [plugin(root, { enabled: false })], {})).toEqual([])
+    expect(
+      await findMissingExecutables([plugin(root, { enabled: false })], {}),
+    ).toEqual([])
   })
 
   test("reports a startup hook whose executable is gone", async () => {
     const root = await pluginRoot()
-    const missing = await findMissingExecutables([plugin(root, {
-      startup: [{ command: ["./bin/boot", "--quiet"] }],
-      actions: [], panes: [],
-    })], {})
-    expect(missing.map((item) => `${item.kind}:${item.entryId}`))
-      .toEqual(["startup:#1"])
+    const missing = await findMissingExecutables(
+      [
+        plugin(root, {
+          startup: [{ command: ["./bin/boot", "--quiet"] }],
+          actions: [],
+          panes: [],
+        }),
+      ],
+      {},
+    )
+    expect(missing.map((item) => `${item.kind}:${item.entryId}`)).toEqual([
+      "startup:#1",
+    ])
     expect(missing[0]!.executable).toBe(join(root, "bin/boot"))
   })
 
   test("reports an event hook whose executable is gone", async () => {
     const root = await pluginRoot()
     await executable(join(root, "bin", "present"))
-    const missing = await findMissingExecutables([plugin(root, {
-      events: [
-        { on: "pane.created", command: ["./bin/present"] },
-        { on: "pane.closed", command: ["./bin/absent"] },
+    const missing = await findMissingExecutables(
+      [
+        plugin(root, {
+          events: [
+            { on: "pane.created", command: ["./bin/present"] },
+            { on: "pane.closed", command: ["./bin/absent"] },
+          ],
+          actions: [],
+          panes: [],
+        }),
       ],
-      actions: [], panes: [],
-    })], {})
-    expect(missing.map((item) => `${item.kind}:${item.entryId}`))
-      .toEqual(["event:pane.closed"])
+      {},
+    )
+    expect(missing.map((item) => `${item.kind}:${item.entryId}`)).toEqual([
+      "event:pane.closed",
+    ])
   })
 
   test("skips commands that do not run on the host platform", async () => {
@@ -150,24 +197,35 @@ describe("findMissingExecutables", () => {
     const onlyMacos = plugin(root, {
       startup: [{ command: ["./bin/boot"], platforms: ["macos"] }],
       events: [{ on: "pane.created", command: ["./bin/hook"] }],
-      actions: [{ id: "mac-only", command: ["./bin/a"],
-        platforms: ["macos"] }],
-      panes: [{ id: "everywhere", command: ["./bin/p"],
-        platforms: ["linux", "macos"] }],
+      actions: [{ id: "mac-only", command: ["./bin/a"], platforms: ["macos"] }],
+      panes: [
+        {
+          id: "everywhere",
+          command: ["./bin/p"],
+          platforms: ["linux", "macos"],
+        },
+      ],
       platforms: ["macos"],
     })
     const linux = await findMissingExecutables([onlyMacos], {}, "linux")
-    expect(linux.map((item) => `${item.kind}:${item.entryId}`))
-      .toEqual(["pane:everywhere"])
+    expect(linux.map((item) => `${item.kind}:${item.entryId}`)).toEqual([
+      "pane:everywhere",
+    ])
     const macos = await findMissingExecutables([onlyMacos], {}, "macos")
     expect(macos).toHaveLength(4)
   })
 
   test("reports bare commands that PATH cannot resolve", async () => {
     const root = await pluginRoot()
-    const missing = await findMissingExecutables([plugin(root, {
-      actions: [{ id: "run", command: ["no-such-tool"] }], panes: [],
-    })], { PATH: "" })
+    const missing = await findMissingExecutables(
+      [
+        plugin(root, {
+          actions: [{ id: "run", command: ["no-such-tool"] }],
+          panes: [],
+        }),
+      ],
+      { PATH: "" },
+    )
     expect(missing.map((item) => item.executable)).toEqual(["no-such-tool"])
   })
 })
@@ -175,82 +233,94 @@ describe("findMissingExecutables", () => {
 describe("repairHint and formatProblems", () => {
   test("reinstall a missing binary from the pinned herdr-tmux release", () => {
     const root = "/data/herdr-tmux/plugin"
-    const executable = "/data/mise/installs/github-unique-divine-dotfiles/" +
-      "0.2.0/herdr-tmux"
+    const executable =
+      "/data/mise/installs/github-unique-divine-dotfiles/" + "0.2.0/herdr-tmux"
     const generated = plugin(root, {
       build: [],
       actions: [{ id: "focus-agent", command: [executable] }],
       panes: [{ id: "agent-picker", command: [executable] }],
     })
-    expect(repairHint(generated, "linux", { XDG_DATA_HOME: "/data" }))
-      .toBe("just mise-install && just herdr-tmux-register")
-    expect(repairHint(generated, "linux", { XDG_DATA_HOME: "/other" }))
-      .toBe(`rebuild the plugin in ${root}`)
+    expect(repairHint(generated, "linux", { XDG_DATA_HOME: "/data" })).toBe(
+      "just mise-install && just herdr-tmux-register",
+    )
+    expect(repairHint(generated, "linux", { XDG_DATA_HOME: "/other" })).toBe(
+      `rebuild the plugin in ${root}`,
+    )
 
     const manual = plugin(root, {
       build: [],
-      actions: [{ id: "focus-agent", command: ["/home/u/.cargo/bin/herdr-tmux"] }],
+      actions: [
+        { id: "focus-agent", command: ["/home/u/.cargo/bin/herdr-tmux"] },
+      ],
       panes: [],
     })
-    expect(repairHint(manual, "linux", { XDG_DATA_HOME: "/data" }))
-      .toBe("restore the herdr-tmux binary used by this registration")
+    expect(repairHint(manual, "linux", { XDG_DATA_HOME: "/data" })).toBe(
+      "restore the herdr-tmux binary used by this registration",
+    )
   })
 
-  test("recognizes a mise registration through symlinked data and installs",
-    async () => {
-      const root = await realpath(await pluginRoot())
-      const dataDir = join(root, "data")
-      const dataAlias = join(root, "data-alias")
-      const backend = join(root, "backend")
-      const backendAlias = join(
-        dataDir, "mise/installs/github-unique-divine-dotfiles",
-      )
-      await mkdir(dirname(backendAlias), { recursive: true })
-      await mkdir(backend)
-      await symlink(dataDir, dataAlias)
-      await symlink(backend, backendAlias)
-      const executable = join(backend, "0.2.0/herdr-tmux")
-      const generated = plugin(join(dataDir, "herdr-tmux/plugin"), {
-        build: [],
-        actions: [{ id: "focus-agent", command: [executable] }],
-        panes: [{ id: "agent-picker", command: [executable] }],
-      })
-      expect(repairHint(generated, "linux", { XDG_DATA_HOME: dataAlias }))
-        .toBe("just mise-install && just herdr-tmux-register")
+  test("recognizes a mise registration through symlinked data and installs", async () => {
+    const root = await realpath(await pluginRoot())
+    const dataDir = join(root, "data")
+    const dataAlias = join(root, "data-alias")
+    const backend = join(root, "backend")
+    const backendAlias = join(
+      dataDir,
+      "mise/installs/github-unique-divine-dotfiles",
+    )
+    await mkdir(dirname(backendAlias), { recursive: true })
+    await mkdir(backend)
+    await symlink(dataDir, dataAlias)
+    await symlink(backend, backendAlias)
+    const executable = join(backend, "0.2.0/herdr-tmux")
+    const generated = plugin(join(dataDir, "herdr-tmux/plugin"), {
+      build: [],
+      actions: [{ id: "focus-agent", command: [executable] }],
+      panes: [{ id: "agent-picker", command: [executable] }],
     })
+    expect(repairHint(generated, "linux", { XDG_DATA_HOME: dataAlias })).toBe(
+      "just mise-install && just herdr-tmux-register",
+    )
+  })
 
-  test("requires each command to name the binary directly in a version directory",
-    () => {
-      const installRoot = "/data/mise/installs/github-unique-divine-dotfiles"
-      for (const path of [
-        `${installRoot}/0.2.0/bin/herdr-tmux`,
-        `${installRoot}/0.2.0/wrapper`,
-        `${installRoot}/../herdr-tmux`,
-        `${installRoot}-sibling/0.2.0/herdr-tmux`,
-      ]) {
-        const generated = plugin("/data/herdr-tmux/plugin", {
-          build: [],
-          actions: [{
-            id: "focus-agent", command: [`${installRoot}/0.2.0/herdr-tmux`],
-          }],
-          panes: [{ id: "agent-picker", command: [path] }],
-        })
-        expect(repairHint(generated, "linux", { XDG_DATA_HOME: "/data" }))
-          .toBe("restore the herdr-tmux binary used by this registration")
-      }
-    })
+  test("requires each command to name the binary directly in a version directory", () => {
+    const installRoot = "/data/mise/installs/github-unique-divine-dotfiles"
+    for (const path of [
+      `${installRoot}/0.2.0/bin/herdr-tmux`,
+      `${installRoot}/0.2.0/wrapper`,
+      `${installRoot}/../herdr-tmux`,
+      `${installRoot}-sibling/0.2.0/herdr-tmux`,
+    ]) {
+      const generated = plugin("/data/herdr-tmux/plugin", {
+        build: [],
+        actions: [
+          {
+            id: "focus-agent",
+            command: [`${installRoot}/0.2.0/herdr-tmux`],
+          },
+        ],
+        panes: [{ id: "agent-picker", command: [path] }],
+      })
+      expect(repairHint(generated, "linux", { XDG_DATA_HOME: "/data" })).toBe(
+        "restore the herdr-tmux binary used by this registration",
+      )
+    }
+  })
 
   test("local plugins repair with their manifest build commands", () => {
     expect(repairHint(plugin("/dot files/herdr-tmux"))).toBe(
       "cd '/dot files/herdr-tmux' && " +
-      "cargo build --release --target-dir target")
+        "cargo build --release --target-dir target",
+    )
   })
 
   test("repair skips build steps for other platforms", () => {
-    const cross = plugin("/p", { build: [
-      { command: ["make", "mac"], platforms: ["macos"] },
-      { command: ["make", "linux"], platforms: ["linux"] },
-    ] })
+    const cross = plugin("/p", {
+      build: [
+        { command: ["make", "mac"], platforms: ["macos"] },
+        { command: ["make", "linux"], platforms: ["linux"] },
+      ],
+    })
     expect(repairHint(cross, "linux")).toBe("cd /p && make linux")
     expect(repairHint(cross, "macos")).toBe("cd /p && make mac")
   })
@@ -262,20 +332,24 @@ describe("repairHint and formatProblems", () => {
   })
 
   test("installed plugins repair by reinstalling", () => {
-    expect(repairHint(plugin("/p", { source: { kind: "github" } })))
-      .toContain("herdr plugin uninstall unique-divine.herdr-tmux")
+    expect(repairHint(plugin("/p", { source: { kind: "github" } }))).toContain(
+      "herdr plugin uninstall unique-divine.herdr-tmux",
+    )
   })
 
   test("groups one problem line per plugin", async () => {
     const root = await pluginRoot()
     const problems = formatProblems(
-      await findMissingExecutables([plugin(root)], {}))
+      await findMissingExecutables([plugin(root)], {}),
+    )
     expect(problems).toHaveLength(1)
     expect(problems[0]).toContain(
       "cannot launch action even-vertical, action focus-pane, " +
-      "pane pane-picker")
+        "pane pane-picker",
+    )
     expect(problems[0]).toContain(
-      `missing executable ${join(root, "target/release/herdr-tmux")} `)
+      `missing executable ${join(root, "target/release/herdr-tmux")} `,
+    )
     expect(problems[0]).toContain("(repair: cd ")
   })
 })

@@ -4,11 +4,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { parse, stringify, type TomlTable } from "smol-toml"
 
-import {
-  applyConfig,
-  dotfileConfig,
-  mergeRuntimeConfig,
-} from "./config.ts"
+import { applyConfig, dotfileConfig, mergeRuntimeConfig } from "./config.ts"
 
 const scriptPath = join(import.meta.dir, "config.ts")
 
@@ -76,17 +72,13 @@ describe("codex config", () => {
 
     try {
       const runtimePath = join(root, ".codex/config.toml")
-      expect(
-        await applyConfig({ runtimePath, quiet: true }),
-      ).toBe(true)
+      expect(await applyConfig({ runtimePath, quiet: true })).toBe(true)
       const firstText = await Bun.file(runtimePath).text()
       expect(firstText).toStartWith(
         "#:schema https://developers.openai.com/codex/config-schema.json\n",
       )
       expect(parse(firstText) as TomlTable).toEqual(dotfileConfig)
-      expect(
-        await applyConfig({ runtimePath, quiet: true }),
-      ).toBe(false)
+      expect(await applyConfig({ runtimePath, quiet: true })).toBe(false)
       expect(await Bun.file(runtimePath).text()).toBe(firstText)
     } finally {
       await rm(root, { recursive: true, force: true })
@@ -156,16 +148,12 @@ describe("codex config", () => {
       await mkdir(join(root, ".codex"), { recursive: true })
       await writeFile(runtimePath, text)
 
-      expect(
-        await applyConfig({ runtimePath, quiet: true }),
-      ).toBe(true)
+      expect(await applyConfig({ runtimePath, quiet: true })).toBe(true)
       const textWithSchema =
         "#:schema https://developers.openai.com/codex/config-schema.json\n" +
         text
       expect(await Bun.file(runtimePath).text()).toBe(textWithSchema)
-      expect(
-        await applyConfig({ runtimePath, quiet: true }),
-      ).toBe(false)
+      expect(await applyConfig({ runtimePath, quiet: true })).toBe(false)
       expect(await Bun.file(runtimePath).text()).toBe(textWithSchema)
     } finally {
       await rm(root, { recursive: true, force: true })
@@ -180,9 +168,7 @@ describe("codex config", () => {
       const invalidToml = "model = [\n"
       await mkdir(join(root, ".codex"), { recursive: true })
       await writeFile(runtimePath, invalidToml)
-      await expect(
-        applyConfig({ runtimePath, quiet: true }),
-      ).rejects.toThrow()
+      await expect(applyConfig({ runtimePath, quiet: true })).rejects.toThrow()
       expect(await Bun.file(runtimePath).text()).toBe(invalidToml)
     } finally {
       await rm(root, { recursive: true, force: true })

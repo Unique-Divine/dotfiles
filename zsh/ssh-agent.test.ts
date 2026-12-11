@@ -44,8 +44,18 @@ const makeFixture = async (keyNames: string[]): Promise<Fixture> => {
   await mkdir(runtimeDir, { mode: 0o700 })
   for (const name of keyNames) {
     const r = await spawn(
-      ["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-C", name,
-        "-f", join(home, ".ssh", name)],
+      [
+        "ssh-keygen",
+        "-q",
+        "-t",
+        "ed25519",
+        "-N",
+        "",
+        "-C",
+        name,
+        "-f",
+        join(home, ".ssh", name),
+      ],
       {},
     )
     expect(r.exitCode).toBe(0)

@@ -1,13 +1,18 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import { randomBytes } from "node:crypto"
 import {
-  mkdir, mkdtemp, readdir, readFile, rm, writeFile,
+  mkdir,
+  mkdtemp,
+  readdir,
+  readFile,
+  rm,
+  writeFile,
 } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 
-import { cutString, redact, redactLines } from "./runlog.ts"
 import { jqDir } from "../bin/git-test-repo"
+import { cutString, redact, redactLines } from "./runlog.ts"
 
 // Runs one corpus through both redaction paths and asserts they agree:
 // the bash writer's jq filters (event lines and _runlog_redact_file) and
@@ -15,8 +20,10 @@ import { jqDir } from "../bin/git-test-repo"
 
 const writerPath = join(import.meta.dir, "runlog.sh")
 
-const randAlnum = (n: number, alphabet =
-  "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"): string => {
+const randAlnum = (
+  n: number,
+  alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789",
+): string => {
   const bytes = randomBytes(n)
   let s = ""
   for (let i = 0; i < n; i++) s += alphabet[bytes[i]! % alphabet.length]
@@ -47,11 +54,29 @@ const tokens = (): string[] => {
 
 /** Env-style assignments of sensitive names, in several cases. */
 const envForms = (): string[] => {
-  const names = ["token", "TOKEN", "API_TOKEN", "api_token", "Api_Token",
-    "GITHUB_TOKEN", "secret", "SECRET", "Client_Secret", "AWS_SECRET",
-    "SECRET_KEY", "secret_key", "Django_Secret_Key", "password",
-    "PASSWORD", "DB_PASSWORD", "Db_Password", "api_key", "API_KEY",
-    "X_API_KEY", "x_Api_Key"]
+  const names = [
+    "token",
+    "TOKEN",
+    "API_TOKEN",
+    "api_token",
+    "Api_Token",
+    "GITHUB_TOKEN",
+    "secret",
+    "SECRET",
+    "Client_Secret",
+    "AWS_SECRET",
+    "SECRET_KEY",
+    "secret_key",
+    "Django_Secret_Key",
+    "password",
+    "PASSWORD",
+    "DB_PASSWORD",
+    "Db_Password",
+    "api_key",
+    "API_KEY",
+    "X_API_KEY",
+    "x_Api_Key",
+  ]
   const out: string[] = []
   for (const name of names) {
     out.push(`${name}=${randAlnum(24)}`)
@@ -66,8 +91,18 @@ const envForms = (): string[] => {
 
 /** JSON-style keys, plain and escaped inside another JSON string. */
 const jsonForms = (): string[] => {
-  const keys = ["password", "PASSWORD", "db_password", "token", "Token",
-    "access_token", "secret", "Client_Secret", "api_key", "API_KEY"]
+  const keys = [
+    "password",
+    "PASSWORD",
+    "db_password",
+    "token",
+    "Token",
+    "access_token",
+    "secret",
+    "Client_Secret",
+    "api_key",
+    "API_KEY",
+  ]
   const out: string[] = []
   for (const key of keys) {
     out.push(`{"${key}": "${randAlnum(20)}", "user": "me"}`)
@@ -83,8 +118,10 @@ const jsonForms = (): string[] => {
 /** Key names added for wallet and cloud keys, in env, JSON, and YAML. */
 const keyForms = (): string[] => {
   const hex = (n: number): string => randAlnum(n, "0123456789abcdef")
-  const words = (): string => Array.from({ length: 12 },
-    () => randAlnum(6, "abcdefghijklmnopqrstuvwxyz")).join(" ")
+  const words = (): string =>
+    Array.from({ length: 12 }, () =>
+      randAlnum(6, "abcdefghijklmnopqrstuvwxyz"),
+    ).join(" ")
   return [
     `PRIVATE_KEY=0x${hex(64)}`,
     `export DEPLOYER_PRIVATE_KEY="0x${hex(64)}"`,
@@ -114,15 +151,33 @@ const keyForms = (): string[] => {
  * URLs, so the raw line reads `KEY=\"value\"`.
  */
 const streamForms = (): string[] => [
-  JSON.stringify({ type: "user", message: { content: [{
-    type: "tool_result", tool_use_id: "t1",
-    content: `DB_PASSWORD="hunter2-${randAlnum(12)}"\n`
-      + `API_KEY="${randAlnum(12)}"\nPRIVATE_KEY="0x${randAlnum(40)}"`,
-  }] } }),
-  JSON.stringify({ type: "assistant", message: { content: [{
-    type: "tool_use", id: "t2", name: "Bash",
-    input: { command: `curl "https://x/?token=${randAlnum(12)}"` },
-  }] } }),
+  JSON.stringify({
+    type: "user",
+    message: {
+      content: [
+        {
+          type: "tool_result",
+          tool_use_id: "t1",
+          content:
+            `DB_PASSWORD="hunter2-${randAlnum(12)}"\n` +
+            `API_KEY="${randAlnum(12)}"\nPRIVATE_KEY="0x${randAlnum(40)}"`,
+        },
+      ],
+    },
+  }),
+  JSON.stringify({
+    type: "assistant",
+    message: {
+      content: [
+        {
+          type: "tool_use",
+          id: "t2",
+          name: "Bash",
+          input: { command: `curl "https://x/?token=${randAlnum(12)}"` },
+        },
+      ],
+    },
+  }),
   JSON.stringify({ cmd: `echo 'secret=${randAlnum(12)}'`, n: 1 }),
   JSON.stringify([`export TOKEN="${randAlnum(12)}"`, 2]),
   `KEY_FILE contents: PASSWORD=\"${randAlnum(12)}\" done`,
@@ -130,10 +185,15 @@ const streamForms = (): string[] => [
 ]
 
 const hex = (n: number): string => randAlnum(n, "0123456789abcdef")
-const b64 = (n: number): string => randAlnum(n,
-  "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/")
-const words = (): string => Array.from({ length: 12 },
-  () => randAlnum(6, "abcdefghijklmnopqrstuvwxyz")).join(" ")
+const b64 = (n: number): string =>
+  randAlnum(
+    n,
+    "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/",
+  )
+const words = (): string =>
+  Array.from({ length: 12 }, () =>
+    randAlnum(6, "abcdefghijklmnopqrstuvwxyz"),
+  ).join(" ")
 
 interface Secret {
   text: string
@@ -144,16 +204,20 @@ interface Secret {
 const pemBlock = (label: string, prefix = "", headers: string[] = []) => {
   const name = label ? `${label} PRIVATE KEY` : "PRIVATE KEY"
   const body = [b64(64), b64(64), `${b64(20)}==`]
-  const text = [`${prefix}-----BEGIN ${name}-----`,
+  const text = [
+    `${prefix}-----BEGIN ${name}-----`,
     ...headers.map((h) => `${prefix}${h}`),
     ...body.map((l) => `${prefix}${l}`),
-    `${prefix}-----END ${name}-----`].join("\n")
+    `${prefix}-----END ${name}-----`,
+  ].join("\n")
   return { text, secrets: body }
 }
 
 /** A PEM block as Claude's Read tool prints it: `     2\t<line>`. */
 const lineNumbered = ({ text, secrets }: Secret): Secret => ({
-  text: text.split("\n").map((l, i) => `${String(i + 1).padStart(6)}\t${l}`)
+  text: text
+    .split("\n")
+    .map((l, i) => `${String(i + 1).padStart(6)}\t${l}`)
     .join("\n"),
   secrets,
 })
@@ -161,16 +225,25 @@ const lineNumbered = ({ text, secrets }: Secret): Secret => ({
 /** An armored PGP secret key, with a header, a blank line, and a CRC. */
 const pgpBlock = (prefix = ""): Secret => {
   const body = [b64(64), b64(64), `${b64(30)}=`]
-  const text = ["-----BEGIN PGP PRIVATE KEY BLOCK-----", "Version: x 1",
-    "", ...body, `=${b64(4)}`, "-----END PGP PRIVATE KEY BLOCK-----"]
-    .map((l) => `${prefix}${l}`).join("\n")
+  const text = [
+    "-----BEGIN PGP PRIVATE KEY BLOCK-----",
+    "Version: x 1",
+    "",
+    ...body,
+    `=${b64(4)}`,
+    "-----END PGP PRIVATE KEY BLOCK-----",
+  ]
+    .map((l) => `${prefix}${l}`)
+    .join("\n")
   return { text, secrets: body }
 }
 
 /** EVM keys, PEM keys, URL passwords, auth headers, and seed phrases. */
 const secretForms = (): Secret[] => {
-  const one = (pre: string, secret: string, post = ""): Secret =>
-    ({ text: `${pre}${secret}${post}`, secrets: [secret] })
+  const one = (pre: string, secret: string, post = ""): Secret => ({
+    text: `${pre}${secret}${post}`,
+    secrets: [secret],
+  })
   const pem = pemBlock("OPENSSH")
   const nested = pemBlock("RSA")
   const pgp = pgpBlock()
@@ -191,12 +264,19 @@ const secretForms = (): Secret[] => {
     one('private_key = "0x', hex(64), '"'),
     pem,
     pemBlock("RSA", "+"),
-    pemBlock("RSA", " ", ["Proc-Type: 4,ENCRYPTED",
-      "DEK-Info: AES-128-CBC,0011223344556677", ""]),
-    { text: JSON.stringify({ type: "tool_result", content: pem.text }),
-      secrets: pem.secrets },
-    { text: JSON.stringify({ msg: JSON.stringify({ key: nested.text }) }),
-      secrets: nested.secrets },
+    pemBlock("RSA", " ", [
+      "Proc-Type: 4,ENCRYPTED",
+      "DEK-Info: AES-128-CBC,0011223344556677",
+      "",
+    ]),
+    {
+      text: JSON.stringify({ type: "tool_result", content: pem.text }),
+      secrets: pem.secrets,
+    },
+    {
+      text: JSON.stringify({ msg: JSON.stringify({ key: nested.text }) }),
+      secrets: nested.secrets,
+    },
     { text: `echo ${JSON.stringify(nested.text)}`, secrets: nested.secrets },
     one("git clone https://ud:", randAlnum(20), "@github.com/o/r.git"),
     one("DATABASE_URL=postgres://app:", randAlnum(16), "@db:5432/x"),
@@ -235,10 +315,12 @@ const secretForms = (): Secret[] => {
       secrets: [a, b, c],
     }))(),
     ((a = hex(64), b = hex(64)): Secret => ({
-      text: `accounts: ["0x${a}", "0x${b}"],`, secrets: [a, b],
+      text: `accounts: ["0x${a}", "0x${b}"],`,
+      secrets: [a, b],
     }))(),
     ((a = hex(64), b = hex(64)): Secret => ({
-      text: `PRIVATE_KEYS=0x${a},0x${b}`, secrets: [a, b],
+      text: `PRIVATE_KEYS=0x${a},0x${b}`,
+      secrets: [a, b],
     }))(),
     ((a = hex(64), b = hex(64)): Secret => ({
       text: JSON.stringify({ privateKeys: [`0x${a}`, `0x${b}`] }),
@@ -260,9 +342,14 @@ const survivors = (): string[] => {
   return [
     `nibid q tx ${h().slice(2).toUpperCase()}`,
     `cast tx ${h()} --rpc-url https://evm-rpc.nibiru.fi`,
-    JSON.stringify({ transactionHash: h(), blockHash: h(), topics: [
-      "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef",
-      `0x000000000000000000000000${hex(40)}`] }),
+    JSON.stringify({
+      transactionHash: h(),
+      blockHash: h(),
+      topics: [
+        "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef",
+        `0x000000000000000000000000${hex(40)}`,
+      ],
+    }),
     `cast storage ${addr()} ${h()}`,
     `+    bytes32 public constant MINTER_ROLE = ${h()};`,
     JSON.stringify({ event: "artifact", sha256: hex(64), bytes: 10 }),
@@ -271,18 +358,18 @@ const survivors = (): string[] => {
     `accounts: ["${addr()}"]`,
     `merge ${hex(40)} into main`,
     "basic configuration error in the Basic functionality test",
-    'const header = "-----BEGIN RSA PRIVATE KEY-----"\n'
-      + "func parse(b []byte) error {\n\treturn nil\n}",
+    'const header = "-----BEGIN RSA PRIVATE KEY-----"\n' +
+      "func parse(b []byte) error {\n\treturn nil\n}",
     "ssh://git@host:22/repo.git and https://host:8080/a@v1",
     "git@github.com:o/r.git",
     "seed=42 rng seed=1234 torch.manual_seed(42)",
     "pkg: 0x01, pk_index=3",
     "max_token = 4096",
     '+\ttoken := ctx.Value("denom").(string)',
-    "password := os.Getenv(\"DB_PASSWORD\")",
+    'password := os.Getenv("DB_PASSWORD")',
     "secret = None",
-    'const armor = "-----BEGIN PGP PRIVATE KEY BLOCK-----"\n'
-      + "\tif err := parse(b); err != nil {\n\t\treturn err\n\t}",
+    'const armor = "-----BEGIN PGP PRIVATE KEY BLOCK-----"\n' +
+      "\tif err := parse(b); err != nil {\n\t\treturn err\n\t}",
     "def main():\n    configureLogging()\n    return run_everything_now",
     "     1\tpackage main\n     2\t\n     3\tfunc main() {}",
     "docker run -u 1000:1000 img",
@@ -301,14 +388,35 @@ const lookalikes = [
 ]
 
 /** Whitespace both engines must agree on where a value ends. */
-const whitespace = ["\t", "\r", "\v", "\f", "\u0085", " ", " ",
-  " ", " ", " ", " ", " ", " ", "　",
-  "﻿"]
+const whitespace = [
+  "\t",
+  "\r",
+  "\v",
+  "\f",
+  "\u0085",
+  " ",
+  " ",
+  " ",
+  " ",
+  " ",
+  " ",
+  " ",
+  " ",
+  "　",
+  "﻿",
+]
 
 const corpus = (): string[] => {
-  const out = [...tokens(), ...envForms(), ...jsonForms(), ...keyForms(),
-    ...streamForms(), ...lookalikes, ...secrets.map((x) => x.text),
-    ...survivals]
+  const out = [
+    ...tokens(),
+    ...envForms(),
+    ...jsonForms(),
+    ...keyForms(),
+    ...streamForms(),
+    ...lookalikes,
+    ...secrets.map((x) => x.text),
+    ...survivals,
+  ]
   for (const ws of whitespace) {
     out.push(`token=${randAlnum(12)}${ws}after`)
     out.push(`PASSWORD=${randAlnum(12)}${ws}after`)
@@ -352,19 +460,25 @@ runlog_end 0
     if (v !== undefined && !k.startsWith("BOKU_")) env[k] = v
   }
   const proc = Bun.spawn(["bash", "-c", script], {
-    cwd: tmp, env: { ...env, BOKU_HOME: home },
-    stdout: "pipe", stderr: "pipe",
+    cwd: tmp,
+    env: { ...env, BOKU_HOME: home },
+    stdout: "pipe",
+    stderr: "pipe",
   })
   const [stderr, code] = await Promise.all([
-    new Response(proc.stderr).text(), proc.exited,
+    new Response(proc.stderr).text(),
+    proc.exited,
   ])
   expect(stderr).toBe("")
   expect(code).toBe(0)
   const day = (await readdir(join(home, "runs")))[0]!
-  const runFile = (await readdir(join(home, "runs", day)))
-    .find((f) => f.endsWith(".jsonl") && f !== "index.jsonl")!
+  const runFile = (await readdir(join(home, "runs", day))).find(
+    (f) => f.endsWith(".jsonl") && f !== "index.jsonl",
+  )!
   const lines = (await readFile(join(home, "runs", day, runFile), "utf8"))
-    .trimEnd().split("\n").map((l) => JSON.parse(l) as Record<string, unknown>)
+    .trimEnd()
+    .split("\n")
+    .map((l) => JSON.parse(l) as Record<string, unknown>)
   return {
     events: lines.filter((l) => l.event === "probe").map((l) => String(l.s)),
     file: await readFile(join(tmp, "corpus.txt"), "utf8"),
@@ -391,7 +505,9 @@ describe("jq and JS redact the same way", () => {
   test("event lines match redact() item by item", () => {
     expect(jq.events).toHaveLength(items.length)
     const pairs = items.map((item, i) => ({
-      item, jq: jq.events[i], js: redact(item),
+      item,
+      jq: jq.events[i],
+      js: redact(item),
     }))
     expect(pairs.filter((p) => p.jq !== p.js)).toEqual([])
   })
@@ -428,7 +544,8 @@ describe("jq and JS redact the same way", () => {
       const out = redactLines(form)
       expect(out).not.toMatch(/hunter2-[A-Za-z0-9]/)
       expect(out).not.toMatch(
-        /(token|secret|password|api_key|private_key)=\\?["']?[A-Za-z0-9]/i)
+        /(token|secret|password|api_key|private_key)=\\?["']?[A-Za-z0-9]/i,
+      )
     }
   })
 
@@ -452,33 +569,44 @@ describe("jq and JS redact the same way", () => {
 
   test("EVM, PEM, URL, auth, and seed secrets are redacted", () => {
     for (const { text, secrets: parts } of secrets) {
-      const outs = [jq.events[items.indexOf(text)]!, redact(text),
-        redactLines(text)]
+      const outs = [
+        jq.events[items.indexOf(text)]!,
+        redact(text),
+        redactLines(text),
+      ]
       for (const out of outs) {
         for (const part of parts) expect(out).not.toContain(part)
         expect(out).toContain("[redacted:")
       }
     }
     expect(jq.file).not.toMatch(
-      /^[-+ ]?[ \t]*(?:[0-9]+\t)?[A-Za-z0-9+/]{30,}={0,2}$/m)
+      /^[-+ ]?[ \t]*(?:[0-9]+\t)?[A-Za-z0-9+/]{30,}={0,2}$/m,
+    )
   })
 
   test("every token, env, and JSON secret is redacted", () => {
-    const keyNames = "(token|secret|secret_key|password|api_key|private_key"
-      + "|access_key|mnemonic)"
-    const out = jq.events.filter((_, i) => !survivals.includes(items[i]!))
+    const keyNames =
+      "(token|secret|secret_key|password|api_key|private_key" +
+      "|access_key|mnemonic)"
+    const out = jq.events
+      .filter((_, i) => !survivals.includes(items[i]!))
       .join("\n")
     expect(out).not.toMatch(/gh[pousr]_[A-Za-z0-9]{20}/i)
     expect(out).not.toMatch(/npm_[A-Za-z0-9]{36}/i)
     expect(out).not.toMatch(/bearer [A-Za-z0-9]{8}/i)
     expect(out).not.toMatch(
-      new RegExp(`${keyNames}=\\\\?["']?[A-Za-z0-9]`, "i"))
-    expect(out).not.toMatch(new RegExp(
-      "(token|secret|password|api_key|private_key|mnemonic): [\"']?[A-Za-z0-9]",
-      "i"))
+      new RegExp(`${keyNames}=\\\\?["']?[A-Za-z0-9]`, "i"),
+    )
+    expect(out).not.toMatch(
+      new RegExp(
+        "(token|secret|password|api_key|private_key|mnemonic): [\"']?[A-Za-z0-9]",
+        "i",
+      ),
+    )
     expect(out).not.toMatch(/0x[0-9a-f]{64}/i)
     expect(out).not.toMatch(
-      new RegExp(`${keyNames}\\\\?": ?\\\\?"[A-Za-z0-9]`, "i"))
+      new RegExp(`${keyNames}\\\\?": ?\\\\?"[A-Za-z0-9]`, "i"),
+    )
   })
 })
 
@@ -497,7 +625,8 @@ _runlog_redact_file ${JSON.stringify(file)}
 `
     const started = performance.now()
     const proc = Bun.spawn(["bash", "-c", script], {
-      stdout: "pipe", stderr: "pipe",
+      stdout: "pipe",
+      stderr: "pipe",
     })
     expect(await proc.exited).toBe(0)
     expect(performance.now() - started).toBeLessThan(2000)
@@ -514,8 +643,11 @@ _runlog_redact_file ${JSON.stringify(file)}
   // line took about 52 s for 1 MiB, which stalled git_mf after the merge
   // whenever the runs CLI was broken.
   test("jq redacts a diff under the cap in under 15 s, as JS", async () => {
-    const lines = Array.from({ length: 14_000 }, (_, i) =>
-      `+ line ${i} of a diff with some words and paths/like/this.ts x=${i}`)
+    const lines = Array.from(
+      { length: 14_000 },
+      (_, i) =>
+        `+ line ${i} of a diff with some words and paths/like/this.ts x=${i}`,
+    )
     lines[500] = "+ API_TOKEN=supersecretvalue123"
     lines[900] = JSON.stringify({ content: 'DB_PASSWORD="hunter2-xyz" ok' })
     const text = `${lines.join("\n")}\n`
@@ -529,7 +661,8 @@ _runlog_redact_file ${JSON.stringify(file)}
 `
     const started = performance.now()
     const proc = Bun.spawn(["bash", "-c", script], {
-      stdout: "pipe", stderr: "pipe",
+      stdout: "pipe",
+      stderr: "pipe",
     })
     expect(await proc.exited).toBe(0)
     expect(performance.now() - started).toBeLessThan(15_000)
@@ -541,47 +674,60 @@ _runlog_redact_file ${JSON.stringify(file)}
 })
 
 describe("the 512-character cut", () => {
-  test("both writers cut at 512 code points, never inside a pair",
-    async () => {
-      const msg = `a${"😀".repeat(600)}`
-      const home = join(tmp, "cut-home")
-      await mkdir(home, { mode: 0o700 })
-      const script = `set -Eeuo pipefail
+  test("both writers cut at 512 code points, never inside a pair", async () => {
+    const msg = `a${"😀".repeat(600)}`
+    const home = join(tmp, "cut-home")
+    await mkdir(home, { mode: 0o700 })
+    const script = `set -Eeuo pipefail
 source ${JSON.stringify(writerPath)}
 runlog_start cut
 runlog_event probe ${JSON.stringify(`s=${msg}`)}
 runlog_end 0
 `
-      const env: Record<string, string> = {}
-      for (const [k, v] of Object.entries(process.env)) {
-        if (v !== undefined && !k.startsWith("BOKU_")) env[k] = v
-      }
-      const proc = Bun.spawn(["bash", "-c", script], {
-        env: { ...env, BOKU_HOME: home }, stdout: "pipe", stderr: "pipe",
-      })
-      expect(await proc.exited).toBe(0)
-      const day = (await readdir(join(home, "runs")))[0]!
-      const runFile = (await readdir(join(home, "runs", day)))
-        .find((f) => f.endsWith(".jsonl") && f !== "index.jsonl")!
-      const probe = (await readFile(join(home, "runs", day, runFile), "utf8"))
-        .trimEnd().split("\n").map((l) => JSON.parse(l))
-        .find((l) => l.event === "probe")
-      expect(probe.s).toBe(cutString(redact(msg)))
+    const env: Record<string, string> = {}
+    for (const [k, v] of Object.entries(process.env)) {
+      if (v !== undefined && !k.startsWith("BOKU_")) env[k] = v
+    }
+    const proc = Bun.spawn(["bash", "-c", script], {
+      env: { ...env, BOKU_HOME: home },
+      stdout: "pipe",
+      stderr: "pipe",
     })
+    expect(await proc.exited).toBe(0)
+    const day = (await readdir(join(home, "runs")))[0]!
+    const runFile = (await readdir(join(home, "runs", day))).find(
+      (f) => f.endsWith(".jsonl") && f !== "index.jsonl",
+    )!
+    const probe = (await readFile(join(home, "runs", day, runFile), "utf8"))
+      .trimEnd()
+      .split("\n")
+      .map((l) => JSON.parse(l))
+      .find((l) => l.event === "probe")
+    expect(probe.s).toBe(cutString(redact(msg)))
+  })
 })
 
 describe("redact-patterns.json", () => {
   test("every pattern compiles in jq and JS on its own", async () => {
-    const patterns = JSON.parse(await readFile(
-      join(import.meta.dir, "redact-patterns.json"), "utf8",
-    )) as { kind: string; regex: string }[]
+    const patterns = JSON.parse(
+      await readFile(join(import.meta.dir, "redact-patterns.json"), "utf8"),
+    ) as { kind: string; regex: string }[]
     const failed: string[] = []
     for (const p of patterns) {
       // The real jq, not a mise shim: 40-odd calls at 170 ms each would
       // outrun the test's time limit.
-      const proc = Bun.spawn([join(jqDir, "jq"), "-n", "--arg", "re", p.regex,
-        '"" | test($re; "gi")'], { stdout: "pipe", stderr: "pipe" })
-      if (await proc.exited !== 0) failed.push(`jq: ${p.kind}`)
+      const proc = Bun.spawn(
+        [
+          join(jqDir, "jq"),
+          "-n",
+          "--arg",
+          "re",
+          p.regex,
+          '"" | test($re; "gi")',
+        ],
+        { stdout: "pipe", stderr: "pipe" },
+      )
+      if ((await proc.exited) !== 0) failed.push(`jq: ${p.kind}`)
       try {
         new RegExp(p.regex, "gi")
       } catch {
@@ -591,16 +737,16 @@ describe("redact-patterns.json", () => {
     expect(failed).toEqual([])
   })
 
-  test("the event path redacts every kind, through the one-test gate",
-    async () => {
-      // The writer tests one alternation of all patterns before the
-      // per-pattern pass; a kind missing here would mean the gate hides it.
-      const patterns = JSON.parse(await readFile(
-        join(import.meta.dir, "redact-patterns.json"), "utf8",
-      )) as { kind: string }[]
-      const seen = jq.events.join("\n")
-      const missing = [...new Set(patterns.map((p) => p.kind))]
-        .filter((kind) => !seen.includes(`[redacted:${kind}]`))
-      expect(missing).toEqual([])
-    })
+  test("the event path redacts every kind, through the one-test gate", async () => {
+    // The writer tests one alternation of all patterns before the
+    // per-pattern pass; a kind missing here would mean the gate hides it.
+    const patterns = JSON.parse(
+      await readFile(join(import.meta.dir, "redact-patterns.json"), "utf8"),
+    ) as { kind: string }[]
+    const seen = jq.events.join("\n")
+    const missing = [...new Set(patterns.map((p) => p.kind))].filter(
+      (kind) => !seen.includes(`[redacted:${kind}]`),
+    )
+    expect(missing).toEqual([])
+  })
 })

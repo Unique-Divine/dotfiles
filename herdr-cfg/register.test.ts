@@ -1,5 +1,12 @@
 import { expect, test } from "bun:test"
-import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises"
+import {
+  mkdir,
+  mkdtemp,
+  readFile,
+  realpath,
+  rm,
+  writeFile,
+} from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
 
@@ -19,8 +26,14 @@ test("register upgrades only an enabled local mise manifest", async () => {
     const listing = join(home, "listing.json")
     for (const [file, script] of [
       [herdr, 'cat "$TEST_PLUGIN_LIST"'],
-      [mise, 'case "$1" in which) printf "%s\\n" "$TEST_CURRENT";; where) printf "%s\\n" "$TEST_INSTALL";; *) exit 2;; esac'],
-      [current, 'test "$*" = "plugin register" && printf "%s\\n" "$XDG_DATA_HOME" > "$TEST_RECEIPT"'],
+      [
+        mise,
+        'case "$1" in which) printf "%s\\n" "$TEST_CURRENT";; where) printf "%s\\n" "$TEST_INSTALL";; *) exit 2;; esac',
+      ],
+      [
+        current,
+        'test "$*" = "plugin register" && printf "%s\\n" "$XDG_DATA_HOME" > "$TEST_RECEIPT"',
+      ],
     ]) {
       await mkdir(dirname(file), { recursive: true })
       await writeFile(file, `#!/bin/sh\n${script}\n`, { mode: 0o755 })
@@ -36,12 +49,24 @@ test("register upgrades only an enabled local mise manifest", async () => {
     const cases: [string, object[], boolean][] = [
       ["fresh install", [], true],
       ["pruned prior install", [entry(previous)], true],
-      ["older prior install", [entry(join(packageDir, "0.2.0/herdr-tmux"))], true],
+      [
+        "older prior install",
+        [entry(join(packageDir, "0.2.0/herdr-tmux"))],
+        true,
+      ],
       ["current install", [entry(current)], true],
       ["custom binary", [entry(unrelated)], false],
       ["mixed entrypoints", [entry(previous, current)], false],
-      ["different source", [{ ...entry(previous), source: { kind: "github" } }], false],
-      ["different root", [{ ...entry(previous), plugin_root: join(home, "plugin") }], false],
+      [
+        "different source",
+        [{ ...entry(previous), source: { kind: "github" } }],
+        false,
+      ],
+      [
+        "different root",
+        [{ ...entry(previous), plugin_root: join(home, "plugin") }],
+        false,
+      ],
       ["disabled", [{ ...entry(previous), enabled: false }], false],
     ]
     for (const [label, plugins, registers] of cases) {
@@ -60,8 +85,9 @@ test("register upgrades only an enabled local mise manifest", async () => {
         },
       })
       expect(result.exitCode, `${label}: ${result.stderr}`).toBe(0)
-      expect(await readFile(receipt, "utf8").catch(() => ""), label)
-        .toBe(registers ? `${data}\n` : "")
+      expect(await readFile(receipt, "utf8").catch(() => ""), label).toBe(
+        registers ? `${data}\n` : "",
+      )
     }
   } finally {
     await rm(home, { recursive: true, force: true })

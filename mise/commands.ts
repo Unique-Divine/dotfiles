@@ -5,11 +5,15 @@ export function parseCommands(json: string): Map<string, string[]> {
   const commands = new Map<string, string[]>()
   for (const entry of entries) {
     if (
-      !entry || typeof entry !== "object" ||
-      typeof entry.name !== "string" || !entry.name ||
-      entry.name === "." || entry.name === ".." ||
+      !entry ||
+      typeof entry !== "object" ||
+      typeof entry.name !== "string" ||
+      !entry.name ||
+      entry.name === "." ||
+      entry.name === ".." ||
       /[/\\\x00]/.test(entry.name) ||
-      typeof entry.path !== "string" || !entry.path ||
+      typeof entry.path !== "string" ||
+      !entry.path ||
       typeof entry.symlink !== "boolean"
     ) {
       throw new Error("invalid mise executable entry")

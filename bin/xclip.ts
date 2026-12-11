@@ -11,7 +11,6 @@
  * `bin/xclip` is a symlink to this file. See "xclip replacement" in
  * README.md for the supported options and known differences.
  */
-
 import { readFileSync } from "node:fs"
 
 export type Mode = "in" | "out"

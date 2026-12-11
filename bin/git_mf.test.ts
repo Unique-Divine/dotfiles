@@ -2,10 +2,18 @@
 // repository state, runs --dry-run (which must change nothing but
 // remote-tracking refs), then runs for real and checks that the result
 // matches the plan. A disagreement means the plan logic is wrong.
-import { afterAll, afterEach, beforeAll, describe, expect, test } from "bun:test"
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  describe,
+  expect,
+  test,
+} from "bun:test"
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
+
 import { cleanup, copyFixture, jqDir, ok, repoPair, sh } from "./git-test-repo"
 
 const gitMf = join(resolve(import.meta.dir), "git_mf")
@@ -99,8 +107,13 @@ const scenarios: Scenario[] = [
     name: "rename on one side, edit on the other merges cleanly",
     setup: async (r) => {
       await sharedLongFile(r)
-      await ok(r.clone, "git switch -q -c feature && git mv long.txt renamed.txt && git commit -qm rename")
-      const edited = Array.from({ length: 12 }, (_, i) => (i === 5 ? "edited" : `line ${i}`)).join("\\n")
+      await ok(
+        r.clone,
+        "git switch -q -c feature && git mv long.txt renamed.txt && git commit -qm rename",
+      )
+      const edited = Array.from({ length: 12 }, (_, i) =>
+        i === 5 ? "edited" : `line ${i}`,
+      ).join("\\n")
       await r.pushUpstream(edited, "long.txt")
     },
     plan: "merge",
@@ -119,7 +132,10 @@ const scenarios: Scenario[] = [
   {
     name: "modify/delete conflict",
     setup: async (r) => {
-      await ok(r.clone, "git switch -q -c feature && git rm -q file.txt && git commit -qm delete")
+      await ok(
+        r.clone,
+        "git switch -q -c feature && git rm -q file.txt && git commit -qm delete",
+      )
       await r.pushUpstream("changed")
     },
     plan: "merge-conflict: file.txt",
@@ -137,8 +153,14 @@ const scenarios: Scenario[] = [
   {
     name: "binary conflict",
     setup: async (r) => {
-      await ok(r.clone, "git switch -q -c feature && printf '\\000\\001mine' > bin.dat && git add . && git commit -qm bin")
-      await ok(r.peer, "printf '\\000\\002theirs' > bin.dat && git add . && git commit -qm bin && git push -q")
+      await ok(
+        r.clone,
+        "git switch -q -c feature && printf '\\000\\001mine' > bin.dat && git add . && git commit -qm bin",
+      )
+      await ok(
+        r.peer,
+        "printf '\\000\\002theirs' > bin.dat && git add . && git commit -qm bin && git push -q",
+      )
     },
     plan: "merge-conflict: bin.dat",
     code: 3,
@@ -146,7 +168,10 @@ const scenarios: Scenario[] = [
   {
     name: "main diverged from origin",
     setup: async (r) => {
-      await ok(r.clone, "printf x > local.txt && git add . && git commit -qm local")
+      await ok(
+        r.clone,
+        "printf x > local.txt && git add . && git commit -qm local",
+      )
       await r.pushUpstream("two")
     },
     plan: "diverged",
@@ -175,7 +200,10 @@ const scenarios: Scenario[] = [
   {
     name: "detached at a commit that isn't on main",
     setup: async (r) => {
-      await ok(r.clone, "git switch -q --detach && printf x > x && git add . && git commit -qm x")
+      await ok(
+        r.clone,
+        "git switch -q --detach && printf x > x && git add . && git commit -qm x",
+      )
     },
     plan: "detached-stray",
     code: 4,
@@ -184,7 +212,10 @@ const scenarios: Scenario[] = [
     name: "detached while local main has diverged",
     setup: async (r) => {
       await ok(r.clone, "git switch -q --detach HEAD")
-      await ok(r.clone, "git switch -q main && printf x > x && git add . && git commit -qm x && git switch -q --detach HEAD~1")
+      await ok(
+        r.clone,
+        "git switch -q main && printf x > x && git add . && git commit -qm x && git switch -q --detach HEAD~1",
+      )
       await r.pushUpstream("two")
     },
     plan: "diverged",
@@ -228,7 +259,10 @@ const scenarios: Scenario[] = [
   {
     name: "target only exists locally",
     setup: async (r) => {
-      await ok(r.clone, "git switch -q -c topic && printf t > t.txt && git add . && git commit -qm t")
+      await ok(
+        r.clone,
+        "git switch -q -c topic && printf t > t.txt && git add . && git commit -qm t",
+      )
       await ok(r.clone, "git switch -q main && git switch -q -c feature")
     },
     target: "topic",
@@ -270,7 +304,10 @@ const scenarios: Scenario[] = [
   {
     name: "detached while main is checked out in another worktree moves HEAD",
     setup: async (r) => {
-      await ok(r.clone, `git switch -q --detach HEAD && git worktree add -q ${r.root}/wt main`)
+      await ok(
+        r.clone,
+        `git switch -q --detach HEAD && git worktree add -q ${r.root}/wt main`,
+      )
       await r.pushUpstream("two")
     },
     plan: "plan: detached-advance",
@@ -281,7 +318,10 @@ const scenarios: Scenario[] = [
   {
     name: "detached while local main is ahead of origin switches to main",
     setup: async (r) => {
-      await ok(r.clone, "printf x > x && git add . && git commit -qm x && git switch -q --detach HEAD~1")
+      await ok(
+        r.clone,
+        "printf x > x && git add . && git commit -qm x && git switch -q --detach HEAD~1",
+      )
     },
     plan: "detached-switch up-to-date",
     code: 0,
@@ -412,14 +452,19 @@ describe("git_mf <target> scenarios", () => {
     await r.pushUpstream("two")
     const res = await sh(r.clone, `${gitMf} main --dry-run`)
     expect(res.stderr).toContain("RUN git fetch --quiet . origin/main:main")
-    expect(res.stderr).toContain("RUN git merge --ff --no-edit --quiet origin/main")
+    expect(res.stderr).toContain(
+      "RUN git merge --ff --no-edit --quiet origin/main",
+    )
   })
 
   test("extra flags pass through to git merge", async () => {
     const r = await repoPair()
     await feature(r)
     await r.pushUpstream("two")
-    const res = await sh(r.clone, `${gitMf} main --no-ff -m 'custom message' --dry-run`)
+    const res = await sh(
+      r.clone,
+      `${gitMf} main --no-ff -m 'custom message' --dry-run`,
+    )
     expect(res.stderr).toContain("--no-ff -m custom message origin/main")
   })
 
@@ -462,13 +507,18 @@ describe("git_mf --agent", () => {
     await pushUpstream("theirs")
     const PATH = await fakeAgents(root, ["claude", "codex"])
 
-    const r = await sh(clone, `${gitMf} main --agent`, { PATH, BOKU_RUNLOG: "0" })
+    const r = await sh(clone, `${gitMf} main --agent`, {
+      PATH,
+      BOKU_RUNLOG: "0",
+    })
     // The fake agent merges nothing, and git_mf checks the repo rather than
     // trusting the agent's exit 0.
     expect(r.code, r.stderr).toBe(3)
     expect(r.stderr).toContain("agent outcome: no-change")
     const stdin = await readFile(join(root, "claude.stdin"), "utf8")
-    expect(stdin).toContain("# Merge a Branch From origin Into the Current Branch")
+    expect(stdin).toContain(
+      "# Merge a Branch From origin Into the Current Branch",
+    )
     expect(stdin).toContain("conflicts in: file.txt")
     expect(await agentArgs(root, "claude")).toEqual([
       "-p",
@@ -494,7 +544,10 @@ describe("git_mf --agent", () => {
     await ok(clone, "printf local > file.txt")
     const PATH = await fakeAgents(root, ["codex"])
 
-    const r = await sh(clone, `${gitMf} main --agent`, { PATH, BOKU_RUNLOG: "0" })
+    const r = await sh(clone, `${gitMf} main --agent`, {
+      PATH,
+      BOKU_RUNLOG: "0",
+    })
     expect(r.code, r.stderr).toBe(0)
     expect(await readFile(join(root, "codex.stdin"), "utf8")).toContain(
       "uncommitted changes",
@@ -505,7 +558,13 @@ describe("git_mf --agent", () => {
     // with a temp file for codex's report. Streaming is covered in
     // git_mf.runlog.test.ts.
     const args = await agentArgs(root, "codex")
-    expect(args.slice(0, 5)).toEqual(["exec", "-C", repo, "--approve-for-me", "-o"])
+    expect(args.slice(0, 5)).toEqual([
+      "exec",
+      "-C",
+      repo,
+      "--approve-for-me",
+      "-o",
+    ])
     expect(args).not.toContain("-s")
     expect(args).not.toContain("--sandbox")
   })
@@ -537,7 +596,10 @@ describe("git_mf review-2 fixes", () => {
     const r = await repoPair()
     // origin keeps only x/main; the clone still has a local main.
     await ok(r.peer, "git push -q origin main:x/main")
-    await ok(r.remote, "git symbolic-ref HEAD refs/heads/x/main && git update-ref -d refs/heads/main")
+    await ok(
+      r.remote,
+      "git symbolic-ref HEAD refs/heads/x/main && git update-ref -d refs/heads/main",
+    )
     const res = await sh(r.clone, `${gitMf} main`)
     expect(res.stderr).not.toContain("fetch-failed")
     expect(res.stderr).toContain("origin has no main; merging the local branch")
@@ -546,8 +608,14 @@ describe("git_mf review-2 fixes", () => {
 
   test("with no origin remote, the local branch is merged", async () => {
     const r = await repoPair()
-    await ok(r.clone, "git switch -q -c topic && printf t > t.txt && git add . && git commit -qm t")
-    await ok(r.clone, "git switch -q main && git switch -q -c feature && git remote remove origin")
+    await ok(
+      r.clone,
+      "git switch -q -c topic && printf t > t.txt && git add . && git commit -qm t",
+    )
+    await ok(
+      r.clone,
+      "git switch -q main && git switch -q -c feature && git remote remove origin",
+    )
     const topic = await ok(r.clone, "git rev-parse topic")
     const res = await sh(r.clone, `${gitMf} topic`)
     expect(res.code, res.stderr).toBe(0)
@@ -564,7 +632,9 @@ describe("git_mf review-2 fixes", () => {
     expect(dry.stderr).not.toContain("fast-forward")
     const res = await sh(r.clone, `${gitMf} main --no-ff`)
     expect(res.code, res.stderr).toBe(0)
-    expect(await ok(r.clone, "git rev-list --parents -n1 HEAD | wc -w")).toBe("3")
+    expect(await ok(r.clone, "git rev-list --parents -n1 HEAD | wc -w")).toBe(
+      "3",
+    )
   })
 })
 
@@ -594,16 +664,28 @@ async function buildMachinePair(subContent: SubContent): Promise<string> {
   await ok(root, `git init -q --bare --initial-branch=main ${remote}`)
   await ok(root, `git clone -q ${remote} ${peer}`)
   await ok(peer, "git switch -q -c main")
-  await ok(peer, "printf 'one\\n' > file.txt && git add . && git commit -qm one")
+  await ok(
+    peer,
+    "printf 'one\\n' > file.txt && git add . && git commit -qm one",
+  )
   await ok(peer, "git push -q -u origin main")
   await ok(root, `git init -q --bare --initial-branch=main ${subRemote}`)
   await ok(root, `git clone -q ${subRemote} ${seed}`)
-  await ok(seed, "git switch -q -c main && printf 'a\\n' > a.txt && git add . && git commit -qm a && git push -q -u origin main")
-  await ok(peer, `${g} submodule add -q ${subRemote} sub && git commit -qm sub && git push -q`)
+  await ok(
+    seed,
+    "git switch -q -c main && printf 'a\\n' > a.txt && git add . && git commit -qm a && git push -q -u origin main",
+  )
+  await ok(
+    peer,
+    `${g} submodule add -q ${subRemote} sub && git commit -qm sub && git push -q`,
+  )
   const machine = async (dir: string, branch: string, file: string) => {
     await ok(root, `${g} clone -q --recurse-submodules ${remote} ${dir}`)
     await ok(dir, `git switch -q -c ${branch}`)
-    await ok(join(dir, "sub"), `git switch -q -c ${branch} && printf '${branch}\\n' > ${file} && git add . && git commit -qm ${branch}`)
+    await ok(
+      join(dir, "sub"),
+      `git switch -q -c ${branch} && printf '${branch}\\n' > ${file} && git add . && git commit -qm ${branch}`,
+    )
     await ok(dir, `git commit -qam "${branch} pointer"`)
   }
   const laptop = join(root, "laptop")
@@ -631,10 +713,20 @@ async function machinePair(subContent: SubContent = defaultSub) {
 
 /** Every ref of every repository under a template, as one comparable string. */
 async function refSnapshot(root: string): Promise<string> {
-  const repos = ["remote.git", "sub.git", "laptop", "laptop/sub", "homebox", "homebox/sub"]
+  const repos = [
+    "remote.git",
+    "sub.git",
+    "laptop",
+    "laptop/sub",
+    "homebox",
+    "homebox/sub",
+  ]
   const parts: string[] = []
   for (const repo of repos) {
-    const refs = await ok(join(root, repo), "git for-each-ref && git rev-parse HEAD")
+    const refs = await ok(
+      join(root, repo),
+      "git for-each-ref && git rev-parse HEAD",
+    )
     parts.push(`${repo}\n${refs}`)
   }
   return parts.join("\n")
@@ -648,7 +740,9 @@ beforeAll(async () => {
 }, 30_000)
 
 afterAll(async () => {
-  await Promise.all(templateRoots.map((p) => rm(p, { recursive: true, force: true })))
+  await Promise.all(
+    templateRoots.map((p) => rm(p, { recursive: true, force: true })),
+  )
 })
 
 describe("git_mf --subs", () => {
@@ -661,7 +755,10 @@ describe("git_mf --subs", () => {
     const pointer = await ok(homebox, "git ls-tree HEAD sub | awk '{print $3}'")
     expect(pointer).toBe(await ok(join(homebox, "sub"), "git rev-parse HEAD"))
     await ok(homebox, "git merge-base --is-ancestor origin/ud/userbox HEAD")
-    await ok(join(homebox, "sub"), "git merge-base --is-ancestor origin/ud/userbox HEAD")
+    await ok(
+      join(homebox, "sub"),
+      "git merge-base --is-ancestor origin/ud/userbox HEAD",
+    )
     expect(await ok(join(homebox, "sub"), "ls")).toContain("homebox.txt")
   })
 
@@ -682,12 +779,17 @@ describe("git_mf --subs", () => {
   })
 
   test("a submodule that needs judgment stops the run and leaves the superproject alone", async () => {
-    const { homebox } = await machinePair({ laptop: "same.txt", homebox: "same.txt" })
+    const { homebox } = await machinePair({
+      laptop: "same.txt",
+      homebox: "same.txt",
+    })
     const before = await ok(homebox, "git rev-parse HEAD")
     const subBefore = await ok(join(homebox, "sub"), "git rev-parse HEAD")
     const res = await sh(homebox, `${gitMf} ud/userbox --subs`)
     expect(res.code).toBe(3)
-    expect(res.stderr).toContain("preflight would stop with exit 3; nothing was changed")
+    expect(res.stderr).toContain(
+      "preflight would stop with exit 3; nothing was changed",
+    )
     expect(await ok(homebox, "git rev-parse HEAD")).toBe(before)
     expect(await ok(join(homebox, "sub"), "git rev-parse HEAD")).toBe(subBefore)
   })
@@ -705,8 +807,14 @@ describe("git_mf --subs", () => {
 
   test("a superproject conflict outside the pointers stops before any submodule moves", async () => {
     const { laptop, homebox } = await machinePair()
-    await ok(laptop, "printf 'laptop\\n' > file.txt && git commit -qam laptop-file && git push -q")
-    await ok(homebox, "printf 'homebox\\n' > file.txt && git commit -qam homebox-file")
+    await ok(
+      laptop,
+      "printf 'laptop\\n' > file.txt && git commit -qam laptop-file && git push -q",
+    )
+    await ok(
+      homebox,
+      "printf 'homebox\\n' > file.txt && git commit -qam homebox-file",
+    )
     const subBefore = await ok(join(homebox, "sub"), "git rev-parse HEAD")
     const res = await sh(homebox, `${gitMf} ud/userbox --subs`)
     expect(res.code).toBe(3)
@@ -757,7 +865,10 @@ describe("git_mf --subs", () => {
 
   test("--subs refuses on TARGET itself", async () => {
     const { homebox } = await machinePair()
-    await ok(homebox, "git switch -q -c ud/userbox --track origin/ud/userbox 2>/dev/null || git switch -q ud/userbox")
+    await ok(
+      homebox,
+      "git switch -q -c ud/userbox --track origin/ud/userbox 2>/dev/null || git switch -q ud/userbox",
+    )
     const before = await ok(homebox, "git rev-parse HEAD")
     const res = await sh(homebox, `${gitMf} ud/userbox --subs`)
     expect(res.code).toBe(1)
@@ -768,7 +879,10 @@ describe("git_mf --subs", () => {
   test("an incoming pointer outside the submodule's TARGET stays a conflict", async () => {
     const { laptop, homebox } = await machinePair()
     // The laptop records a submodule commit that only exists on another branch.
-    await ok(join(laptop, "sub"), "git switch -q -c side && printf 'side\\n' > side.txt && git add . && git commit -qm side && git push -q -u origin side")
+    await ok(
+      join(laptop, "sub"),
+      "git switch -q -c side && printf 'side\\n' > side.txt && git add . && git commit -qm side && git push -q -u origin side",
+    )
     await ok(laptop, "git commit -qam 'side pointer' && git push -q")
     const subBefore = await ok(join(homebox, "sub"), "git rev-parse HEAD")
     const res = await sh(homebox, `${gitMf} ud/userbox --subs`)
@@ -781,7 +895,10 @@ describe("git_mf --subs", () => {
     const r = await machinePair()
     // homebox with no superproject commits of its own would fast-forward.
     await ok(r.homebox, "git reset -q --hard HEAD~1")
-    await ok(join(r.laptop, "sub"), "git switch -q -c side && printf 'side\\n' > side.txt && git add . && git commit -qm side && git push -q -u origin side")
+    await ok(
+      join(r.laptop, "sub"),
+      "git switch -q -c side && printf 'side\\n' > side.txt && git add . && git commit -qm side && git push -q -u origin side",
+    )
     await ok(r.laptop, "git commit -qam 'side pointer' && git push -q")
     const before = await ok(r.homebox, "git rev-parse HEAD")
     const res = await sh(r.homebox, `${gitMf} ud/userbox --subs`)
@@ -802,14 +919,32 @@ describe("git_mf --subs", () => {
     // A second submodule, recorded identically on both machines, with no ud/userbox.
     const g = "git -c protocol.file.allow=always"
     const root = join(laptop, "..")
-    await ok(root, "git init -q --bare --initial-branch=master other.git && git clone -q other.git other-seed")
-    await ok(join(root, "other-seed"), "git switch -q -c master && printf 'o\\n' > o.txt && git add . && git commit -qm o && git push -q -u origin master")
+    await ok(
+      root,
+      "git init -q --bare --initial-branch=master other.git && git clone -q other.git other-seed",
+    )
+    await ok(
+      join(root, "other-seed"),
+      "git switch -q -c master && printf 'o\\n' > o.txt && git add . && git commit -qm o && git push -q -u origin master",
+    )
     // Only x/ud/userbox exists: TARGET must match refs/heads/ud/userbox exactly.
-    await ok(join(root, "other-seed"), "git push -q origin HEAD:refs/heads/x/ud/userbox")
-    await ok(laptop, `${g} submodule add -q ${join(root, "other.git")} other && git commit -qm other && git push -q`)
-    await ok(homebox, `git fetch -q origin && ${g} merge -q --no-edit origin/ud/userbox~0 2>/dev/null || true`)
+    await ok(
+      join(root, "other-seed"),
+      "git push -q origin HEAD:refs/heads/x/ud/userbox",
+    )
+    await ok(
+      laptop,
+      `${g} submodule add -q ${join(root, "other.git")} other && git commit -qm other && git push -q`,
+    )
+    await ok(
+      homebox,
+      `git fetch -q origin && ${g} merge -q --no-edit origin/ud/userbox~0 2>/dev/null || true`,
+    )
     await ok(homebox, `git merge --abort 2>/dev/null; git reset -q --hard HEAD`)
-    await ok(homebox, `${g} submodule add -q ${join(root, "other.git")} other 2>/dev/null || ${g} submodule update -q --init other`)
+    await ok(
+      homebox,
+      `${g} submodule add -q ${join(root, "other.git")} other 2>/dev/null || ${g} submodule update -q --init other`,
+    )
     await ok(homebox, "git commit -qam 'other' || true")
     const res = await sh(homebox, `${gitMf} ud/userbox --subs --dry-run`)
     expect(res.code, res.stderr).toBe(0)
@@ -820,8 +955,13 @@ describe("git_mf --subs", () => {
     const real = await sh(homebox, `${gitMf} ud/userbox --subs`)
     expect(real.code, real.stderr).toBe(0)
     await ok(homebox, "git merge-base --is-ancestor origin/ud/userbox HEAD")
-    await ok(join(homebox, "sub"), "git merge-base --is-ancestor origin/ud/userbox HEAD")
-    expect(await ok(join(homebox, "other"), "git rev-parse HEAD")).toBe(otherBefore)
+    await ok(
+      join(homebox, "sub"),
+      "git merge-base --is-ancestor origin/ud/userbox HEAD",
+    )
+    expect(await ok(join(homebox, "other"), "git rev-parse HEAD")).toBe(
+      otherBefore,
+    )
     // Uncommitted work in a skipped submodule refuses the run.
     await writeFile(join(homebox, "other", "o.txt"), "local\n")
     const subBefore = await ok(join(homebox, "sub"), "git rev-parse HEAD")

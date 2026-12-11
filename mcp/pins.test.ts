@@ -1,17 +1,27 @@
 import { describe, expect, test } from "bun:test"
 
 import {
-  applyJiyuuPins, isLegacyJiyuuLaunch, jiyuuCheckoutDir, jiyuuMcpPins, localLaunch,
-  parseLocalNames, pinnedLaunch, type JiyuuMcpPin,
+  applyJiyuuPins,
+  isLegacyJiyuuLaunch,
+  jiyuuCheckoutDir,
+  jiyuuMcpPins,
+  localLaunch,
+  parseLocalNames,
+  pinnedLaunch,
+  type JiyuuMcpPin,
 } from "./pins.ts"
 
 const bunPin: JiyuuMcpPin = {
-  runner: "bunx", package: "@scope/server", version: "1.2.3",
+  runner: "bunx",
+  package: "@scope/server",
+  version: "1.2.3",
   local: { command: "bun", entry: "mcp/server/src/index.ts" },
   legacy: { commands: ["server-mcp"], component: "mcp/server" },
 }
 const uvPin: JiyuuMcpPin = {
-  runner: "uvx", package: "py-server", version: "2.0.1",
+  runner: "uvx",
+  package: "py-server",
+  version: "2.0.1",
   local: { command: "uv", directory: "mcp/py", entry: "main.py" },
   legacy: { commands: [], component: "mcp/py" },
 }
@@ -19,17 +29,25 @@ const pins = { node: bunPin, py: uvPin }
 
 describe("pinned and local launches", () => {
   test("pin exact versions", () => {
-    expect(pinnedLaunch(bunPin)).toEqual(
-      { command: "bunx", args: ["@scope/server@1.2.3"] })
-    expect(pinnedLaunch(uvPin)).toEqual(
-      { command: "uvx", args: ["py-server@2.0.1"] })
+    expect(pinnedLaunch(bunPin)).toEqual({
+      command: "bunx",
+      args: ["@scope/server@1.2.3"],
+    })
+    expect(pinnedLaunch(uvPin)).toEqual({
+      command: "uvx",
+      args: ["py-server@2.0.1"],
+    })
   })
 
   test("local launches run sources from the Jiyuu checkout", () => {
-    expect(localLaunch(bunPin, "/j")).toEqual(
-      { command: "bun", args: ["/j/mcp/server/src/index.ts"] })
-    expect(localLaunch(uvPin, "/j")).toEqual(
-      { command: "uv", args: ["--directory", "/j/mcp/py", "run", "main.py"] })
+    expect(localLaunch(bunPin, "/j")).toEqual({
+      command: "bun",
+      args: ["/j/mcp/server/src/index.ts"],
+    })
+    expect(localLaunch(uvPin, "/j")).toEqual({
+      command: "uv",
+      args: ["--directory", "/j/mcp/py", "run", "main.py"],
+    })
   })
 
   test("every real pin is an exact semver release", () => {
@@ -60,9 +78,14 @@ describe("parseLocalNames", () => {
 describe("applyJiyuuPins", () => {
   const secret = crypto.randomUUID()
   const servers = () => ({
-    node: { command: "node-mcp", env: { TOKEN: secret }, startup_timeout_sec: 9 },
+    node: {
+      command: "node-mcp",
+      env: { TOKEN: secret },
+      startup_timeout_sec: 9,
+    },
     py: {
-      command: "uv", args: ["--directory", "/old", "run", "main.py"],
+      command: "uv",
+      args: ["--directory", "/old", "run", "main.py"],
       enabled: false,
     },
     other: { command: "other" },
@@ -72,17 +95,21 @@ describe("applyJiyuuPins", () => {
     const input = servers()
     const result = applyJiyuuPins(input, { pins })
     expect(result.servers.node).toEqual({
-      command: "bunx", args: ["@scope/server@1.2.3"], env: { TOKEN: secret },
+      command: "bunx",
+      args: ["@scope/server@1.2.3"],
+      env: { TOKEN: secret },
       startup_timeout_sec: 9,
     })
     expect(result.servers.py).toEqual({
-      command: "uvx", args: ["py-server@2.0.1"],
+      command: "uvx",
+      args: ["py-server@2.0.1"],
       enabled: false,
     })
     expect(result.servers.other).toEqual({ command: "other" })
     expect(input).toEqual(servers())
     expect(result.changes).toEqual([
-      "~ pin node to @scope/server@1.2.3", "~ pin py to py-server@2.0.1",
+      "~ pin node to @scope/server@1.2.3",
+      "~ pin py to py-server@2.0.1",
     ])
     expect(result.changes.join()).not.toContain(secret)
   })
@@ -97,11 +124,14 @@ describe("applyJiyuuPins", () => {
   test("local names switch to the checkout and require REPO", () => {
     const local = new Set(["node"])
     const result = applyJiyuuPins(servers(), { pins, local, jiyuuDir: "/j" })
-    expect(result.servers.node).toMatchObject(
-      { command: "bun", args: ["/j/mcp/server/src/index.ts"] })
+    expect(result.servers.node).toMatchObject({
+      command: "bun",
+      args: ["/j/mcp/server/src/index.ts"],
+    })
     expect(result.changes[0]).toBe("~ pin node to local Jiyuu checkout")
-    expect(() => applyJiyuuPins(servers(), { pins, local }))
-      .toThrow("REPO is unset")
+    expect(() => applyJiyuuPins(servers(), { pins, local })).toThrow(
+      "REPO is unset",
+    )
   })
 
   test("leaves shared url servers alone and warns about missing ones", () => {
@@ -125,18 +155,22 @@ describe("applyJiyuuPins", () => {
     const slack = { command: "custom-slack", env: { SLACK_TOKEN: secret } }
     const result = applyJiyuuPins({ slack })
     expect(result.servers.slack).toEqual(slack)
-    expect(result.warnings).toContain("slack: unrecognized Slack launch; preserved")
+    expect(result.warnings).toContain(
+      "slack: unrecognized Slack launch; preserved",
+    )
   })
 })
 
 test("applies encrypted settings to an already pinned Telegram entry", () => {
   const name = "telegram-mcp"
   const launch = pinnedLaunch(jiyuuMcpPins[name])
-  const input = { [name]: {
-    ...launch,
-    env: { TELEGRAM_BROKER: "1", TELEGRAM_EXPOSED_TOOLS: "read-only" },
-    env_vars: ["TELEGRAM_PASSWORD", "PATH", "TELEGRAM_SESSION_NAME_WORK"],
-  } }
+  const input = {
+    [name]: {
+      ...launch,
+      env: { TELEGRAM_BROKER: "1", TELEGRAM_EXPOSED_TOOLS: "read-only" },
+      env_vars: ["TELEGRAM_PASSWORD", "PATH", "TELEGRAM_SESSION_NAME_WORK"],
+    },
+  }
   const result = applyJiyuuPins(input)
   expect(result.servers[name]).toEqual({
     ...launch,
@@ -156,30 +190,67 @@ test("applies encrypted settings to an already pinned Telegram entry", () => {
 describe("isLegacyJiyuuLaunch", () => {
   const pins = jiyuuMcpPins
   test("recognizes pre-pin Jiyuu launches", () => {
-    expect(isLegacyJiyuuLaunch({ command: "mcp-discord" }, pins["discord-mcp"]))
-      .toBe(true)
-    expect(isLegacyJiyuuLaunch({ type: "stdio", command: "/home/u/.bun/bin/slack-mcp" },
-      pins.slack)).toBe(true)
-    expect(isLegacyJiyuuLaunch({ command: "bun",
-      args: ["/home/u/boku/jiyuu/mcp/slack/src/cli.js"] }, pins.slack)).toBe(true)
-    expect(isLegacyJiyuuLaunch({ command: "telegram-mcp-bridge" },
-      pins["telegram-mcp"])).toBe(true)
-    expect(isLegacyJiyuuLaunch({ command: "uvx", args: [
-      "uniquedivine-telegram-mcp@2.0.5",
-    ] }, pins["telegram-mcp"])).toBe(true)
-    expect(isLegacyJiyuuLaunch({ command: "uv", args: ["--directory",
-      "/home/u/boku/jiyuu/mcp/telegram", "run", "main.py"] },
-    pins["telegram-mcp"])).toBe(true)
+    expect(
+      isLegacyJiyuuLaunch({ command: "mcp-discord" }, pins["discord-mcp"]),
+    ).toBe(true)
+    expect(
+      isLegacyJiyuuLaunch(
+        { type: "stdio", command: "/home/u/.bun/bin/slack-mcp" },
+        pins.slack,
+      ),
+    ).toBe(true)
+    expect(
+      isLegacyJiyuuLaunch(
+        { command: "bun", args: ["/home/u/boku/jiyuu/mcp/slack/src/cli.js"] },
+        pins.slack,
+      ),
+    ).toBe(true)
+    expect(
+      isLegacyJiyuuLaunch(
+        { command: "telegram-mcp-bridge" },
+        pins["telegram-mcp"],
+      ),
+    ).toBe(true)
+    expect(
+      isLegacyJiyuuLaunch(
+        { command: "uvx", args: ["uniquedivine-telegram-mcp@2.0.5"] },
+        pins["telegram-mcp"],
+      ),
+    ).toBe(true)
+    expect(
+      isLegacyJiyuuLaunch(
+        {
+          command: "uv",
+          args: [
+            "--directory",
+            "/home/u/boku/jiyuu/mcp/telegram",
+            "run",
+            "main.py",
+          ],
+        },
+        pins["telegram-mcp"],
+      ),
+    ).toBe(true)
   })
 
   test("rejects remote and unrecognized definitions", () => {
-    expect(isLegacyJiyuuLaunch({ type: "http", url: "https://slack.example" },
-      pins.slack)).toBe(false)
-    expect(isLegacyJiyuuLaunch({ type: "sse", command: "slack-mcp" },
-      pins.slack)).toBe(false)
-    expect(isLegacyJiyuuLaunch({ command: "npx", args: ["other-slack"] },
-      pins.slack)).toBe(false)
-    expect(isLegacyJiyuuLaunch({ command: "slack-mcp" }, pins["discord-mcp"]))
-      .toBe(false)
+    expect(
+      isLegacyJiyuuLaunch(
+        { type: "http", url: "https://slack.example" },
+        pins.slack,
+      ),
+    ).toBe(false)
+    expect(
+      isLegacyJiyuuLaunch({ type: "sse", command: "slack-mcp" }, pins.slack),
+    ).toBe(false)
+    expect(
+      isLegacyJiyuuLaunch(
+        { command: "npx", args: ["other-slack"] },
+        pins.slack,
+      ),
+    ).toBe(false)
+    expect(
+      isLegacyJiyuuLaunch({ command: "slack-mcp" }, pins["discord-mcp"]),
+    ).toBe(false)
   })
 })

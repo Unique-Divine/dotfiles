@@ -1,7 +1,7 @@
 import { afterEach, expect, test } from "bun:test"
 import {
-  mkdtemp,
   mkdir,
+  mkdtemp,
   readFile,
   rm,
   symlink,
@@ -80,7 +80,7 @@ test("--run installs a missing grok with the installer", async () => {
 })
 
 test("--run leaves a working grok alone", async () => {
-  const f = await fixture("echo ran > \"$HOME/installer.log\"\n")
+  const f = await fixture('echo ran > "$HOME/installer.log"\n')
   await writeFile(join(f.bin, "grok"), "#!/bin/sh\necho grok 1.0.0\n", {
     mode: 0o755,
   })
@@ -96,12 +96,9 @@ test("--check reports a missing grok without installing", async () => {
   expect(await Bun.file(join(f.bin, "grok")).exists()).toBe(false)
 })
 
-test(
-  "--run fails with a repair hint when the installer leaves no grok",
-  async () => {
-    const f = await fixture("exit 0\n")
-    const result = await run(f, "--run")
-    expect(result.code).toBe(1)
-    expect(result.stderr).toContain("just grok-install")
-  },
-)
+test("--run fails with a repair hint when the installer leaves no grok", async () => {
+  const f = await fixture("exit 0\n")
+  const result = await run(f, "--run")
+  expect(result.code).toBe(1)
+  expect(result.stderr).toContain("just grok-install")
+})

@@ -50,8 +50,13 @@ export interface SessionFacts {
 export const logFiles = (logsDir: string): string[] => {
   if (!existsSync(logsDir)) return []
   const rotated = readdirSync(logsDir)
-    .map((name) => ({ name, n: /^audio-capture\.(\d+)\.jsonl$/.exec(name)?.[1] }))
-    .filter((entry): entry is { name: string; n: string } => entry.n !== undefined)
+    .map((name) => ({
+      name,
+      n: /^audio-capture\.(\d+)\.jsonl$/.exec(name)?.[1],
+    }))
+    .filter(
+      (entry): entry is { name: string; n: string } => entry.n !== undefined,
+    )
     .sort((a, b) => Number(b.n) - Number(a.n))
     .map((entry) => join(logsDir, entry.name))
   const live = join(logsDir, "audio-capture.jsonl")
@@ -66,7 +71,8 @@ export const parseLogLines = (text: string): LogEvent[] => {
     try {
       const value = JSON.parse(line) as unknown
       if (
-        typeof value === "object" && value !== null &&
+        typeof value === "object" &&
+        value !== null &&
         typeof (value as LogEvent).event === "string"
       ) {
         events.push(value as LogEvent)
@@ -99,8 +105,14 @@ export const sessionFacts = (events: LogEvent[]): Map<string, SessionFacts> => {
     let facts = sessions.get(session)
     if (!facts) {
       facts = {
-        session, started: null, stopped: null, stop_at: null,
-        session_dir: null, mic_policy: null, segments: [], mics: [],
+        session,
+        started: null,
+        stopped: null,
+        stop_at: null,
+        session_dir: null,
+        mic_policy: null,
+        segments: [],
+        mics: [],
         saved: null,
       }
       sessions.set(session, facts)
@@ -169,7 +181,10 @@ export const sessionFacts = (events: LogEvent[]): Map<string, SessionFacts> => {
  * case-insensitive.
  */
 export const winPathKey = (path: string): string =>
-  path.replaceAll("/", "\\").replace(/(?<!^)\\{2,}/g, "\\").toLowerCase()
+  path
+    .replaceAll("/", "\\")
+    .replace(/(?<!^)\\{2,}/g, "\\")
+    .toLowerCase()
 
 /**
  * Facts of saved recordings by full output path (see winPathKey). The

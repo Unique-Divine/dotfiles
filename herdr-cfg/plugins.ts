@@ -1,7 +1,7 @@
-import { bash } from "@uniquedivine/bash"
 import { constants, realpathSync } from "node:fs"
 import { access, stat } from "node:fs/promises"
 import { isAbsolute, join } from "node:path"
+import { bash } from "@uniquedivine/bash"
 
 /** A platform name as Herdr manifests spell it. */
 export type HerdrPlatform = "linux" | "macos" | "windows"
@@ -63,7 +63,9 @@ export function parsePluginList(text: string): HerdrPlugin[] {
  * name is looked up on PATH. Returns undefined when PATH lookup fails.
  */
 export function resolveProgram(
-  program: string, root: string, env: Environment,
+  program: string,
+  root: string,
+  env: Environment,
 ): string | undefined {
   if (isAbsolute(program)) return program
   if (program.includes("/")) return join(root, program)
@@ -84,7 +86,9 @@ export function herdrPlatform(
  * platforms win, else the plugin's, and no list means every platform.
  */
 export function runsOn(
-  item: PlatformCommand, plugin: HerdrPlugin, host: HerdrPlatform,
+  item: PlatformCommand,
+  plugin: HerdrPlugin,
+  host: HerdrPlatform,
 ): boolean {
   const platforms = item.platforms ?? plugin.platforms
   return !platforms || platforms.includes(host)
@@ -109,31 +113,46 @@ function canonicalOrOriginal(path: string): string {
 
 /** Describe how to restore a plugin's missing executables. */
 export function repairHint(
-  plugin: HerdrPlugin, host: HerdrPlatform = herdrPlatform(),
+  plugin: HerdrPlugin,
+  host: HerdrPlatform = herdrPlatform(),
   env: Environment = process.env,
 ): string {
   const quote = (value: string): string =>
     /^[\w./=-]+$/.test(value) ? value : `'${value.replaceAll("'", "'\\''")}'`
-  const build = plugin.build?.filter((step) => runsOn(step, plugin, host))
+  const build = plugin.build
+    ?.filter((step) => runsOn(step, plugin, host))
     .map((step) => step.command.map(quote).join(" "))
   if (plugin.source?.kind === "local" && build?.length) {
     return `cd ${quote(plugin.plugin_root)} && ${build.join(" && ")}`
   }
   if (plugin.source?.kind === "local") {
-    const dataPath = env.XDG_DATA_HOME ||
+    const dataPath =
+      env.XDG_DATA_HOME ||
       (env.HOME ? join(env.HOME, ".local/share") : undefined)
     const dataDir = dataPath && canonicalOrOriginal(dataPath)
-    if (plugin.plugin_id === "unique-divine.herdr-tmux" && dataDir &&
-        plugin.plugin_root === join(dataDir, "herdr-tmux/plugin")) {
-      const miseDir = canonicalOrOriginal(env.MISE_DATA_DIR ||
-        join(dataDir, "mise"))
-      const installRoot = canonicalOrOriginal(join(
-        miseDir, "installs/github-unique-divine-dotfiles",
-      )) + "/"
+    if (
+      plugin.plugin_id === "unique-divine.herdr-tmux" &&
+      dataDir &&
+      plugin.plugin_root === join(dataDir, "herdr-tmux/plugin")
+    ) {
+      const miseDir = canonicalOrOriginal(
+        env.MISE_DATA_DIR || join(dataDir, "mise"),
+      )
+      const installRoot =
+        canonicalOrOriginal(
+          join(miseDir, "installs/github-unique-divine-dotfiles"),
+        ) + "/"
       const entries = [...(plugin.actions ?? []), ...(plugin.panes ?? [])]
-      if (entries.length > 0 && entries.every(({ command: [executable] }) =>
-        executable?.startsWith(installRoot) &&
-        /^[^./][^/]*\/herdr-tmux$/.test(executable.slice(installRoot.length)))) {
+      if (
+        entries.length > 0 &&
+        entries.every(
+          ({ command: [executable] }) =>
+            executable?.startsWith(installRoot) &&
+            /^[^./][^/]*\/herdr-tmux$/.test(
+              executable.slice(installRoot.length),
+            ),
+        )
+      ) {
         return "just mise-install && just herdr-tmux-register"
       }
       return "restore the herdr-tmux binary used by this registration"
@@ -152,14 +171,26 @@ interface LaunchedCommand {
 /** List every command Herdr launches for a plugin, labeled for reports. */
 function launchedCommands(plugin: HerdrPlugin): LaunchedCommand[] {
   return [
-    ...(plugin.startup ?? []).map((item, index) =>
-      ({ kind: "startup" as const, entryId: `#${index + 1}`, item })),
-    ...(plugin.actions ?? []).map((item) =>
-      ({ kind: "action" as const, entryId: item.id, item })),
-    ...(plugin.events ?? []).map((item) =>
-      ({ kind: "event" as const, entryId: item.on, item })),
-    ...(plugin.panes ?? []).map((item) =>
-      ({ kind: "pane" as const, entryId: item.id, item })),
+    ...(plugin.startup ?? []).map((item, index) => ({
+      kind: "startup" as const,
+      entryId: `#${index + 1}`,
+      item,
+    })),
+    ...(plugin.actions ?? []).map((item) => ({
+      kind: "action" as const,
+      entryId: item.id,
+      item,
+    })),
+    ...(plugin.events ?? []).map((item) => ({
+      kind: "event" as const,
+      entryId: item.on,
+      item,
+    })),
+    ...(plugin.panes ?? []).map((item) => ({
+      kind: "pane" as const,
+      entryId: item.id,
+      item,
+    })),
   ]
 }
 
@@ -168,7 +199,8 @@ function launchedCommands(plugin: HerdrPlugin): LaunchedCommand[] {
  * on the host but whose executable is unavailable.
  */
 export async function findMissingExecutables(
-  plugins: HerdrPlugin[], env: Environment = process.env,
+  plugins: HerdrPlugin[],
+  env: Environment = process.env,
   host: HerdrPlatform = herdrPlatform(),
 ): Promise<MissingExecutable[]> {
   const missing: MissingExecutable[] = []
@@ -179,10 +211,13 @@ export async function findMissingExecutables(
       const program = item.command[0]
       if (!program) continue
       const resolved = resolveProgram(program, plugin.plugin_root, env)
-      if (resolved && await isExecutableFile(resolved)) continue
+      if (resolved && (await isExecutableFile(resolved))) continue
       missing.push({
-        pluginId: plugin.plugin_id, kind, entryId,
-        executable: resolved ?? program, repair: repairHint(plugin, host, env),
+        pluginId: plugin.plugin_id,
+        kind,
+        entryId,
+        executable: resolved ?? program,
+        repair: repairHint(plugin, host, env),
       })
     }
   }
@@ -198,9 +233,11 @@ export function formatProblems(missing: MissingExecutable[]): string[] {
   return [...byPlugin.entries()].map(([pluginId, items]) => {
     const executables = [...new Set(items.map((item) => item.executable))]
     const entries = items.map((item) => `${item.kind} ${item.entryId}`)
-    return `Herdr plugin ${pluginId} cannot launch ${entries.join(", ")}: ` +
+    return (
+      `Herdr plugin ${pluginId} cannot launch ${entries.join(", ")}: ` +
       `missing executable ${executables.join(", ")} ` +
       `(repair: ${items[0]!.repair})`
+    )
   })
 }
 
@@ -210,11 +247,13 @@ export async function checkPlugins(
 ): Promise<string[]> {
   const result = await bash("herdr plugin list --json")
   if (result.exitCode !== 0) {
-    throw new Error(`herdr plugin list --json failed with exit ${
-      result.exitCode}`)
+    throw new Error(
+      `herdr plugin list --json failed with exit ${result.exitCode}`,
+    )
   }
   return formatProblems(
-    await findMissingExecutables(parsePluginList(result.stdout), env))
+    await findMissingExecutables(parsePluginList(result.stdout), env),
+  )
 }
 
 if (import.meta.main) {
@@ -225,8 +264,10 @@ if (import.meta.main) {
     }
     const problems = await checkPlugins()
     if (problems.length) throw new Error(problems.join("\n"))
-    console.log("Herdr plugins: every enabled startup hook, action, " +
-      "event hook, and pane can launch")
+    console.log(
+      "Herdr plugins: every enabled startup hook, action, " +
+        "event hook, and pane can launch",
+    )
   } catch (error) {
     console.error(String(error))
     process.exitCode = 1

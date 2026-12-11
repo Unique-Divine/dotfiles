@@ -1,6 +1,13 @@
 import { expect, test } from "bun:test"
 import {
-  copyFile, mkdir, mkdtemp, readFile, readlink, realpath, rm, writeFile,
+  copyFile,
+  mkdir,
+  mkdtemp,
+  readFile,
+  readlink,
+  realpath,
+  rm,
+  writeFile,
 } from "node:fs/promises"
 import { homedir, tmpdir } from "node:os"
 import { basename, dirname, join } from "node:path"
@@ -26,8 +33,14 @@ test("sync uses checkout paths from a shell without zshenv", async () => {
     const dotfiles = join(repo, "boku", "dotfiles")
     const source = dirname(import.meta.dir)
     for (const file of [
-      "justfile", "symlinks.sh", "runlog/runlog.sh", "zsh/zshenv",
-      "zsh/bashlib.sh", "zsh/aliases.sh", "zsh/quick.sh", "zsh/managed-links.txt",
+      "justfile",
+      "symlinks.sh",
+      "runlog/runlog.sh",
+      "zsh/zshenv",
+      "zsh/bashlib.sh",
+      "zsh/aliases.sh",
+      "zsh/quick.sh",
+      "zsh/managed-links.txt",
     ]) {
       const destination = join(dotfiles, file)
       await mkdir(dirname(destination), { recursive: true })
@@ -37,14 +50,18 @@ test("sync uses checkout paths from a shell without zshenv", async () => {
     // Avoid system and package installs. Stop after real shell and link setup.
     await mkdir(bin, { recursive: true })
     await writeFile(join(bin, "bun"), "#!/bin/sh\nexit 0\n", { mode: 0o755 })
-    await writeFile(join(bin, "just"), `#!/bin/sh
+    await writeFile(
+      join(bin, "just"),
+      `#!/bin/sh
 case "$1" in
   i-bash|mise-install)
     printf '%s\\n' "$1" "$DOTFILES" "$REPO" "$BOKU" "\${LOCAL_ENV_LOADED:-absent}"
     ;;
 esac
 [ "$1" != mise-install ] || exit 77
-`, { mode: 0o755 })
+`,
+      { mode: 0o755 },
+    )
     const just = await toolExecutable("just")
     if (!just) throw new Error("just is required to test sync")
     const sync = (overrides: Record<string, string> = {}) => {
@@ -52,7 +69,12 @@ esac
         [just, "--justfile", join(dotfiles, "justfile"), "sync"],
         {
           cwd: root,
-          env: { HOME: home, PATH: "/usr/bin:/bin", BOKU_RUNLOG: "0", ...overrides },
+          env: {
+            HOME: home,
+            PATH: "/usr/bin:/bin",
+            BOKU_RUNLOG: "0",
+            ...overrides,
+          },
         },
       )
       expect(result.stderr.toString()).toContain("exit code 77")
@@ -61,25 +83,63 @@ esac
     }
 
     expect(sync()).toEqual([
-      "i-bash", dotfiles, repo, join(repo, "boku"), "absent",
-      "mise-install", dotfiles, repo, join(repo, "boku"), "absent",
+      "i-bash",
+      dotfiles,
+      repo,
+      join(repo, "boku"),
+      "absent",
+      "mise-install",
+      dotfiles,
+      repo,
+      join(repo, "boku"),
+      "absent",
     ])
-    expect(await readlink(join(home, ".zshenv"))).toBe(join(dotfiles, "zsh/zshenv"))
+    expect(await readlink(join(home, ".zshenv"))).toBe(
+      join(dotfiles, "zsh/zshenv"),
+    )
 
-    await writeFile(join(dotfiles, "env.sh"), "export LOCAL_ENV_LOADED=present\n")
+    await writeFile(
+      join(dotfiles, "env.sh"),
+      "export LOCAL_ENV_LOADED=present\n",
+    )
     const repoOverride = join(root, "explicit repos")
     expect(sync({ DOTFILES: dotfiles, REPO: repoOverride })).toEqual([
-      "i-bash", dotfiles, repoOverride, join(repoOverride, "boku"), "absent",
-      "mise-install", dotfiles, repoOverride, join(repoOverride, "boku"), "present",
+      "i-bash",
+      dotfiles,
+      repoOverride,
+      join(repoOverride, "boku"),
+      "absent",
+      "mise-install",
+      dotfiles,
+      repoOverride,
+      join(repoOverride, "boku"),
+      "present",
     ])
 
-    const zsh = Bun.spawnSync([
-      "zsh", "-f", "-c",
-      'source "$1"; printf "%s\\n" "$DOTFILES" "$REPO" "$LOCAL_ENV_LOADED"',
-      "zsh", join(dotfiles, "zsh/zshenv"),
-    ], { env: { HOME: repo, DOTFILES: "/old", REPO: "/old", PATH: "/usr/bin:/bin" } })
+    const zsh = Bun.spawnSync(
+      [
+        "zsh",
+        "-f",
+        "-c",
+        'source "$1"; printf "%s\\n" "$DOTFILES" "$REPO" "$LOCAL_ENV_LOADED"',
+        "zsh",
+        join(dotfiles, "zsh/zshenv"),
+      ],
+      {
+        env: {
+          HOME: repo,
+          DOTFILES: "/old",
+          REPO: "/old",
+          PATH: "/usr/bin:/bin",
+        },
+      },
+    )
     expect(zsh.exitCode).toBe(0)
-    expect(zsh.stdout.toString().trim().split("\n")).toEqual([dotfiles, repo, "present"])
+    expect(zsh.stdout.toString().trim().split("\n")).toEqual([
+      dotfiles,
+      repo,
+      "present",
+    ])
   } finally {
     await rm(root, { recursive: true, force: true })
   }
@@ -108,21 +168,29 @@ test.skipIf(process.platform !== "linux")(
       }
       const zshenv = await readFile(join(import.meta.dir, "zshenv"), "utf8")
       // Redirect only the two fixed installation paths away from the host.
-      await writeFile(join(home, ".zshenv"), zshenv
-        .replaceAll("/home/linuxbrew/.linuxbrew/bin", brewBin)
-        .replaceAll("/usr/local/go/bin", tarballBin))
+      await writeFile(
+        join(home, ".zshenv"),
+        zshenv
+          .replaceAll("/home/linuxbrew/.linuxbrew/bin", brewBin)
+          .replaceAll("/usr/local/go/bin", tarballBin),
+      )
 
       const installGo = async (bin: string, version: string) => {
         await mkdir(bin, { recursive: true })
-        await writeFile(join(bin, "go"), `#!/bin/sh\necho 'go version ${version}'\n`,
-          { mode: 0o755 })
+        await writeFile(
+          join(bin, "go"),
+          `#!/bin/sh\necho 'go version ${version}'\n`,
+          { mode: 0o755 },
+        )
       }
       const start = (command: string, overrides: Record<string, string> = {}) =>
         Bun.spawnSync([zsh, "-d", "-l", "-c", command], {
           env: { HOME: home, PATH: earlierBin, ...overrides },
         })
       const expectGo = (
-        bin: string, version: string, goroot = "",
+        bin: string,
+        version: string,
+        goroot = "",
         overrides: Record<string, string> = {},
       ) => {
         const result = start(
@@ -141,35 +209,58 @@ test.skipIf(process.platform !== "linux")(
       const path = start('print -rl -- "${path[@]}"')
       expect(path.stdout.toString().trimEnd().split("\n")).toEqual([
         join(home, ".local", "share", "mise", "shims"),
-        localBin, bunBin, earlierBin, brewBin,
+        localBin,
+        bunBin,
+        earlierBin,
+        brewBin,
       ])
 
       // The Bun CI job may run without Neovim installed.
       const nvim = await toolExecutable("nvim")
       if (nvim) {
-        const result = Bun.spawnSync([
-          zsh, "-d", "-l", "-c", 'exec "$@"', "zsh",
-          nvim, "--headless", "-u", "NONE", "-i", "NONE",
-          '+lua local version = vim.fn.system({"go", "version"}); ' +
-            "assert(vim.v.shell_error == 0, version); io.write(version)",
-          "+qa!",
-        ], { env: { HOME: home, PATH: earlierBin } })
+        const result = Bun.spawnSync(
+          [
+            zsh,
+            "-d",
+            "-l",
+            "-c",
+            'exec "$@"',
+            "zsh",
+            nvim,
+            "--headless",
+            "-u",
+            "NONE",
+            "-i",
+            "NONE",
+            '+lua local version = vim.fn.system({"go", "version"}); ' +
+              "assert(vim.v.shell_error == 0, version); io.write(version)",
+            "+qa!",
+          ],
+          { env: { HOME: home, PATH: earlierBin } },
+        )
         expect(result.stderr.toString()).toBe("")
         expect(result.exitCode).toBe(0)
         expect(result.stdout.toString()).toBe("go version linuxbrew\n")
       }
 
-      const bashSource = Bun.spawnSync([
-        bash, "--noprofile", "--norc", "-c",
-        '. "$HOME/.zshenv"; command -v go',
-      ], {
-        env: { HOME: home, PATH: earlierBin, DOTFILES: dirname(zshDir) },
-      })
+      const bashSource = Bun.spawnSync(
+        [
+          bash,
+          "--noprofile",
+          "--norc",
+          "-c",
+          '. "$HOME/.zshenv"; command -v go',
+        ],
+        {
+          env: { HOME: home, PATH: earlierBin, DOTFILES: dirname(zshDir) },
+        },
+      )
       expect(bashSource.exitCode).toBe(1)
       expect(bashSource.stderr.toString()).toBe("")
-      const interactive = Bun.spawnSync([
-        zsh, "-d", "-i", "-l", "-c", "command -v go",
-      ], { env: { HOME: home, PATH: earlierBin } })
+      const interactive = Bun.spawnSync(
+        [zsh, "-d", "-i", "-l", "-c", "command -v go"],
+        { env: { HOME: home, PATH: earlierBin } },
+      )
       expect(interactive.exitCode).toBe(1)
       expect(interactive.stderr.toString()).toBe("")
 
@@ -211,15 +302,24 @@ test("a fresh noninteractive Zsh login resolves managed Bun commands", async () 
       await copyFile(join(import.meta.dir, file), join(zshDir, file))
     }
     await copyFile(join(import.meta.dir, "zshenv"), join(home, ".zshenv"))
-    await writeFile(join(bunBin, "astro-ls"), "#!/bin/sh\nexit 0\n", { mode: 0o755 })
+    await writeFile(join(bunBin, "astro-ls"), "#!/bin/sh\nexit 0\n", {
+      mode: 0o755,
+    })
     // Disable later global startup files such as macOS zprofile's path_helper.
     const shell = Bun.spawnSync(
-      ["zsh", "-d", "-l", "-c", 'command -v astro-ls && print -rl -- "$path[1]" "$path[2]"'],
+      [
+        "zsh",
+        "-d",
+        "-l",
+        "-c",
+        'command -v astro-ls && print -rl -- "$path[1]" "$path[2]"',
+      ],
       { env: { HOME: home, PATH: "/usr/bin:/bin" } },
     )
     expect(shell.exitCode).toBe(0)
     expect(shell.stdout.toString().trim().split("\n")).toEqual([
-      join(bunBin, "astro-ls"), join(home, ".local", "share", "mise", "shims"),
+      join(bunBin, "astro-ls"),
+      join(home, ".local", "share", "mise", "shims"),
       join(home, ".local", "bin"),
     ])
   } finally {

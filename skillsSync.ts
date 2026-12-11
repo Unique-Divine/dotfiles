@@ -4,8 +4,8 @@ import {
   lstat,
   mkdir,
   mkdtemp,
-  readFile,
   readdir,
+  readFile,
   readlink,
   realpath,
   rename,
@@ -539,15 +539,15 @@ const syncTeamSkillExport = async (
       diff.changed.length + diff.onlyRepo.length + diff.onlySource.length > 0
     if (diverged) {
       const line = JSON.stringify({
-          level: "warn",
-          event: "team_skill_export_diverged",
-          skill: skillExport.name,
-          ghRepo: skillExport.ghRepo,
-          source: skillExport.sourceDir,
-          destination: skillExport.destinationDir,
-          changed: diff.changed,
-          onlySource: diff.onlySource,
-          onlyRepo: diff.onlyRepo,
+        level: "warn",
+        event: "team_skill_export_diverged",
+        skill: skillExport.name,
+        ghRepo: skillExport.ghRepo,
+        source: skillExport.sourceDir,
+        destination: skillExport.destinationDir,
+        changed: diff.changed,
+        onlySource: diff.onlySource,
+        onlyRepo: diff.onlyRepo,
       })
       // Color only on a terminal so piped stderr stays plain JSONL.
       console.warn(paint(line, "warning", stderrColor()))

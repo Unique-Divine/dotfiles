@@ -1,5 +1,7 @@
 import {
-  codexConfigPath, isStringRecord, readCodexMcpServers,
+  codexConfigPath,
+  isStringRecord,
+  readCodexMcpServers,
 } from "../mcp/servers.ts"
 
 /**
@@ -29,7 +31,9 @@ export const resolveLaunchSpec = (
   baseEnv: Record<string, string | undefined>,
 ): LaunchSpec => {
   if (!Object.hasOwn(servers, name)) {
-    throw new Error(`MCP server ${name} is not defined or is disabled in the Codex config`)
+    throw new Error(
+      `MCP server ${name} is not defined or is disabled in the Codex config`,
+    )
   }
 
   const server = servers[name] as Record<string, unknown>

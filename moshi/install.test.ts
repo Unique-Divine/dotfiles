@@ -14,12 +14,12 @@ import { join } from "node:path"
 
 import {
   ensureMoshi,
-  type HostState,
   needsWork,
   parseAutoUpdate,
   parseVersion,
   planMoshi,
   releaseAsset,
+  type HostState,
 } from "./install"
 import { moshiHookPin, type MoshiPin } from "./pin"
 
@@ -56,13 +56,18 @@ test("a current binary with an active, enabled service needs nothing", () => {
 
 test("a daemon still running a replaced binary is restarted", () => {
   const plan = planMoshi(pin, host({ serviceStale: true }))
-  expect(plan).toMatchObject({ install: false, serviceInstall: false, restart: true })
+  expect(plan).toMatchObject({
+    install: false,
+    serviceInstall: false,
+    restart: true,
+  })
   expect(needsWork(plan)).toBe(true)
 })
 
 test("automatic updates are held so the daemon cannot leave the pin", () => {
   expect(planMoshi(pin, host({ autoUpdate: "auto" }))).toMatchObject({
-    install: false, holdUpdates: true,
+    install: false,
+    holdUpdates: true,
   })
   for (const autoUpdate of ["ask", "off", null]) {
     expect(planMoshi(pin, host({ autoUpdate }))).toMatchObject({
@@ -72,33 +77,57 @@ test("automatic updates are held so the daemon cannot leave the pin", () => {
 })
 
 test("a missing binary is installed and its service set up", () => {
-  const plan = planMoshi(pin, host({
-    installedVersion: null, serviceActive: false, serviceEnabled: false,
-  }))
-  expect(plan).toMatchObject({ install: true, serviceInstall: true, restart: false })
+  const plan = planMoshi(
+    pin,
+    host({
+      installedVersion: null,
+      serviceActive: false,
+      serviceEnabled: false,
+    }),
+  )
+  expect(plan).toMatchObject({
+    install: true,
+    serviceInstall: true,
+    restart: false,
+  })
 })
 
 test("a different version is replaced and the running service restarted", () => {
   for (const installedVersion of ["9.9.8", "10.0.0"]) {
     expect(planMoshi(pin, host({ installedVersion }))).toMatchObject({
-      install: true, serviceInstall: false, restart: true,
+      install: true,
+      serviceInstall: false,
+      restart: true,
     })
   }
 })
 
 test("a current binary with a stopped or disabled service needs the service", () => {
-  for (const overrides of [{ serviceActive: false }, { serviceEnabled: false }]) {
+  for (const overrides of [
+    { serviceActive: false },
+    { serviceEnabled: false },
+  ]) {
     expect(planMoshi(pin, host(overrides))).toMatchObject({
-      install: false, serviceInstall: true, restart: false,
+      install: false,
+      serviceInstall: true,
+      restart: false,
     })
   }
 })
 
 test("an upgrade under a running but disabled service enables and restarts", () => {
-  const plan = planMoshi(pin, host({
-    installedVersion: "9.9.8", serviceEnabled: false,
-  }))
-  expect(plan).toMatchObject({ install: true, serviceInstall: true, restart: true })
+  const plan = planMoshi(
+    pin,
+    host({
+      installedVersion: "9.9.8",
+      serviceEnabled: false,
+    }),
+  )
+  expect(plan).toMatchObject({
+    install: true,
+    serviceInstall: true,
+    restart: true,
+  })
 })
 
 test("macOS, Windows, other CPUs, and hosts without systemd are skipped", () => {
@@ -120,9 +149,11 @@ test("release assets and version output", () => {
   expect(parseVersion("moshi-hook v0.4.68")).toBe("0.4.68")
   expect(parseVersion("")).toBeNull()
   expect(parseVersion("something else 1.2.3")).toBeNull()
-  expect(parseAutoUpdate(
-    "auto-update: auto\nnew releases: auto (default), ask, or off\n",
-  )).toBe("auto")
+  expect(
+    parseAutoUpdate(
+      "auto-update: auto\nnew releases: auto (default), ask, or off\n",
+    ),
+  ).toBe("auto")
   expect(parseAutoUpdate("unknown setting")).toBeNull()
 })
 
@@ -186,18 +217,28 @@ async function fixture(releaseVersion = "9.9.9"): Promise<Fixture> {
   const asset = releaseAsset("linux", process.arch) ?? ""
   const release = join(home, "cdn/hook/v9.9.9")
   const payload = join(home, "payload")
-  await Promise.all([tools, release, payload].map((p) => mkdir(p, { recursive: true })))
+  await Promise.all(
+    [tools, release, payload].map((p) => mkdir(p, { recursive: true })),
+  )
   await writeFile(join(tools, "systemctl"), fakeSystemctl, { mode: 0o755 })
   await writeFile(join(payload, "moshi-hook"), fakeHook(releaseVersion), {
     mode: 0o755,
   })
   await writeFile(join(payload, "README.md"), "not installed\n")
   const archive = join(release, asset)
-  const tar = Bun.spawnSync(
-    ["tar", "-czf", archive, "-C", payload, "README.md", "moshi-hook"],
-  )
+  const tar = Bun.spawnSync([
+    "tar",
+    "-czf",
+    archive,
+    "-C",
+    payload,
+    "README.md",
+    "moshi-hook",
+  ])
   expect(tar.exitCode).toBe(0)
-  const sha = createHash("sha256").update(await readFile(archive)).digest("hex")
+  const sha = createHash("sha256")
+    .update(await readFile(archive))
+    .digest("hex")
   return {
     home,
     bin: join(home, ".local/bin"),
@@ -213,7 +254,10 @@ async function fixture(releaseVersion = "9.9.9"): Promise<Fixture> {
 
 const run = (f: Fixture, mode: "--check" | "--run", platform = "linux") =>
   ensureMoshi(mode, {
-    pin: f.pin, env: f.env, platform, log: (line) => f.lines.push(line),
+    pin: f.pin,
+    env: f.env,
+    platform,
+    log: (line) => f.lines.push(line),
   })
 
 const calls = async (f: Fixture) => {
@@ -223,81 +267,121 @@ const calls = async (f: Fixture) => {
 
 const linux = process.platform === "linux"
 
-test.skipIf(!linux)("--run installs a missing moshi-hook and its service", async () => {
-  const f = await fixture()
-  expect(await run(f, "--check")).toBe(1)
-  expect(await Bun.file(join(f.bin, "moshi-hook")).exists()).toBe(false)
-  expect(await run(f, "--run")).toBe(0)
-  expect(await readFile(join(f.bin, "moshi-hook"), "utf8")).toBe(fakeHook("9.9.9"))
-  expect(await readlink(join(f.bin, "moshi"))).toBe("moshi-hook")
-  expect(await Bun.file(join(f.bin, "README.md")).exists()).toBe(false)
-  // Updates are held before the daemon first starts. Nothing pairs the
-  // host or writes agent hook configs.
-  const expected = ["moshi-hook set auto-update ask", "moshi-hook service install"]
-  expect(await calls(f)).toEqual(expected)
-  // A second run finds nothing to do and downloads nothing.
-  await rm(join(f.home, "cdn"), { recursive: true })
-  expect(await run(f, "--check")).toBe(0)
-  expect(await run(f, "--run")).toBe(0)
-  expect(await calls(f)).toEqual(expected)
-})
-
-test.skipIf(!linux)("--run replaces another version and restarts the service", async () => {
-  const f = await fixture()
-  await mkdir(f.bin, { recursive: true })
-  await writeFile(join(f.bin, "moshi-hook"), fakeHook("9.9.8"), { mode: 0o755 })
-  await writeFile(join(f.home, "unit"), "active enabled\n")
-  await writeFile(join(f.home, "auto-update"), "off\n")
-  // A `moshi` that is not ours, here a link to another tool, is kept.
-  await symlink("/usr/bin/true", join(f.bin, "moshi"))
-  expect(await run(f, "--run")).toBe(0)
-  expect(await readFile(join(f.bin, "moshi-hook"), "utf8")).toBe(fakeHook("9.9.9"))
-  expect(await readlink(join(f.bin, "moshi"))).toBe("/usr/bin/true")
-  // The operator's `off` is kept: only `auto` is changed.
-  expect(await calls(f)).toEqual(["systemctl --user restart moshi-hook.service"])
-})
-
-test.skipIf(!linux)("--run starts the service of a current moshi-hook", async () => {
-  const f = await fixture()
-  await mkdir(f.bin, { recursive: true })
-  await writeFile(join(f.bin, "moshi-hook"), fakeHook("9.9.9"), { mode: 0o755 })
-  await rm(join(f.home, "cdn"), { recursive: true })
-  expect(await run(f, "--run")).toBe(0)
-  expect(await readlink(join(f.bin, "moshi"))).toBe("moshi-hook")
-  expect(await calls(f)).toEqual(
-    ["moshi-hook set auto-update ask", "moshi-hook service install"],
-  )
-})
-
-test.skipIf(!linux)("a wrong hash or wrong version leaves the old binary", async () => {
-  const badHash = await fixture()
-  const asset = Object.keys(badHash.pin.sha256)[0]
-  badHash.pin.sha256[asset] = "0".repeat(64)
-  const wrongVersion = await fixture("9.9.7")
-  for (const [f, message] of [
-    [badHash, "SHA-256 mismatch"], [wrongVersion, "reports version 9.9.7"],
-  ] as const) {
-    await mkdir(f.bin, { recursive: true })
-    await writeFile(join(f.bin, "moshi-hook"), fakeHook("9.9.8"), { mode: 0o755 })
-    await writeFile(join(f.home, "unit"), "active enabled\n")
-    await expect(run(f, "--run")).rejects.toThrow(message)
-    expect(await readFile(join(f.bin, "moshi-hook"), "utf8")).toBe(fakeHook("9.9.8"))
-    expect(await calls(f)).toEqual([])
-    expect((await Array.fromAsync(new Bun.Glob(".moshi-hook-*").scan({
-      cwd: f.bin, dot: true, onlyFiles: false,
-    })))).toEqual([])
-  }
-})
-
-test.skipIf(!linux)("macOS and hosts without systemd change nothing", async () => {
-  const mac = await fixture()
-  expect(await run(mac, "--run", "darwin")).toBe(0)
-  const bare = await fixture()
-  await writeFile(join(bare.home, "no-systemd"), "")
-  expect(await run(bare, "--run")).toBe(0)
-  for (const f of [mac, bare]) {
-    expect(f.lines.join("\n")).toContain("skipped")
+test.skipIf(!linux)(
+  "--run installs a missing moshi-hook and its service",
+  async () => {
+    const f = await fixture()
+    expect(await run(f, "--check")).toBe(1)
     expect(await Bun.file(join(f.bin, "moshi-hook")).exists()).toBe(false)
-    expect(await calls(f)).toEqual([])
-  }
-})
+    expect(await run(f, "--run")).toBe(0)
+    expect(await readFile(join(f.bin, "moshi-hook"), "utf8")).toBe(
+      fakeHook("9.9.9"),
+    )
+    expect(await readlink(join(f.bin, "moshi"))).toBe("moshi-hook")
+    expect(await Bun.file(join(f.bin, "README.md")).exists()).toBe(false)
+    // Updates are held before the daemon first starts. Nothing pairs the
+    // host or writes agent hook configs.
+    const expected = [
+      "moshi-hook set auto-update ask",
+      "moshi-hook service install",
+    ]
+    expect(await calls(f)).toEqual(expected)
+    // A second run finds nothing to do and downloads nothing.
+    await rm(join(f.home, "cdn"), { recursive: true })
+    expect(await run(f, "--check")).toBe(0)
+    expect(await run(f, "--run")).toBe(0)
+    expect(await calls(f)).toEqual(expected)
+  },
+)
+
+test.skipIf(!linux)(
+  "--run replaces another version and restarts the service",
+  async () => {
+    const f = await fixture()
+    await mkdir(f.bin, { recursive: true })
+    await writeFile(join(f.bin, "moshi-hook"), fakeHook("9.9.8"), {
+      mode: 0o755,
+    })
+    await writeFile(join(f.home, "unit"), "active enabled\n")
+    await writeFile(join(f.home, "auto-update"), "off\n")
+    // A `moshi` that is not ours, here a link to another tool, is kept.
+    await symlink("/usr/bin/true", join(f.bin, "moshi"))
+    expect(await run(f, "--run")).toBe(0)
+    expect(await readFile(join(f.bin, "moshi-hook"), "utf8")).toBe(
+      fakeHook("9.9.9"),
+    )
+    expect(await readlink(join(f.bin, "moshi"))).toBe("/usr/bin/true")
+    // The operator's `off` is kept: only `auto` is changed.
+    expect(await calls(f)).toEqual([
+      "systemctl --user restart moshi-hook.service",
+    ])
+  },
+)
+
+test.skipIf(!linux)(
+  "--run starts the service of a current moshi-hook",
+  async () => {
+    const f = await fixture()
+    await mkdir(f.bin, { recursive: true })
+    await writeFile(join(f.bin, "moshi-hook"), fakeHook("9.9.9"), {
+      mode: 0o755,
+    })
+    await rm(join(f.home, "cdn"), { recursive: true })
+    expect(await run(f, "--run")).toBe(0)
+    expect(await readlink(join(f.bin, "moshi"))).toBe("moshi-hook")
+    expect(await calls(f)).toEqual([
+      "moshi-hook set auto-update ask",
+      "moshi-hook service install",
+    ])
+  },
+)
+
+test.skipIf(!linux)(
+  "a wrong hash or wrong version leaves the old binary",
+  async () => {
+    const badHash = await fixture()
+    const asset = Object.keys(badHash.pin.sha256)[0]
+    badHash.pin.sha256[asset] = "0".repeat(64)
+    const wrongVersion = await fixture("9.9.7")
+    for (const [f, message] of [
+      [badHash, "SHA-256 mismatch"],
+      [wrongVersion, "reports version 9.9.7"],
+    ] as const) {
+      await mkdir(f.bin, { recursive: true })
+      await writeFile(join(f.bin, "moshi-hook"), fakeHook("9.9.8"), {
+        mode: 0o755,
+      })
+      await writeFile(join(f.home, "unit"), "active enabled\n")
+      await expect(run(f, "--run")).rejects.toThrow(message)
+      expect(await readFile(join(f.bin, "moshi-hook"), "utf8")).toBe(
+        fakeHook("9.9.8"),
+      )
+      expect(await calls(f)).toEqual([])
+      expect(
+        await Array.fromAsync(
+          new Bun.Glob(".moshi-hook-*").scan({
+            cwd: f.bin,
+            dot: true,
+            onlyFiles: false,
+          }),
+        ),
+      ).toEqual([])
+    }
+  },
+)
+
+test.skipIf(!linux)(
+  "macOS and hosts without systemd change nothing",
+  async () => {
+    const mac = await fixture()
+    expect(await run(mac, "--run", "darwin")).toBe(0)
+    const bare = await fixture()
+    await writeFile(join(bare.home, "no-systemd"), "")
+    expect(await run(bare, "--run")).toBe(0)
+    for (const f of [mac, bare]) {
+      expect(f.lines.join("\n")).toContain("skipped")
+      expect(await Bun.file(join(f.bin, "moshi-hook")).exists()).toBe(false)
+      expect(await calls(f)).toEqual([])
+    }
+  },
+)

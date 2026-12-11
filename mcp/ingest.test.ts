@@ -38,7 +38,8 @@ const withTempDir = async (
 
 const runIngest = async (args: string[]) => {
   const proc = Bun.spawn(["bun", script, ...args], {
-    stdout: "pipe", stderr: "pipe",
+    stdout: "pipe",
+    stderr: "pipe",
   })
   const [exitCode, stdout, stderr] = await Promise.all([
     proc.exited,
@@ -53,7 +54,10 @@ describe("planIngest", () => {
     const plan = planIngest(claudeServers, {})
 
     expect(plan.add).toEqual([
-      { name: "local", server: { command: "npx", args: ["srv"], env: { K: secret } } },
+      {
+        name: "local",
+        server: { command: "npx", args: ["srv"], env: { K: secret } },
+      },
       { name: "mail", server: { url: "https://mail.example.com/mcp" } },
     ])
     expect(plan.skip.map(({ name }) => name)).toEqual(["stream"])
@@ -87,14 +91,16 @@ describe("planIngest", () => {
       expect(plan.skip.map(({ name }) => name)).toEqual(["stream"])
       expect(plan.replace).toEqual([])
     }
-    expect(describeIngest(planIngest(source, codex))[0])
-      .toStartWith("! clash mail: cannot ingest (uses ${...} interpolation")
+    expect(describeIngest(planIngest(source, codex))[0]).toStartWith(
+      "! clash mail: cannot ingest (uses ${...} interpolation",
+    )
   })
 
   test("no clash when the export would leave the entry alone", () => {
     const source = {
       gh: {
-        type: "http", url: "https://gh.example.com/mcp",
+        type: "http",
+        url: "https://gh.example.com/mcp",
         headers: { Authorization: "Bearer ${GH_TOKEN}" },
       },
       off: { type: "stdio", command: "x", envFile: "/e" },
@@ -110,8 +116,9 @@ describe("planIngest", () => {
     expect(plan.clash).toEqual([])
     expect(plan.skip.map(({ name }) => name)).toEqual(["gh", "off", "other"])
     expect(plan.skip[2].reason).toContain("--force replaces it")
-    expect(planIngest(source, codex, true).replace.map(({ name }) => name))
-      .toEqual(["other"])
+    expect(
+      planIngest(source, codex, true).replace.map(({ name }) => name),
+    ).toEqual(["other"])
   })
 
   test("--force replaces transport fields and keeps Codex-only fields", () => {
@@ -130,7 +137,10 @@ describe("planIngest", () => {
 
     expect(plan.replace.map(({ name }) => name)).toEqual(["local"])
     expect((next.mcp_servers as TomlTable).local).toEqual({
-      command: "npx", args: ["srv"], env: { K: secret }, startup_timeout_sec: 9,
+      command: "npx",
+      args: ["srv"],
+      env: { K: secret },
+      startup_timeout_sec: 9,
     })
     expect(next.model).toBe("m")
   })
@@ -146,11 +156,16 @@ describe("planIngest", () => {
         },
       },
     }
-    const plan = planIngest(claudeServers, config.mcp_servers as TomlTable, true)
+    const plan = planIngest(
+      claudeServers,
+      config.mcp_servers as TomlTable,
+      true,
+    )
     const next = applyIngest(config, plan)
 
     expect((next.mcp_servers as TomlTable).mail).toEqual({
-      url: "https://mail.example.com/mcp", tool_timeout_sec: 5,
+      url: "https://mail.example.com/mcp",
+      tool_timeout_sec: 5,
     })
   })
 })
@@ -160,14 +175,24 @@ describe("mcp ingest CLI", () => {
     await withTempDir(async (dir) => {
       const claudeConfig = join(dir, "claude.json")
       const codexConfig = join(dir, "config.toml")
-      await writeFile(claudeConfig, JSON.stringify({ mcpServers: claudeServers }))
-      await writeFile(codexConfig, stringify({
-        model: "m",
-        mcp_servers: { notion: { command: "notion" } },
-      }))
+      await writeFile(
+        claudeConfig,
+        JSON.stringify({ mcpServers: claudeServers }),
+      )
+      await writeFile(
+        codexConfig,
+        stringify({
+          model: "m",
+          mcp_servers: { notion: { command: "notion" } },
+        }),
+      )
       const base = [
-        "--from", "claude", "--path", claudeConfig,
-        "--codex-config", codexConfig,
+        "--from",
+        "claude",
+        "--path",
+        claudeConfig,
+        "--codex-config",
+        codexConfig,
       ]
 
       const check = await runIngest([...base, "--check"])
@@ -185,8 +210,11 @@ describe("mcp ingest CLI", () => {
 
       const written = parse(await Bun.file(codexConfig).text())
       expect(written.model).toBe("m")
-      expect(Object.keys(written.mcp_servers as TomlTable).sort())
-        .toEqual(["local", "mail", "notion"])
+      expect(Object.keys(written.mcp_servers as TomlTable).sort()).toEqual([
+        "local",
+        "mail",
+        "notion",
+      ])
       expect((await stat(codexConfig)).mode & 0o777).toBe(0o600)
       expect((await runIngest([...base, "--check"])).exitCode).toBe(0)
 
@@ -196,8 +224,15 @@ describe("mcp ingest CLI", () => {
         claudeServers,
         { ...ctx, sourcePath: codexConfig },
       )
-      expect(exportPlan.update.map(({ name, replacesUnmanaged }) =>
-        [name, replacesUnmanaged])).toEqual([["local", true], ["notion", false]])
+      expect(
+        exportPlan.update.map(({ name, replacesUnmanaged }) => [
+          name,
+          replacesUnmanaged,
+        ]),
+      ).toEqual([
+        ["local", true],
+        ["notion", false],
+      ])
       expect(JSON.stringify(exportPlan)).not.toContain(secret)
       expect(exportPlan.add).toEqual([])
     })
@@ -207,14 +242,25 @@ describe("mcp ingest CLI", () => {
     await withTempDir(async (dir) => {
       const claudeConfig = join(dir, "claude.json")
       const codexConfig = join(dir, "config.toml")
-      await writeFile(claudeConfig, JSON.stringify({ mcpServers: claudeServers }))
-      await writeFile(codexConfig, stringify({
-        mcp_servers: { local: { command: "other" } },
-      }))
+      await writeFile(
+        claudeConfig,
+        JSON.stringify({ mcpServers: claudeServers }),
+      )
+      await writeFile(
+        codexConfig,
+        stringify({
+          mcp_servers: { local: { command: "other" } },
+        }),
+      )
 
       const result = await runIngest([
-        "--from", "claude", "--path", claudeConfig,
-        "--codex-config", codexConfig, "--run",
+        "--from",
+        "claude",
+        "--path",
+        claudeConfig,
+        "--codex-config",
+        codexConfig,
+        "--run",
       ])
 
       expect(result.exitCode).toBe(1)

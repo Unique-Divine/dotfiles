@@ -89,7 +89,8 @@ export function planMoshi(pin: MoshiPin, host: HostState): Plan {
   if (!asset) {
     return {
       kind: "skip",
-      reason: `sync manages moshi-hook on Linux x64 and arm64 only ` +
+      reason:
+        `sync manages moshi-hook on Linux x64 and arm64 only ` +
         `(this host: ${host.platform}/${host.arch})`,
     }
   }
@@ -114,11 +115,17 @@ export function planMoshi(pin: MoshiPin, host: HostState): Plan {
 }
 
 export function needsWork(plan: Plan): boolean {
-  return plan.kind === "apply" &&
+  return (
+    plan.kind === "apply" &&
     (plan.install || plan.serviceInstall || plan.restart || plan.holdUpdates)
+  )
 }
 
-export function describePlan(pin: MoshiPin, host: HostState, plan: Plan): string[] {
+export function describePlan(
+  pin: MoshiPin,
+  host: HostState,
+  plan: Plan,
+): string[] {
   if (plan.kind === "skip") return [`moshi-hook: skipped, ${plan.reason}`]
   const lines: string[] = []
   if (plan.install) {
@@ -168,7 +175,8 @@ function exec(ctx: Context, argv: string[]): Result {
   const command = argv[0].includes("/")
     ? argv[0]
     : Bun.which(argv[0], { PATH: ctx.env.PATH ?? "" })
-  if (!command) return { code: 127, stdout: "", stderr: `${argv[0]}: not found` }
+  if (!command)
+    return { code: 127, stdout: "", stderr: `${argv[0]}: not found` }
   try {
     const proc = Bun.spawnSync([command, ...argv.slice(1)], {
       env: ctx.env,
@@ -227,13 +235,16 @@ async function serviceStale(ctx: Context): Promise<boolean> {
 }
 
 export async function readHost(
-  ctx: Context, platform: string, arch: string,
+  ctx: Context,
+  platform: string,
+  arch: string,
 ): Promise<HostState> {
   const linux = platform === "linux"
   const systemdUser = linux && systemctl(ctx, "show-environment").code === 0
   const version = linux ? installedVersion(ctx, ctx.bin) : null
   const serviceActive =
-    systemdUser && systemctl(ctx, "is-active", "--quiet", serviceUnit).code === 0
+    systemdUser &&
+    systemctl(ctx, "is-active", "--quiet", serviceUnit).code === 0
   return {
     platform,
     arch,
@@ -241,7 +252,8 @@ export async function readHost(
     installedVersion: version,
     serviceActive,
     serviceEnabled:
-      systemdUser && systemctl(ctx, "is-enabled", "--quiet", serviceUnit).code === 0,
+      systemdUser &&
+      systemctl(ctx, "is-enabled", "--quiet", serviceUnit).code === 0,
     serviceStale: serviceActive && (await serviceStale(ctx)),
     autoUpdate: systemdUser && version ? autoUpdate(ctx) : null,
   }
@@ -258,16 +270,28 @@ async function installBinary(ctx: Context, asset: string): Promise<void> {
   const stage = await mkdtemp(join(ctx.binDir, ".moshi-hook-"))
   try {
     const archive = join(stage, asset)
-    const download = exec(ctx, ["curl", "-fsSL", "--retry", "2", "-o", archive, url])
+    const download = exec(ctx, [
+      "curl",
+      "-fsSL",
+      "--retry",
+      "2",
+      "-o",
+      archive,
+      url,
+    ])
     if (download.code !== 0) {
       throw new Error(
         `could not download ${url}: ${download.stderr.trim()}\n` +
-        "The vendor removes old releases; bump moshi/pin.ts if this one is gone.",
+          "The vendor removes old releases; bump moshi/pin.ts if this one is gone.",
       )
     }
-    const actual = createHash("sha256").update(await readFile(archive)).digest("hex")
+    const actual = createHash("sha256")
+      .update(await readFile(archive))
+      .digest("hex")
     if (actual !== expected) {
-      throw new Error(`SHA-256 mismatch for ${asset}: got ${actual}, pinned ${expected}`)
+      throw new Error(
+        `SHA-256 mismatch for ${asset}: got ${actual}, pinned ${expected}`,
+      )
     }
     must(ctx, ["tar", "-xzf", archive, "-C", stage, "moshi-hook"])
     const staged = join(stage, "moshi-hook")
@@ -306,11 +330,18 @@ function lingerHint(ctx: Context): void {
   } catch {
     return
   }
-  const result = exec(ctx, ["loginctl", "show-user", user, "-p", "Linger", "--value"])
+  const result = exec(ctx, [
+    "loginctl",
+    "show-user",
+    user,
+    "-p",
+    "Linger",
+    "--value",
+  ])
   if (result.code === 0 && result.stdout.trim() === "no") {
     ctx.log(
       "moshi-hook: linger is off, so the service stops at logout and does " +
-      "not start at boot. To change that: loginctl enable-linger",
+        "not start at boot. To change that: loginctl enable-linger",
     )
   }
 }
@@ -333,7 +364,9 @@ export async function ensureMoshi(
     log: options.log ?? ((line: string) => console.log(line)),
   }
   const host = await readHost(
-    ctx, options.platform ?? process.platform, options.arch ?? process.arch,
+    ctx,
+    options.platform ?? process.platform,
+    options.arch ?? process.arch,
   )
   const plan = planMoshi(ctx.pin, host)
   for (const line of describePlan(ctx.pin, host, plan)) ctx.log(line)
@@ -347,17 +380,19 @@ export async function ensureMoshi(
   await linkAlias(ctx)
   if (plan.holdUpdates || (plan.install && autoUpdate(ctx) === "auto")) {
     must(ctx, [ctx.bin, "set", "auto-update", "ask"])
-    if (!plan.holdUpdates) ctx.log("moshi-hook: set auto-update from auto to ask")
+    if (!plan.holdUpdates)
+      ctx.log("moshi-hook: set auto-update from auto to ask")
   }
   if (plan.serviceInstall) must(ctx, [ctx.bin, "service", "install"])
   if (plan.restart) must(ctx, ["systemctl", "--user", "restart", serviceUnit])
   if (systemctl(ctx, "is-active", "--quiet", serviceUnit).code !== 0) {
     throw new Error(
       `${serviceUnit} is not active. Inspect it with: ` +
-      `systemctl --user status ${serviceUnit}`,
+        `systemctl --user status ${serviceUnit}`,
     )
   }
-  if (needsWork(plan)) ctx.log(`moshi-hook: ${ctx.pin.version} installed, service active`)
+  if (needsWork(plan))
+    ctx.log(`moshi-hook: ${ctx.pin.version} installed, service active`)
   lingerHint(ctx)
   return 0
 }
@@ -371,7 +406,9 @@ if (import.meta.main) {
   try {
     process.exit(await ensureMoshi(mode))
   } catch (error) {
-    console.error(`moshi-hook: ${error instanceof Error ? error.message : error}`)
+    console.error(
+      `moshi-hook: ${error instanceof Error ? error.message : error}`,
+    )
     console.error(repair)
     process.exit(1)
   }

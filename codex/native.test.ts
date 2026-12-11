@@ -1,5 +1,12 @@
 import { afterEach, expect, test } from "bun:test"
-import { mkdtemp, mkdir, readFile, rm, symlink, writeFile } from "node:fs/promises"
+import {
+  mkdir,
+  mkdtemp,
+  readFile,
+  rm,
+  symlink,
+  writeFile,
+} from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 
@@ -67,7 +74,7 @@ test("--run installs a missing codex with the installer, non-interactively", asy
 })
 
 test("--run leaves a working codex alone", async () => {
-  const f = await fixture("echo ran > \"$HOME/installer.log\"\n")
+  const f = await fixture('echo ran > "$HOME/installer.log"\n')
   await writeFile(join(f.bin, "codex"), "#!/bin/sh\necho codex-cli 1.0.0\n", {
     mode: 0o755,
   })
@@ -80,7 +87,8 @@ test("--check requires Codex on PATH even when --run can install it", async () =
   const f = await fixture(workingInstaller)
   const pathWithoutLauncher = "/usr/bin:/bin"
   expect(await run(f, "--run", pathWithoutLauncher)).toEqual({
-    code: 0, stderr: "",
+    code: 0,
+    stderr: "",
   })
   const hidden = await run(f, "--check", pathWithoutLauncher)
   expect(hidden.code).toBe(1)

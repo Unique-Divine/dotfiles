@@ -1,8 +1,15 @@
+import { constants } from "node:fs"
+import {
+  access,
+  mkdir,
+  readFile,
+  rename,
+  rm,
+  writeFile,
+} from "node:fs/promises"
+import { join, resolve } from "node:path"
 import { bash } from "@uniquedivine/bash"
 import { parse, type TomlTable } from "smol-toml"
-import { access, mkdir, readFile, rename, rm, writeFile } from "node:fs/promises"
-import { constants } from "node:fs"
-import { join, resolve } from "node:path"
 
 import { claudePaths, stringify } from "../claude/config"
 import { serialize as serializeCodexConfig } from "../codex/config"
@@ -18,58 +25,75 @@ export interface Harness {
 }
 
 export const harnesses: Harness[] = [
-  { name: "codex", commands: ["codex"], homeVariable: "CODEX_HOME",
-    directory: ".codex", script: "herdr-agent-state.sh",
-    config: "hooks.json", event: "SessionStart" },
-  { name: "claude", commands: ["claude"], homeVariable: "CLAUDE_CONFIG_DIR",
-    directory: ".claude", script: "hooks/herdr-agent-state.sh",
-    config: "settings.json", event: "SessionStart" },
-  { name: "cursor", commands: ["cursor-agent", "agent"],
-    homeVariable: "CURSOR_CONFIG_DIR", directory: ".cursor",
-    script: "herdr-agent-state.sh", config: "hooks.json",
-    event: "sessionStart" },
+  {
+    name: "codex",
+    commands: ["codex"],
+    homeVariable: "CODEX_HOME",
+    directory: ".codex",
+    script: "herdr-agent-state.sh",
+    config: "hooks.json",
+    event: "SessionStart",
+  },
+  {
+    name: "claude",
+    commands: ["claude"],
+    homeVariable: "CLAUDE_CONFIG_DIR",
+    directory: ".claude",
+    script: "hooks/herdr-agent-state.sh",
+    config: "settings.json",
+    event: "SessionStart",
+  },
+  {
+    name: "cursor",
+    commands: ["cursor-agent", "agent"],
+    homeVariable: "CURSOR_CONFIG_DIR",
+    directory: ".cursor",
+    script: "herdr-agent-state.sh",
+    config: "hooks.json",
+    event: "sessionStart",
+  },
 ]
 
 export type Environment = Record<string, string | undefined>
 type JsonObject = Record<string, unknown>
-const quote = (value: string): string =>
-  `'${value.replaceAll("'", "'\"'\"'")}'`
+const quote = (value: string): string => `'${value.replaceAll("'", "'\"'\"'")}'`
 
-export function configDirectory(
-  harness: Harness, env: Environment,
-): string {
+export function configDirectory(harness: Harness, env: Environment): string {
   if (harness.name === "claude") return claudePaths(env).directory
   if (!env.HOME) throw new Error("HOME is required")
   const value = env[harness.homeVariable] || join(env.HOME, harness.directory)
-  return resolve(value.startsWith("~")
-    ? join(env.HOME, value.slice(1)) : value)
+  return resolve(value.startsWith("~") ? join(env.HOME, value.slice(1)) : value)
 }
 
 export function missingTools(env: Environment): string[] {
   return [["herdr"], ...harnesses.map((harness) => harness.commands)]
-    .filter((commands) => !commands.some((name) =>
-      Bun.which(name, { PATH: env.PATH ?? "" })))
+    .filter(
+      (commands) =>
+        !commands.some((name) => Bun.which(name, { PATH: env.PATH ?? "" })),
+    )
     .map((commands) => commands.join(" or "))
 }
 
 async function run(args: string[], env: Environment): Promise<string> {
   const keys = ["HOME", "PATH", ...harnesses.map((h) => h.homeVariable)]
   const unset = keys.flatMap((key) => ["-u", key])
-  const values = keys.filter((key) => env[key] !== undefined)
+  const values = keys
+    .filter((key) => env[key] !== undefined)
     .map((key) => {
       // Give Herdr the same absolute Claude root used by config and MCP reads.
-      const value = key === "CLAUDE_CONFIG_DIR" && env[key]
-        ? claudePaths(env).directory : env[key]
+      const value =
+        key === "CLAUDE_CONFIG_DIR" && env[key]
+          ? claudePaths(env).directory
+          : env[key]
       return `${key}=${value}`
     })
-  const command = ["env", ...unset, ...values, ...args]
-    .map(quote).join(" ")
+  const command = ["env", ...unset, ...values, ...args].map(quote).join(" ")
   const result = await bash(`${command} 2>&1`)
   if (result.exitCode !== 0) {
     // Installer diagnostics may contain configuration excerpts. Keep only the
     // operation and exit code, never subprocess output from private files.
-    const operation = args[0] === "herdr"
-      ? args.slice(0, 4).join(" ") : "hook syntax check"
+    const operation =
+      args[0] === "herdr" ? args.slice(0, 4).join(" ") : "hook syntax check"
     throw new Error(`${operation} failed with exit ${result.exitCode}`)
   }
   return result.stdout
@@ -92,7 +116,8 @@ function object(value: unknown, label: string): JsonObject {
 }
 
 export async function readConfig(
-  harness: Harness, env: Environment,
+  harness: Harness,
+  env: Environment,
 ): Promise<JsonObject | undefined> {
   const path = join(configDirectory(harness, env), harness.config)
   const text = await optionalText(path)
@@ -115,7 +140,9 @@ export async function readConfig(
 }
 
 export function registered(
-  harness: Harness, config: JsonObject, script: string,
+  harness: Harness,
+  config: JsonObject,
+  script: string,
 ): boolean {
   if (config.disableAllHooks === true) return false
   if (harness.name === "cursor" && config.version !== 1) return false
@@ -135,13 +162,18 @@ export function registered(
         if (!["startup", "resume"].every((source) => matcher.test(source))) {
           return false
         }
-      } catch { return false }
+      } catch {
+        return false
+      }
     }
-    return Array.isArray(value.hooks) && value.hooks.some((hook: unknown) => {
-      if (!hook || typeof hook !== "object") return false
-      const command = hook as JsonObject
-      return command.type === "command" && command.command === expected
-    })
+    return (
+      Array.isArray(value.hooks) &&
+      value.hooks.some((hook: unknown) => {
+        if (!hook || typeof hook !== "object") return false
+        const command = hook as JsonObject
+        return command.type === "command" && command.command === expected
+      })
+    )
   })
 }
 
@@ -174,25 +206,29 @@ export async function readCodexConfig(
 export function enableCodexHooks(config: JsonObject): JsonObject {
   const features = object(config.features ?? {}, "Codex features")
   const profiles = object(config.profiles ?? {}, "Codex profiles")
-  const selected = typeof config.profile === "string"
-    ? config.profile : undefined
-  const profile = selected && profiles[selected] !== undefined
-    ? object(profiles[selected], "Selected Codex profile") : undefined
+  const selected =
+    typeof config.profile === "string" ? config.profile : undefined
+  const profile =
+    selected && profiles[selected] !== undefined
+      ? object(profiles[selected], "Selected Codex profile")
+      : undefined
   const overrides = object(profile?.features ?? {}, "Codex profile features")
   const repairProfile = selected !== undefined && overrides.hooks === false
   if (features.hooks === true && !repairProfile) return config
   return {
     ...config,
     features: { ...features, hooks: true },
-    ...(repairProfile ? {
-      profiles: {
-        ...profiles,
-        [selected!]: {
-          ...profile,
-          features: { ...overrides, hooks: true },
-        },
-      },
-    } : {}),
+    ...(repairProfile
+      ? {
+          profiles: {
+            ...profiles,
+            [selected!]: {
+              ...profile,
+              features: { ...overrides, hooks: true },
+            },
+          },
+        }
+      : {}),
   }
 }
 
@@ -202,14 +238,15 @@ export async function repairCodexHooks(env: Environment): Promise<void> {
   const config = enableCodexHooks(file.config)
   if (config === file.config) return
   let nextText: string
-  try { nextText = serializeCodexConfig(config as TomlTable) }
-  catch {
+  try {
+    nextText = serializeCodexConfig(config as TomlTable)
+  } catch {
     throw new Error(`Unable to serialize TOML configuration at ${file.path}`)
   }
   const temporary = `${file.path}.${crypto.randomUUID()}.tmp`
   try {
     await writeFile(temporary, nextText, { mode: 0o600, flag: "wx" })
-    if (await readFile(file.path, "utf8") !== file.text) {
+    if ((await readFile(file.path, "utf8")) !== file.text) {
       throw new Error("Codex configuration changed during repair; rerun setup")
     }
     await rename(temporary, file.path)
@@ -223,8 +260,8 @@ async function codexEnabled(env: Environment): Promise<boolean> {
   if (!config) return false
   const features = config.features as JsonObject | undefined
   const profiles = config.profiles as Record<string, JsonObject> | undefined
-  const profile = typeof config.profile === "string"
-    ? profiles?.[config.profile] : undefined
+  const profile =
+    typeof config.profile === "string" ? profiles?.[config.profile] : undefined
   const overrides = profile?.features as JsonObject | undefined
   return features?.hooks === true && overrides?.hooks !== false
 }
@@ -232,32 +269,44 @@ async function codexEnabled(env: Environment): Promise<boolean> {
 export async function checkIntegrations(
   env: Environment = process.env,
 ): Promise<string[]> {
-  const problems = missingTools(env).map((tool) =>
-    `Missing required CLI: ${tool}. Install it and rerun just sync.`)
+  const problems = missingTools(env).map(
+    (tool) => `Missing required CLI: ${tool}. Install it and rerun just sync.`,
+  )
   const hasHerdr = !!Bun.which("herdr", { PATH: env.PATH ?? "" })
   let status = ""
   if (hasHerdr) {
-    try { status = await run(["herdr", "integration", "status"], env) }
-    catch (error) { problems.push(String(error)) }
+    try {
+      status = await run(["herdr", "integration", "status"], env)
+    } catch (error) {
+      problems.push(String(error))
+    }
   }
   for (const harness of harnesses) {
     try {
       const directory = configDirectory(harness, env)
       const script = join(directory, harness.script)
       const config = await readConfig(harness, env)
-      if (!new RegExp(`^${harness.name}: current \\(v\\d+\\) \\(`, "m")
-        .test(status)) throw new Error("hook is missing or not current")
+      if (
+        !new RegExp(`^${harness.name}: current \\(v\\d+\\) \\(`, "m").test(
+          status,
+        )
+      )
+        throw new Error("hook is missing or not current")
       await access(script, constants.R_OK)
       await run(["bash", "-n", script], env)
       if (!config || !registered(harness, config, script)) {
         throw new Error("session-start hook is not correctly registered")
       }
-      if (harness.name === "codex" && !await codexEnabled(env)) {
-        throw new Error("Codex features.hooks must be enabled, including profile")
+      if (harness.name === "codex" && !(await codexEnabled(env))) {
+        throw new Error(
+          "Codex features.hooks must be enabled, including profile",
+        )
       }
     } catch (error) {
-      problems.push(`${harness.name}: ${String(error)}. ` +
-        "Repair: just herdr-integrations")
+      problems.push(
+        `${harness.name}: ${String(error)}. ` +
+          "Repair: just herdr-integrations",
+      )
     }
   }
   return problems
@@ -267,7 +316,8 @@ export async function installIntegrations(
   env: Environment = process.env,
 ): Promise<void> {
   const missing = missingTools(env)
-  if (missing.length) throw new Error(`Missing required CLI: ${missing.join(", ")}`)
+  if (missing.length)
+    throw new Error(`Missing required CLI: ${missing.join(", ")}`)
   // Parse every configuration before any installer can write to it.
   for (const harness of harnesses) await readConfig(harness, env)
   await codexEnabled(env)
@@ -282,7 +332,7 @@ export async function installIntegrations(
       if (config) {
         const path = join(configDirectory(harness, env), harness.config)
         const formatted = stringify(config as Parameters<typeof stringify>[0])
-        if (await readFile(path, "utf8") !== formatted) {
+        if ((await readFile(path, "utf8")) !== formatted) {
           await writeFile(path, formatted)
         }
       }

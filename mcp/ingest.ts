@@ -2,15 +2,20 @@ import { resolve } from "node:path"
 import { Command } from "commander"
 import { parse, type TomlTable } from "smol-toml"
 
+import { claudeConfigPath, readClaudeUserMcpServers } from "../claude/mcp.ts"
 import { serialize } from "../codex/config.ts"
 import { changedKeyPaths, formatKeyChanges } from "../configDiff.ts"
-import { readClaudeUserMcpServers, claudeConfigPath } from "../claude/mcp.ts"
 import { cursorMcpConfigPath, readCursorMcpFile } from "../cursor/mcp.ts"
 import { sameEntry, writePrivateFile } from "./plan.ts"
 import {
-  codexConfigPath, isExported, isLauncherEntry, isRecord, jsonToCodex,
+  codexConfigPath,
+  isExported,
+  isLauncherEntry,
+  isRecord,
+  jsonToCodex,
   transportFields,
-  transportView, type McpServer,
+  transportView,
+  type McpServer,
 } from "./servers.ts"
 
 /**
@@ -49,7 +54,9 @@ export const planIngest = (
     const existing = codexServers[name]
     // A clash matters only when the export would overwrite the entry. A
     // disabled or unexportable Codex server leaves it alone.
-    const exported = isRecord(existing) && existing.enabled !== false &&
+    const exported =
+      isRecord(existing) &&
+      existing.enabled !== false &&
       isExported(existing, source)
 
     if (!mapped.ok) {
@@ -59,7 +66,8 @@ export const planIngest = (
         // Codex holds the name, so the export would replace this entry.
         plan.clash.push({
           name,
-          reason: `cannot ingest (${mapped.reason}); rename it or move it ` +
+          reason:
+            `cannot ingest (${mapped.reason}); rename it or move it ` +
             "to Codex by hand",
         })
       }
@@ -68,12 +76,15 @@ export const planIngest = (
 
     if (existing === undefined) {
       plan.add.push({ name, server: mapped.entry })
-    } else if (!isRecord(existing) ||
-      !sameEntry(transportView(existing), mapped.entry)) {
+    } else if (
+      !isRecord(existing) ||
+      !sameEntry(transportView(existing), mapped.entry)
+    ) {
       if (!exported && !force) {
         plan.skip.push({
           name,
-          reason: "Codex has a different server under this name that the " +
+          reason:
+            "Codex has a different server under this name that the " +
             "export skips; --force replaces it",
         })
       } else if (force) {
@@ -94,10 +105,7 @@ export const ingestHasChanges = (plan: IngestPlan): boolean =>
   plan.add.length + plan.replace.length > 0
 
 /** Returns the Codex config with planned servers written in. */
-export const applyIngest = (
-  config: TomlTable,
-  plan: IngestPlan,
-): TomlTable => {
+export const applyIngest = (config: TomlTable, plan: IngestPlan): TomlTable => {
   const servers: TomlTable = isRecord(config.mcp_servers)
     ? { ...(config.mcp_servers as TomlTable) }
     : {}
@@ -107,10 +115,12 @@ export const applyIngest = (
   }
 
   for (const { name, server } of plan.replace) {
-    const existing = isRecord(servers[name]) ? servers[name] as TomlTable : {}
-    const kept = Object.fromEntries(Object.entries(existing).filter(
-      ([key]) => !(transportFields as readonly string[]).includes(key),
-    )) as TomlTable
+    const existing = isRecord(servers[name]) ? (servers[name] as TomlTable) : {}
+    const kept = Object.fromEntries(
+      Object.entries(existing).filter(
+        ([key]) => !(transportFields as readonly string[]).includes(key),
+      ),
+    ) as TomlTable
     servers[name] = { ...kept, ...(server as TomlTable) }
   }
 
@@ -185,7 +195,8 @@ export const createProgram = (): Command => {
       }
 
       const source: IngestSource = options.from
-      const sourcePath = options.path ??
+      const sourcePath =
+        options.path ??
         (source === "claude" ? claudeConfigPath() : cursorMcpConfigPath())
       const codexPath = resolve(options.codexConfig ?? codexConfigPath())
       const sourceServers = await readSourceServers(source, sourcePath)
@@ -194,23 +205,32 @@ export const createProgram = (): Command => {
         ? codex.config.mcp_servers
         : {}
       const plan = planIngest(
-        sourceServers, codexServers, options.force, source,
+        sourceServers,
+        codexServers,
+        options.force,
+        source,
       )
       const next = applyIngest(codex.config, plan)
 
       if (!options.quiet || !options.run) {
-        console.log(ingestHasChanges(plan)
-          ? `Servers to copy from ${source} into ${codexPath}:`
-          : `Codex already has every ${source} server it can hold`)
+        console.log(
+          ingestHasChanges(plan)
+            ? `Servers to copy from ${source} into ${codexPath}:`
+            : `Codex already has every ${source} server it can hold`,
+        )
 
         for (const line of describeIngest(plan)) console.log(line)
 
         if (ingestHasChanges(plan)) {
           // Key paths only: the new servers can carry tokens.
-          process.stdout.write(formatKeyChanges(changedKeyPaths(
-            { mcp_servers: codexServers },
-            { mcp_servers: next.mcp_servers as TomlTable },
-          )))
+          process.stdout.write(
+            formatKeyChanges(
+              changedKeyPaths(
+                { mcp_servers: codexServers },
+                { mcp_servers: next.mcp_servers as TomlTable },
+              ),
+            ),
+          )
         }
       }
 
@@ -230,8 +250,10 @@ export const createProgram = (): Command => {
       if (plan.clash.length > 0) {
         // Fail so `just mcp-ingest` stops before an export overwrites the
         // clashing entries in the source tool.
-        console.error(`${plan.clash.length} clashing server(s) were not ` +
-          "ingested. See the ! clash lines above.")
+        console.error(
+          `${plan.clash.length} clashing server(s) were not ` +
+            "ingested. See the ! clash lines above.",
+        )
         process.exitCode = 1
       }
     })

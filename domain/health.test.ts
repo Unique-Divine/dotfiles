@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
+import fixture from "./fixtures/rdap-uniquedivine.com.json"
 import {
   AUTO_RENEW_NOTE,
   buildDnsRecords,
@@ -23,7 +24,6 @@ import {
   type RdapDomain,
   type Registration,
 } from "./health"
-import fixture from "./fixtures/rdap-uniquedivine.com.json"
 
 // Real RDAP response from rdap.verisign.com, captured 2026-11-08.
 const rdap = fixture as unknown as RdapDomain
@@ -88,12 +88,15 @@ describe("checkRegistration", () => {
   })
 
   test("expiry thresholds: warn under 180 days, fail under 60", () => {
-    expect(checkRegistration(registration({ daysUntilExpiry: 180 })))
-      .toEqual([])
-    expect(checkRegistration(registration({ daysUntilExpiry: 179 })))
-      .toEqual([{ level: "warn", message: "expires in 179 days" }])
-    expect(checkRegistration(registration({ daysUntilExpiry: 59 })))
-      .toEqual([{ level: "fail", message: "expires in 59 days" }])
+    expect(checkRegistration(registration({ daysUntilExpiry: 180 }))).toEqual(
+      [],
+    )
+    expect(checkRegistration(registration({ daysUntilExpiry: 179 }))).toEqual([
+      { level: "warn", message: "expires in 179 days" },
+    ])
+    expect(checkRegistration(registration({ daysUntilExpiry: 59 }))).toEqual([
+      { level: "fail", message: "expires in 59 days" },
+    ])
   })
 
   test("missing lock flags", () => {
@@ -143,10 +146,7 @@ describe("TXT and dig parsing", () => {
 
   test("parseDigShort drops blanks and comments", () => {
     const out = "ns-cloud-a2.googledomains.com.\n\n;; timeout\nx.\n"
-    expect(parseDigShort(out)).toEqual([
-      "ns-cloud-a2.googledomains.com.",
-      "x.",
-    ])
+    expect(parseDigShort(out)).toEqual(["ns-cloud-a2.googledomains.com.", "x."])
   })
 
   test("buildDnsRecords filters SPF and DMARC from TXT answers", () => {
@@ -173,10 +173,7 @@ describe("RDAP bootstrap", () => {
       [["com", "net"], ["https://rdap.verisign.com/com/v1/"]],
       [
         ["io"],
-        [
-          "http://rdap.example/",
-          "https://rdap.identitydigital.services/rdap/",
-        ],
+        ["http://rdap.example/", "https://rdap.identitydigital.services/rdap/"],
       ],
     ],
   }

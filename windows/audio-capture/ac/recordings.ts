@@ -6,14 +6,26 @@
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs"
 import { basename, join } from "node:path"
 import { parse as parseToml } from "smol-toml"
+
 import {
-  factsByOutputPath, readLog, sessionFacts, winPathKey, type SessionFacts,
+  factsByOutputPath,
+  readLog,
+  sessionFacts,
+  winPathKey,
+  type SessionFacts,
 } from "./log"
 import { readSidecar, sidecarPath, type Sidecar } from "./sidecar"
 import type { WinSystem } from "./system"
 import {
-  DEFAULT_DIR, DEFAULT_NAME, expandDates, expandFolders, folderTokens,
-  parseNameTime, splitDir, templateMatcher, type OutputTemplates,
+  DEFAULT_DIR,
+  DEFAULT_NAME,
+  expandDates,
+  expandFolders,
+  folderTokens,
+  parseNameTime,
+  splitDir,
+  templateMatcher,
+  type OutputTemplates,
 } from "./templates"
 
 export type Warn = (message: string) => void
@@ -32,14 +44,19 @@ export interface Context {
 }
 
 /** Reads `[output] dir` and `name` from config text; defaults otherwise. */
-export const parseTemplates = (text: string | null, warn: Warn): OutputTemplates => {
+export const parseTemplates = (
+  text: string | null,
+  warn: Warn,
+): OutputTemplates => {
   const templates = { dir: DEFAULT_DIR, name: DEFAULT_NAME }
   if (text === null) return templates
   try {
     const config = parseToml(text) as { output?: Record<string, unknown> }
     const output = config.output ?? {}
-    if (typeof output.dir === "string" && output.dir !== "") templates.dir = output.dir
-    if (typeof output.name === "string" && output.name !== "") templates.name = output.name
+    if (typeof output.dir === "string" && output.dir !== "")
+      templates.dir = output.dir
+    if (typeof output.name === "string" && output.name !== "")
+      templates.name = output.name
   } catch (error) {
     warn(`config.toml: ${(error as Error).message}; using default output paths`)
   }
@@ -71,7 +88,10 @@ export const loadContext = (system: WinSystem, warn: Warn): Context => {
   }
   let root: Context["root"] = null
   try {
-    const rootWin = expandFolders(splitDir(templates.dir).root.join("\\"), folders)
+    const rootWin = expandFolders(
+      splitDir(templates.dir).root.join("\\"),
+      folders,
+    )
     const rootWsl = system.toWsl(rootWin)
     system.addPair({ win: rootWin, wsl: rootWsl })
     root = { win: rootWin, wsl: rootWsl }
@@ -85,13 +105,21 @@ export const loadContext = (system: WinSystem, warn: Warn): Context => {
 export const outputDirFor = (ctx: Context, date: Date): string | null => {
   if (!ctx.root) return null
   const { dated } = splitDir(ctx.templates.dir)
-  return join(ctx.root.wsl, ...dated.map((segment) => expandDates(segment, date)))
+  return join(
+    ctx.root.wsl,
+    ...dated.map((segment) => expandDates(segment, date)),
+  )
 }
 
 /** Files that fit the dir and name templates under the root. */
-export const scanFiles = (rootWsl: string, templates: OutputTemplates): string[] => {
+export const scanFiles = (
+  rootWsl: string,
+  templates: OutputTemplates,
+): string[] => {
   const { dated } = splitDir(templates.dir)
-  const nameMatcher = templateMatcher(templates.name, { collisionSuffix: true }).regex
+  const nameMatcher = templateMatcher(templates.name, {
+    collisionSuffix: true,
+  }).regex
   let dirs = [rootWsl]
   for (const segment of dated) {
     const matcher = templateMatcher(segment).regex
@@ -162,7 +190,8 @@ export const describe = (
     ctx.warn(sidecarError)
   }
   const fromName = parseNameTime(name, ctx.templates.name)
-  const time = fromName ?? (facts?.started ? new Date(facts.started) : stat.mtime)
+  const time =
+    fromName ?? (facts?.started ? new Date(facts.started) : stat.mtime)
   return {
     recording: {
       name,
@@ -191,8 +220,10 @@ export const listRecordings = (ctx: Context): RecordingDetail[] => {
   const logsDir = join(ctx.stateDir, "logs")
   const byPath = factsByOutputPath(sessionFacts(readLog(logsDir)))
   if (!existsSync(join(logsDir, "audio-capture.jsonl"))) {
-    ctx.warn(`no log at ${join(logsDir, "audio-capture.jsonl")}; ` +
-      "durations, mics, and sessions are unknown")
+    ctx.warn(
+      `no log at ${join(logsDir, "audio-capture.jsonl")}; ` +
+        "durations, mics, and sessions are unknown",
+    )
   }
 
   const paths = new Set<string>()
@@ -216,15 +247,25 @@ export const listRecordings = (ctx: Context): RecordingDetail[] => {
   return [...paths]
     .map((path) => {
       const winPath = ctx.system.toWin(path)
-      return describe(ctx, path, byPath.get(winPathKey(winPath)) ?? null, winPath)
+      return describe(
+        ctx,
+        path,
+        byPath.get(winPathKey(winPath)) ?? null,
+        winPath,
+      )
     })
-    .sort((a, b) =>
-      b.recording.time.localeCompare(a.recording.time) ||
-      b.recording.name.localeCompare(a.recording.name))
+    .sort(
+      (a, b) =>
+        b.recording.time.localeCompare(a.recording.time) ||
+        b.recording.name.localeCompare(a.recording.name),
+    )
 }
 
 const DURATION_UNITS: Record<string, number> = {
-  m: 60_000, h: 3_600_000, d: 86_400_000, w: 7 * 86_400_000,
+  m: 60_000,
+  h: 3_600_000,
+  d: 86_400_000,
+  w: 7 * 86_400_000,
 }
 
 /**
@@ -234,8 +275,10 @@ const DURATION_UNITS: Record<string, number> = {
 export const parseSince = (value: string, now: Date): Date => {
   const relative = /^(\d+)([mhdw])$/.exec(value.trim())
   if (relative) {
-    return new Date(now.getTime() - Number(relative[1]) *
-      (DURATION_UNITS[relative[2] ?? "d"] ?? 0))
+    return new Date(
+      now.getTime() -
+        Number(relative[1]) * (DURATION_UNITS[relative[2] ?? "d"] ?? 0),
+    )
   }
   const date = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value.trim())
   if (date) {
@@ -275,12 +318,16 @@ export const resolveId = (
     if (found) return found
     throw new Error(`not a known recording: ${id}`)
   }
-  const exact = recordings.filter((r) =>
-    r.recording.name === id || r.recording.name.replace(/\.[^.]+$/, "") === id)
+  const exact = recordings.filter(
+    (r) =>
+      r.recording.name === id ||
+      r.recording.name.replace(/\.[^.]+$/, "") === id,
+  )
   if (exact.length === 1 && exact[0]) return exact[0]
   const matches = recordings.filter((r) => r.recording.name.startsWith(id))
   if (matches.length === 1 && matches[0]) return matches[0]
-  if (matches.length === 0) throw new Error(`no recording matches ${JSON.stringify(id)}`)
+  if (matches.length === 0)
+    throw new Error(`no recording matches ${JSON.stringify(id)}`)
   const names = matches.map((r) => `  ${r.recording.name}`).join("\n")
   throw new Error(
     `${JSON.stringify(id)} matches ${matches.length} recordings:\n${names}`,

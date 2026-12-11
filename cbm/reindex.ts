@@ -16,12 +16,21 @@
  */
 import { spawn } from "node:child_process"
 import {
-  closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync,
-  readlinkSync, realpathSync, renameSync, writeFileSync,
+  closeSync,
+  existsSync,
+  mkdirSync,
+  openSync,
+  readdirSync,
+  readFileSync,
+  readlinkSync,
+  realpathSync,
+  renameSync,
+  writeFileSync,
 } from "node:fs"
 import { homedir } from "node:os"
 import { basename, delimiter, join } from "node:path"
 import { Command as Program } from "commander"
+
 import { manifestDirs } from "./repos"
 
 /** Repos to index, from the manifest that `cbm/repos.ts` manages. */
@@ -108,19 +117,22 @@ export function readOutcome(cmd: Command, result: RunResult): Outcome {
       const text = String(envelope.content?.[0]?.text ?? "tool error")
       return { ok: false, retry: /abort/i.test(text), reason: text }
     }
-    body = envelope.structuredContent ?? JSON.parse(
-      envelope.content?.[0]?.text ?? "{}")
+    body =
+      envelope.structuredContent ??
+      JSON.parse(envelope.content?.[0]?.text ?? "{}")
   } catch {
-    const reason = (result.stderr || result.stdout).trim().slice(0, 300) ||
+    const reason =
+      (result.stderr || result.stdout).trim().slice(0, 300) ||
       `exit ${result.exitCode}`
     return { ok: false, retry: /abort/i.test(reason), reason }
   }
   const status = String(body.status ?? "")
   const wanted = cmd.kind === "index" ? "indexed" : "success"
   if (result.exitCode === 0 && status === wanted) {
-    const summary = cmd.kind === "index"
-      ? `${body.nodes} nodes, ${body.edges} edges`
-      : `${body.total_cross_edges} cross-repo edges`
+    const summary =
+      cmd.kind === "index"
+        ? `${body.nodes} nodes, ${body.edges} edges`
+        : `${body.total_cross_edges} cross-repo edges`
     return { ok: true, summary }
   }
   const reason = `status ${status || "missing"}, exit ${result.exitCode}`
@@ -134,18 +146,24 @@ export type Runner = (cmd: Command) => Promise<RunResult>
  * lock's descriptor as fd 3, so the lock stays held until the indexer exits
  * even if this process dies first.
  */
-export const spawnRunner = (lockFd?: number): Runner => async (cmd) => {
-  const proc = Bun.spawn(cmd.argv, {
-    stdio: [new Blob([cmd.input]), "pipe", "pipe",
-      ...(lockFd === undefined ? [] : [lockFd])],
-  })
-  const [stdout, stderr, exitCode] = await Promise.all([
-    new Response(proc.stdout).text(),
-    new Response(proc.stderr).text(),
-    proc.exited,
-  ])
-  return { exitCode, stdout, stderr }
-}
+export const spawnRunner =
+  (lockFd?: number): Runner =>
+  async (cmd) => {
+    const proc = Bun.spawn(cmd.argv, {
+      stdio: [
+        new Blob([cmd.input]),
+        "pipe",
+        "pipe",
+        ...(lockFd === undefined ? [] : [lockFd]),
+      ],
+    })
+    const [stdout, stderr, exitCode] = await Promise.all([
+      new Response(proc.stdout).text(),
+      new Response(proc.stderr).text(),
+      proc.exited,
+    ])
+    return { exitCode, stdout, stderr }
+  }
 
 export interface ExecuteOptions {
   run: Runner
@@ -162,7 +180,8 @@ export interface ExecuteOptions {
  * continue; the returned list names every repo that failed.
  */
 export async function execute(
-  plan: Plan, opts: ExecuteOptions,
+  plan: Plan,
+  opts: ExecuteOptions,
 ): Promise<string[]> {
   const failed = new Set<string>()
   for (const cmd of plan.commands) {
@@ -192,8 +211,10 @@ export async function execute(
 
 /** Where runs keep their lock, status, and log. */
 export function stateDir(env: Record<string, string | undefined>): string {
-  return join(env.XDG_CACHE_HOME || join(env.HOME || homedir(), ".cache"),
-    "cbm-reindex")
+  return join(
+    env.XDG_CACHE_HOME || join(env.HOME || homedir(), ".cache"),
+    "cbm-reindex",
+  )
 }
 
 /**
@@ -244,20 +265,28 @@ export function readStatus(dir: string): Status | undefined {
  * lock (see `underLock`). Returns 0, or 1 when a repo failed.
  */
 export async function runPlan(
-  plan: Plan, dir: string, opts: ExecuteOptions,
-  pid = process.pid, now = () => new Date().toISOString(),
+  plan: Plan,
+  dir: string,
+  opts: ExecuteOptions,
+  pid = process.pid,
+  now = () => new Date().toISOString(),
 ): Promise<number> {
   const status: Status = {
-    pid, started: now(), ended: null, exitCode: null,
-    missing: plan.missing, repos: {},
+    pid,
+    started: now(),
+    ended: null,
+    exitCode: null,
+    missing: plan.missing,
+    repos: {},
   }
   try {
     writeStatus(dir, status)
     const failed = await execute(plan, {
       ...opts,
       record: (cmd, outcome) => {
-        const entry = status.repos[cmd.repo] ??= {}
-        entry[cmd.kind] = outcome.ok ? outcome.summary
+        const entry = (status.repos[cmd.repo] ??= {})
+        entry[cmd.kind] = outcome.ok
+          ? outcome.summary
           : `failed: ${outcome.reason}`
         writeStatus(dir, status)
       },
@@ -327,7 +356,9 @@ export function isLocked(dir: string): boolean {
  * the `isLocked` check, `flock -n` lets only one of them run.
  */
 export function launchBackground(
-  dir: string, argv: string[], spawner: Spawner = detachedSpawner,
+  dir: string,
+  argv: string[],
+  spawner: Spawner = detachedSpawner,
   locked: (dir: string) => boolean = isLocked,
 ): Launch {
   if (locked(dir)) {
@@ -345,27 +376,34 @@ export function launchBackground(
 }
 
 export function formatStatus(
-  status: Status | undefined, running: boolean,
+  status: Status | undefined,
+  running: boolean,
 ): string {
   if (!status) return "cbm-reindex has not run yet"
-  const state = status.ended === null
-    ? (running ? "running" : "interrupted")
-    : `exit ${status.exitCode}`
+  const state =
+    status.ended === null
+      ? running
+        ? "running"
+        : "interrupted"
+      : `exit ${status.exitCode}`
   const lines = [
     `cbm-reindex ${state}: started ${status.started}` +
       (status.ended ? `, ended ${status.ended}` : ""),
   ]
   for (const [repo, result] of Object.entries(status.repos)) {
-    lines.push(`  ${repo}: index ${result.index ?? "-"}; ` +
-      `link ${result.link ?? "-"}`)
+    lines.push(
+      `  ${repo}: index ${result.index ?? "-"}; ` +
+        `link ${result.link ?? "-"}`,
+    )
   }
   for (const repo of status.missing) lines.push(`  ${repo}: no checkout`)
   return lines.join("\n")
 }
 
 export function formatPlan(plan: Plan): string {
-  const lines = plan.commands.map((cmd) =>
-    `${cmd.argv.join(" ")} <<< '${cmd.input}'`)
+  const lines = plan.commands.map(
+    (cmd) => `${cmd.argv.join(" ")} <<< '${cmd.input}'`,
+  )
   for (const repo of plan.missing) lines.push(`# skip ${repo}: no checkout`)
   return lines.join("\n")
 }
@@ -392,7 +430,8 @@ function findGraphExecutable(name: string): string | null {
     // A shim can remain on PATH after rollback. Probe the selected version
     // before accepting the shim, then keep searching for the same name.
     const selection = Bun.spawnSync([dispatcher, "which", name], {
-      stdout: "ignore", stderr: "ignore",
+      stdout: "ignore",
+      stderr: "ignore",
     })
     if (selection.success) return bin
   }
@@ -407,11 +446,13 @@ export function createProgram(): Program {
     )
     .option("--run", "run the plan in the foreground")
     .option("--plan", "print the plan, even with --run")
-    .option("--background",
-      "start a --run detached and return; see --status")
+    .option("--background", "start a --run detached and return; see --status")
     .option("--status", "print the last run's result")
-    .option("--repos <dirs>", "comma-separated dirs under ~ to index",
-      defaultRepos.join(","))
+    .option(
+      "--repos <dirs>",
+      "comma-separated dirs under ~ to index",
+      defaultRepos.join(","),
+    )
     .option("--no-link", "skip cross-repo linking")
     .option("--quiet", "print only failures with --run")
     .action(async (options: CliOptions) => {
@@ -420,7 +461,8 @@ export function createProgram(): Program {
         console.log(formatStatus(readStatus(dir), isLocked(dir)))
         return
       }
-      const bin = findGraphExecutable("mori") ??
+      const bin =
+        findGraphExecutable("mori") ??
         findGraphExecutable("codebase-memory-mcp")
       if (!bin) {
         console.log("Mori is not installed; skipping")
@@ -438,14 +480,23 @@ export function createProgram(): Program {
         return
       }
       mkdirSync(dir, { recursive: true })
-      if (options.run && !options.background &&
-        process.env[lockedEnv] !== "1") {
+      if (
+        options.run &&
+        !options.background &&
+        process.env[lockedEnv] !== "1"
+      ) {
         // Re-run this command under the lock; flock exits 75 if it's held.
         const proc = Bun.spawn(
-          underLock(dir, [process.execPath, import.meta.path,
-            ...process.argv.slice(2)]),
-          { env: { ...process.env, [lockedEnv]: "1" }, stdio: ["inherit",
-            "inherit", "inherit"] })
+          underLock(dir, [
+            process.execPath,
+            import.meta.path,
+            ...process.argv.slice(2),
+          ]),
+          {
+            env: { ...process.env, [lockedEnv]: "1" },
+            stdio: ["inherit", "inherit", "inherit"],
+          },
+        )
         const code = await proc.exited
         if (code === busyCode) {
           const pid = readStatus(dir)?.pid ?? "unknown"
@@ -457,13 +508,21 @@ export function createProgram(): Program {
         return
       }
       if (options.background) {
-        const argv = [process.execPath, import.meta.path, "--run",
-          "--repos", options.repos ?? "", ...(options.link ? [] : ["--no-link"])]
+        const argv = [
+          process.execPath,
+          import.meta.path,
+          "--run",
+          "--repos",
+          options.repos ?? "",
+          ...(options.link ? [] : ["--no-link"]),
+        ]
         const launch = launchBackground(dir, argv)
-        console.log(launch.started
-          ? `cbm-reindex started in the background (pid ${launch.pid}); ` +
-            `log ${launch.log}, result: just cbm-status`
-          : `cbm-reindex is already running (pid ${launch.pid})`)
+        console.log(
+          launch.started
+            ? `cbm-reindex started in the background (pid ${launch.pid}); ` +
+                `log ${launch.log}, result: just cbm-status`
+            : `cbm-reindex is already running (pid ${launch.pid})`,
+        )
         return
       }
       process.exitCode = await runPlan(plan, dir, {

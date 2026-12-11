@@ -48,9 +48,7 @@ export const dotfilePager = {
  */
 const replacedTables = new Set(["ui.status_line"])
 
-export const grokDirectory = (
-  env: NodeJS.ProcessEnv = process.env,
-): string => {
+export const grokDirectory = (env: NodeJS.ProcessEnv = process.env): string => {
   const home = env.HOME
 
   if (!home) {
@@ -155,10 +153,7 @@ interface ManagedFile {
   owned: TomlTable
 }
 
-const managedFiles = (
-  configFile: string,
-  pagerFile: string,
-): ManagedFile[] => [
+const managedFiles = (configFile: string, pagerFile: string): ManagedFile[] => [
   { label: "Grok config", path: configFile, owned: dotfileConfig },
   { label: "Grok pager", path: pagerFile, owned: dotfilePager },
 ]

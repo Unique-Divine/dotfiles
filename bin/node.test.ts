@@ -19,7 +19,11 @@ test("node prefers installed Bun over the package lifecycle PATH", async () => {
     await installBun(lifecycleBin, "path")
     const run = (overrides: Record<string, string> = {}) => {
       const proc = Bun.spawnSync([join(import.meta.dir, "node"), "arg space"], {
-        env: { HOME: home, PATH: `${lifecycleBin}:/usr/bin:/bin`, ...overrides },
+        env: {
+          HOME: home,
+          PATH: `${lifecycleBin}:/usr/bin:/bin`,
+          ...overrides,
+        },
       })
       expect(proc.exitCode, proc.stderr.toString()).toBe(0)
       return proc.stdout.toString().trim().split("\n")
