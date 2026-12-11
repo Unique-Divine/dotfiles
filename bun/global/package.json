@@ -5,7 +5,6 @@
     "@astrojs/language-server": "2.16.14",
     "@marp-team/marp-cli": "4.4.1",
     "@mryhryki/markdown-preview": "0.8.18",
-    "@nibiruchain/nibiru": "2.21.2",
     "@notionhq/notion-mcp-server": "2.4.1",
     "@openapitools/openapi-generator-cli": "2.23.4",
     "@tailwindcss/language-server": "0.16.0",
