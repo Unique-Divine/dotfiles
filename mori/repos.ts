@@ -1,20 +1,20 @@
 /**
- * The Codebase Memory repo manifest: the minimum set of checkouts under ~
+ * The Mori repo manifest: the minimum set of checkouts under ~
  * to index on every machine where they are present, where each comes from,
- * and its personal `.cbmignore`. Codebase Memory's auto-index still adds any
+ * and its personal `.cbmignore`. Mori's auto-index still adds any
  * other folder a session starts in.
  *
  * `.cbmignore` files are local (each repo lists them in .git/info/exclude),
- * so a new machine has none. This keeps a copy of each in `cbm/repos/` and
+ * so a new machine has none. This keeps a copy of each in `mori/repos/` and
  * restores them, so a second machine indexes the same projects the same way.
  *
- * Usage: bun run cbm/repos.ts [--capture] [--add <dir>]
+ * Usage: bun run mori/repos.ts [--capture] [--add <dir>]
  *   [--restore [--clone] [--run]]
  *
  * With no flag it prints each repo's status. `--restore` prints the plan
  * (write `.cbmignore`, exclude it from Git; with `--clone`, also clone
  * missing checkouts) and applies it only with `--run`. Index afterwards with
- * `just cbm-reindex`, which skips repos that aren't on this machine.
+ * `just mori-reindex`, which skips repos that aren't on this machine.
  */
 import { spawnSync } from "node:child_process"
 import {
@@ -26,7 +26,7 @@ import { dirname, join } from "node:path"
 import { Command as Program } from "commander"
 
 export interface RepoEntry {
-  /** Directory under ~. Also the Codebase Memory project's last segment. */
+  /** Directory under ~. Also the Mori project's last segment. */
   dir: string
   /** Clone URL; absent for folders that are not Git checkouts. */
   remote?: string
@@ -156,8 +156,8 @@ const isExcluded = (root: string): boolean =>
   /^\/?\.cbmignore$/m.test(read(excludeFile(root)) ?? "")
 
 const cacheDir = (): string =>
-  join(process.env.XDG_CACHE_HOME || join(homedir(), ".cache"),
-    "codebase-memory-mcp")
+  process.env.MORI_CACHE_DIR || process.env.CBM_CACHE_DIR ||
+  join(homedir(), ".cache", "mori")
 
 export const inspect = (e: RepoEntry, home = homedir()) => {
   const root = join(home, e.dir)
@@ -253,12 +253,12 @@ const restore = (m: Manifest, run: boolean, clone: boolean): void => {
     if (run) apply(a, home)
   }
   if (!run) console.log("\ndry run: pass --run to apply")
-  else console.log("\nnext: just cbm-reindex")
+  else console.log("\nnext: just mori-reindex")
 }
 
 if (import.meta.main) {
   const opts = new Program()
-    .description("Manage the Codebase Memory repo manifest.")
+    .description("Manage the Mori repo manifest.")
     .option("--capture", "save each repo's local .cbmignore into dotfiles")
     .option("--add <dir>", "add ~/<dir> to the manifest and save its .cbmignore")
     .option("--restore", "clone missing repos and restore .cbmignore files")

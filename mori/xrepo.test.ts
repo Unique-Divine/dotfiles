@@ -125,7 +125,7 @@ describe("refCandidates", () => {
   })
 })
 
-describe("Codebase Memory edges", () => {
+describe("Mori edges", () => {
   const link = (over: Partial<Link> & { caller: boolean }) => ({
     kind: "cbm-call" as const, fromRepo: "sai-web", fromFile: "a.ts", line: 1,
     toRepo: "sai-keeper", toPath: "h.go", via: "CROSS_HTTP_CALLS /x", ...over,

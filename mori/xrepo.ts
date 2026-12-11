@@ -1,19 +1,19 @@
 /**
- * Cross-repo map: collect the links between the Codebase Memory projects and
+ * Cross-repo map: collect the links between the Mori projects and
  * serve them as one page.
  *
- * Codebase Memory links repos only through service calls it can match
+ * Mori links repos only through service calls it can match
  * (CROSS_* edges), which misses most of how these repos depend on each
  * other. This adds the links each repo already declares:
  *
  * - code imports of another repo's Go module, npm package, or Rust crate;
- * - CROSS_* edges from the Codebase Memory graph;
+ * - CROSS_* edges from the Mori graph;
  * - Markdown references to another repo's files (`~/repo/...`, GitHub URLs).
  *
- * Usage: bun run cbm/xrepo.ts [--json] [--serve [port]]
+ * Usage: bun run mori/xrepo.ts [--json] [--serve [port]]
  *
- * Projects come from the Codebase Memory store
- * (`~/.cache/codebase-memory-mcp`). Every read is local and read-only.
+ * Projects come from the Mori store
+ * (`~/.cache/mori`). Every read is local and read-only.
  */
 import { spawnSync } from "node:child_process"
 import { existsSync, readdirSync, readFileSync } from "node:fs"
@@ -168,7 +168,7 @@ export const refCandidates = (link: Pick<Link, "toPath" | "via">): string[] => {
 }
 
 /**
- * Codebase Memory matches a full URL to a server by host alone and then
+ * Mori matches a full URL to a server by host alone and then
  * picks an arbitrary symbol (often a one-letter minified name) as the
  * target. A bare "/" or a channel with no route says nothing either. A
  * route path matched to a named handler is a real link.
@@ -180,7 +180,7 @@ export const isWeakCbmMatch = (
   || targetFunction.length <= 1
 
 /**
- * Codebase Memory records a cross-repo call in both projects. Keep one per
+ * Mori records a cross-repo call in both projects. Keep one per
  * pair and URL, preferring the record whose source is the caller.
  */
 export const dedupeCbm = (
@@ -200,8 +200,8 @@ export const dedupeCbm = (
 // --------------------------------------------------------------- discovery
 
 const cacheDir = (): string =>
-  join(process.env.XDG_CACHE_HOME || join(homedir(), ".cache"),
-    "codebase-memory-mcp")
+  process.env.MORI_CACHE_DIR || process.env.CBM_CACHE_DIR ||
+  join(homedir(), ".cache", "mori")
 
 const rg = (args: string[], cwd: string): string[] => {
   const r = spawnSync("rg", args, {
@@ -444,7 +444,7 @@ export const cbmLinks = (repos: Repo[], dir = cacheDir()): Link[] => {
 }
 
 /**
- * Map the repos in the manifest (cbm/repos.json). Codebase Memory also
+ * Map the repos in the manifest (mori/repos.json). Mori also
  * indexes any folder a session starts in, such as worktrees; those are
  * copies of a manifest repo, not repos of their own.
  */
@@ -488,7 +488,7 @@ const serve = (port: number): void => {
 
 if (import.meta.main) {
   const program = new Program()
-    .description("Map links between Codebase Memory projects.")
+    .description("Map links between Mori projects.")
     .option("--json", "print the map as JSON")
     .option("--serve [port]", "serve the map page (default port 9750)")
     .parse()

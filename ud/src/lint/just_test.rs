@@ -85,7 +85,7 @@ fn non_recipe_lines_are_not_recipes() {
 fn recipe_headers_with_parameters_and_dependencies() {
     assert_eq!(recipe_name("build:"), Some("build"));
     assert_eq!(recipe_name("@quiet:"), Some("quiet"));
-    assert_eq!(recipe_name("cbm-install *ARGS:"), Some("cbm-install"));
+    assert_eq!(recipe_name("mori-reindex *ARGS:"), Some("mori-reindex"));
     assert_eq!(recipe_name("run port=\"8080:80\": build"), Some("run"));
     assert_eq!(
         recipe_name("deploy env='prod': (build env)"),

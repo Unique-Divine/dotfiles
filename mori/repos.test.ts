@@ -29,7 +29,7 @@ describe("manifest", () => {
   })
 
   test("manifestDirs keeps file order", () => {
-    const dir = mkdtempSync(join(tmpdir(), "cbm-repos-"))
+    const dir = mkdtempSync(join(tmpdir(), "mori-repos-"))
     const path = join(dir, "repos.json")
     writeFileSync(path, JSON.stringify({ repos: [{ dir: "x" }, { dir: "boku" }] }))
     expect(manifestDirs(path)).toEqual(["x", "boku"])
@@ -41,7 +41,7 @@ describe("manifest", () => {
     expect(new Set(dirs).size).toBe(dirs.length)
   })
 
-  test("project names match Codebase Memory's", () => {
+  test("project names match Mori's", () => {
     expect(projectName("/home/realu", "gh-io-ud")).toBe("home-realu-gh-io-ud")
     expect(savedIgnorePath("gh", "/d")).toBe("/d/gh.cbmignore")
   })
