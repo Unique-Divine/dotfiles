@@ -154,6 +154,12 @@ export const redactDiscordServers = (
   return { ...servers, [discordServer]: next }
 }
 
+/** A Discord entry that reads DISCORD_TOKEN from the launch environment. */
+export const inheritsDiscordToken = (entry: unknown): boolean =>
+  isRecord(entry) &&
+  Array.isArray(entry.env_vars) &&
+  entry.env_vars.includes(tokenField)
+
 /** A Codex entry already running the managed stdio launcher. */
 export const isDiscordStdioLauncher = (
   entry: unknown,
@@ -459,6 +465,7 @@ export const prepareDiscordCredential = async (
   paths: DiscordPaths,
   sourceToken: string | undefined,
   clientTokens: string[],
+  codexInherits = false,
   migrate: (token: string) => Promise<void> = async (token) =>
     migrateLegacyToken(paths, token, await discordPin()),
 ): Promise<void> => {
@@ -483,6 +490,12 @@ export const prepareDiscordCredential = async (
     throw new Error("Discord MCP clients have different legacy bot tokens")
   }
   let stored = await readToken(paths)
+  if (stored === undefined && codexInherits && sourceToken === undefined) {
+    // The inherited token may be a different bot from a client's copy.
+    throw new Error(
+      "Codex reads DISCORD_TOKEN from its environment; put the token in the Codex entry or run mcp-discord --setup before switching",
+    )
+  }
   if (stored === undefined && legacy[0] !== undefined) {
     await migrate(legacy[0])
     stored = await readToken(paths)
@@ -610,7 +623,8 @@ export const startDiscord = async (): Promise<void> => {
   )
 }
 
-const loadState = async (): Promise<string | undefined> => {
+/** The unit's LoadState, or undefined when the user manager is unreachable. */
+export const discordLoadState = async (): Promise<string | undefined> => {
   const child = Bun.spawn(
     ["systemctl", "--user", "show", "-p", "LoadState", "--value", unit],
     { stdin: "ignore", stdout: "pipe", stderr: "ignore" },
@@ -631,7 +645,7 @@ const loadState = async (): Promise<string | undefined> => {
 export const stopDiscord = async ({
   skipUnreachable = false,
 } = {}): Promise<void> => {
-  const state = await loadState()
+  const state = await discordLoadState()
   if (state === "not-found" || (state === undefined && skipUnreachable))
     return
   if (!(await systemctl("disable", "--now", unit))) {
