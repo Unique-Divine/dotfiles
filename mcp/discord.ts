@@ -126,6 +126,45 @@ const hasDiscordConfigArg = (entry: unknown): boolean =>
     (arg) => typeof arg === "string" && /^--config(?:=|$)/.test(arg),
   )
 
+/**
+ * Drop the legacy Discord token from a server map before it goes into a
+ * backup: `env.DISCORD_TOKEN` and any `--config` argument with its value.
+ */
+export const redactDiscordServers = (
+  servers: Record<string, unknown>,
+): Record<string, unknown> => {
+  const entry = servers[discordServer]
+  if (!usesLegacyDiscordCredential(entry) || !isRecord(entry)) return servers
+  const next: Record<string, unknown> = { ...entry }
+  if (isRecord(entry.env)) {
+    const { [tokenField]: _token, ...env } = entry.env
+    if (Object.keys(env).length) next.env = env
+    else delete next.env
+  }
+  if (Array.isArray(entry.args)) {
+    const args: unknown[] = []
+    for (let i = 0; i < entry.args.length; i++) {
+      const arg = entry.args[i]
+      if (arg === "--config") i++
+      else if (!(typeof arg === "string" && arg.startsWith("--config=")))
+        args.push(arg)
+    }
+    next.args = args
+  }
+  return { ...servers, [discordServer]: next }
+}
+
+/** A Codex entry already running the managed stdio launcher. */
+export const isDiscordStdioLauncher = (
+  entry: unknown,
+  launcher: string,
+): boolean =>
+  isRecord(entry) &&
+  entry.command === launcher &&
+  Array.isArray(entry.args) &&
+  entry.args.length === 1 &&
+  entry.args[0] === "stdio"
+
 export const usesLegacyDiscordCredential = (entry: unknown): boolean =>
   isRecord(entry) &&
   typeof entry.command === "string" &&
@@ -584,12 +623,17 @@ const loadState = async (): Promise<string | undefined> => {
 }
 
 /**
- * Stop the shared service. A machine that never installed it has none, and
- * a host without a reachable user manager has no unit to stop.
+ * Stop the shared service. A machine that never installed it has none.
+ * With `skipUnreachable`, a host whose user manager can't be reached is
+ * skipped too; the automatic migration sets it, because a legacy launch
+ * never used the shared service.
  */
-export const stopDiscord = async (): Promise<void> => {
+export const stopDiscord = async ({
+  skipUnreachable = false,
+} = {}): Promise<void> => {
   const state = await loadState()
-  if (state === undefined || state === "not-found") return
+  if (state === "not-found" || (state === undefined && skipUnreachable))
+    return
   if (!(await systemctl("disable", "--now", unit))) {
     throw new Error(`Unable to disable ${unit}; retry the stdio switch`)
   }
