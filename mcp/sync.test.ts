@@ -251,6 +251,8 @@ await Bun.write(file, JSON.stringify(config))
             CLAUDE_CONFIG_DIR: dir,
             MCP_SYNC_SKIP_PIN_CHECK: "1",
             PATH: `${dir}:${process.env.PATH}`,
+            // Keep unit-file checks inside the fixture.
+            XDG_CONFIG_HOME: join(dir, ".config"),
             ...extraEnv,
           },
           stdin: stdin === undefined ? "ignore" : new Blob([stdin]),
@@ -1758,5 +1760,54 @@ test("Plain sync isn't blocked by a Discord entry it can't migrate", async () =>
     ).toMatchObject({
       slack: { command: "bunx", args: ["@uniquedivine/mcp-slack@latest"] },
     })
+  })
+})
+
+test("Plain --run keeps a custom Discord wrapper", async () => {
+  await withCliFixture(async (dir, invoke) => {
+    const secret = crypto.randomUUID()
+    const codex = [
+      "[mcp_servers.discord-mcp]",
+      'command = "/opt/discord-wrapper"',
+      'args = ["--read-only"]',
+      "",
+      "[mcp_servers.discord-mcp.env]",
+      `DISCORD_TOKEN = "${secret}"`,
+      "",
+    ].join("\n")
+    await Bun.write(join(dir, "config.toml"), codex)
+    const result = await invoke(["--run"], { HOME: dir })
+    expect(result.code).toBe(0)
+    expect(result.output).not.toContain("migrate discord-mcp")
+    expect(result.output).toContain("run just discord-mcp stdio --run")
+    expect(result.output).not.toContain(secret)
+    expect(await Bun.file(join(dir, "config.toml")).text()).toBe(codex)
+  })
+})
+
+test("A stdio switch stops before writing when a linked unit can't be reached", async () => {
+  await withCliFixture(async (dir, invoke) => {
+    const launcher = join(dir, ".local/bin/mcp-discord-launch")
+    await mkdir(join(dir, ".local/bin"), { recursive: true })
+    await mkdir(join(dir, ".config/systemd/user"), { recursive: true })
+    await Bun.write(join(dir, ".config/systemd/user/mcp-discord.service"), "")
+    await symlink(join(import.meta.dir, "../bin/mcp-discord-launch"), launcher)
+    const systemctl = join(dir, "systemctl")
+    await Bun.write(systemctl, "#!/bin/sh\nexit 1\n")
+    const pgrep = join(dir, "pgrep")
+    await Bun.write(pgrep, "#!/bin/sh\nexit 1\n")
+    for (const file of [systemctl, pgrep]) await chmod(file, 0o700)
+    // Codex already switched to stdio by an earlier attempt whose shutdown
+    // failed; the unit may still be running.
+    const codex = `[mcp_servers.discord-mcp]\ncommand = "${launcher}"\nargs = ["stdio"]\n`
+    await Bun.write(join(dir, "config.toml"), codex)
+    const args = ["--from", "codex", "--servers", "discord-mcp"]
+    const result = await invoke([...args, "--discord-mode", "stdio", "--run"], {
+      HOME: dir,
+      XDG_CONFIG_HOME: join(dir, ".config"),
+    })
+    expect(result.code).toBe(1)
+    expect(result.output).toContain("user manager is unreachable")
+    expect(await Bun.file(join(dir, "config.toml")).text()).toBe(codex)
   })
 })

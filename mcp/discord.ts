@@ -1,4 +1,4 @@
-import { constants } from "node:fs"
+import { constants, existsSync } from "node:fs"
 import { access, mkdir } from "node:fs/promises"
 import { dirname, isAbsolute, join, resolve } from "node:path"
 import { parse, stringify, type TomlTable } from "smol-toml"
@@ -152,6 +152,30 @@ export const redactDiscordServers = (
     next.args = args
   }
   return { ...servers, [discordServer]: next }
+}
+
+/**
+ * A legacy launch of the published server itself: `bunx` with the package,
+ * or the `mcp-discord` command, plus only the token arguments. A custom
+ * wrapper or extra arguments mean someone shaped the launch on purpose.
+ */
+export const isStockDiscordLaunch = (entry: unknown): boolean => {
+  if (!isRecord(entry) || typeof entry.command !== "string") return false
+  const args = Array.isArray(entry.args) ? [...entry.args] : []
+  const rest: unknown[] = []
+  for (let i = 0; i < args.length; i++) {
+    if (args[i] === "--config") i++
+    else if (!(typeof args[i] === "string" && args[i].startsWith("--config=")))
+      rest.push(args[i])
+  }
+  const command = entry.command.split("/").at(-1)
+  if (command === "mcp-discord") return rest.length === 0
+  return (
+    command === "bunx" &&
+    rest.length === 1 &&
+    typeof rest[0] === "string" &&
+    /^@uniquedivine\/mcp-discord(@[\w.-]+)?$/.test(rest[0])
+  )
 }
 
 /** A Discord entry that reads DISCORD_TOKEN from the launch environment. */
@@ -623,6 +647,18 @@ export const startDiscord = async (): Promise<void> => {
   )
 }
 
+/** Whether the shared service's unit file is linked into the user's config. */
+export const discordUnitInstalled = (
+  env: NodeJS.ProcessEnv = process.env,
+): boolean =>
+  existsSync(
+    join(
+      env.XDG_CONFIG_HOME || join(env.HOME ?? "", ".config"),
+      "systemd/user",
+      unit,
+    ),
+  )
+
 /** The unit's LoadState, or undefined when the user manager is unreachable. */
 export const discordLoadState = async (): Promise<string | undefined> => {
   const child = Bun.spawn(
@@ -637,17 +673,19 @@ export const discordLoadState = async (): Promise<string | undefined> => {
 }
 
 /**
- * Stop the shared service. A machine that never installed it has none.
- * With `skipUnreachable`, a host whose user manager can't be reached is
- * skipped too; the automatic migration sets it, because a legacy launch
- * never used the shared service.
+ * Stop the shared service. A machine that never installed it has none:
+ * systemd reports the unit not found, or, with no reachable user manager,
+ * the unit file is absent.
  */
-export const stopDiscord = async ({
-  skipUnreachable = false,
-} = {}): Promise<void> => {
+export const stopDiscord = async (): Promise<void> => {
   const state = await discordLoadState()
-  if (state === "not-found" || (state === undefined && skipUnreachable))
-    return
+  if (state === "not-found") return
+  if (state === undefined) {
+    if (!discordUnitInstalled()) return
+    throw new Error(
+      `The systemd user manager is unreachable, so ${unit} can't be stopped; retry the stdio switch`,
+    )
+  }
   if (!(await systemctl("disable", "--now", unit))) {
     throw new Error(`Unable to disable ${unit}; retry the stdio switch`)
   }

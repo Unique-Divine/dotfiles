@@ -32,6 +32,8 @@ import {
   type DiscordMode,
   discordUrl,
   inheritsDiscordToken,
+  isStockDiscordLaunch,
+  discordUnitInstalled,
   isDiscordStdioLauncher,
   discordLoadState,
   redactDiscordServers,
@@ -721,6 +723,7 @@ export const createProgram = (): Command =>
           if (inheritsDiscordToken(entry)) return false
           if (
             usesLegacyDiscordCredential(entry) &&
+            isStockDiscordLaunch(entry) &&
             discordToken(entry) !== undefined
           )
             return true
@@ -901,7 +904,11 @@ export const createProgram = (): Command =>
       const wasShared =
         isRecord(original[discordServer]) &&
         original[discordServer].url === discordUrl
-      if (mode === "stdio" && wasShared && !(await discordLoadState())) {
+      if (
+        mode === "stdio" &&
+        (wasShared || discordUnitInstalled()) &&
+        (await discordLoadState()) === undefined
+      ) {
         throw new Error(
           "The systemd user manager is unreachable, so the shared Discord MCP can't be stopped; no configuration written",
         )
@@ -992,7 +999,7 @@ export const createProgram = (): Command =>
           )
         }
         if (mode === "stdio")
-          await stopDiscord({ skipUnreachable: !wasShared })
+          await stopDiscord()
       } finally {
         await unlock?.()
       }
