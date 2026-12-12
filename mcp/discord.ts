@@ -1,4 +1,4 @@
-import { constants, existsSync } from "node:fs"
+import { constants } from "node:fs"
 import { access, mkdir } from "node:fs/promises"
 import { dirname, isAbsolute, join, resolve } from "node:path"
 import { parse, stringify, type TomlTable } from "smol-toml"
@@ -647,17 +647,15 @@ export const startDiscord = async (): Promise<void> => {
   )
 }
 
-/** Whether the shared service's unit file is linked into the user's config. */
-export const discordUnitInstalled = (
-  env: NodeJS.ProcessEnv = process.env,
-): boolean =>
-  existsSync(
-    join(
-      env.XDG_CONFIG_HOME || join(env.HOME ?? "", ".config"),
-      "systemd/user",
-      unit,
-    ),
-  )
+/** Whether the shared service answers its health check right now. */
+export const discordServiceAnswers = async (): Promise<boolean> => {
+  try {
+    await fetch(healthUrl, { signal: AbortSignal.timeout(1000) })
+    return true
+  } catch {
+    return false
+  }
+}
 
 /** The unit's LoadState, or undefined when the user manager is unreachable. */
 export const discordLoadState = async (): Promise<string | undefined> => {
@@ -675,13 +673,14 @@ export const discordLoadState = async (): Promise<string | undefined> => {
 /**
  * Stop the shared service. A machine that never installed it has none:
  * systemd reports the unit not found, or, with no reachable user manager,
- * the unit file is absent.
+ * nothing answers its health check.
  */
 export const stopDiscord = async (): Promise<void> => {
   const state = await discordLoadState()
   if (state === "not-found") return
   if (state === undefined) {
-    if (!discordUnitInstalled()) return
+    // Without a user manager, only a service that still answers needs it.
+    if (!(await discordServiceAnswers())) return
     throw new Error(
       `The systemd user manager is unreachable, so ${unit} can't be stopped; retry the stdio switch`,
     )

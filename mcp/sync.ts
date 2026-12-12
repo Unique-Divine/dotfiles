@@ -33,7 +33,7 @@ import {
   discordUrl,
   inheritsDiscordToken,
   isStockDiscordLaunch,
-  discordUnitInstalled,
+  discordServiceAnswers,
   isDiscordStdioLauncher,
   discordLoadState,
   redactDiscordServers,
@@ -717,9 +717,20 @@ export const createProgram = (): Command =>
       // Decide only when an automatic migration could run, and treat any
       // Discord validation error as "not eligible", so a Discord entry the
       // sync can't migrate never blocks the other servers.
+      // Every other client's entry must be one the migration can replace
+      // without losing anything: absent, a stock legacy launch, or already
+      // managed. A custom wrapper anywhere keeps the whole migration manual.
       const autoEligible = async (): Promise<boolean> => {
         const entry = original[discordServer]
         try {
+          const { launcher } = await discordPaths()
+          const replaceable = (other: unknown): boolean =>
+            other === undefined ||
+            (isRecord(other) && other.url === discordUrl) ||
+            isDiscordStdioLauncher(other, launcher) ||
+            (usesLegacyDiscordCredential(other) && isStockDiscordLaunch(other))
+          if (!platforms.every((p) => replaceable(raw[p][discordServer])))
+            return false
           if (inheritsDiscordToken(entry)) return false
           if (
             usesLegacyDiscordCredential(entry) &&
@@ -727,7 +738,7 @@ export const createProgram = (): Command =>
             discordToken(entry) !== undefined
           )
             return true
-          return isDiscordStdioLauncher(entry, (await discordPaths()).launcher)
+          return isDiscordStdioLauncher(entry, launcher)
         } catch {
           return false
         }
@@ -901,13 +912,10 @@ export const createProgram = (): Command =>
           `Claude is running. Exit Claude sessions and rerun just discord-mcp ${mode} --run.`,
         )
       if (discordClaude) await assertDiscordClaudeStopped()
-      const wasShared =
-        isRecord(original[discordServer]) &&
-        original[discordServer].url === discordUrl
       if (
         mode === "stdio" &&
-        (wasShared || discordUnitInstalled()) &&
-        (await discordLoadState()) === undefined
+        (await discordLoadState()) === undefined &&
+        (await discordServiceAnswers())
       ) {
         throw new Error(
           "The systemd user manager is unreachable, so the shared Discord MCP can't be stopped; no configuration written",
