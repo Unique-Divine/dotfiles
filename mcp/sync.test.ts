@@ -772,10 +772,19 @@ globalThis.fetch = async () => new Response(null, {
     ).toEqual({ type: "http", url: "http://127.0.0.1:8123/mcp" })
 
     // An unreachable user manager must not skip disabling a service that
-    // the shared URL was using.
-    const failed = await invoke([...args, "stdio", "--run"], {
+    // the shared URL was using: the switch stops before writing.
+    const before = await Bun.file(join(dir, "config.toml")).text()
+    const unreachable = await invoke([...args, "stdio", "--run"], {
       ...env,
       FIXTURE_SHOW_EXIT: "1",
+    })
+    expect(unreachable.code).toBe(1)
+    expect(unreachable.output).toContain("user manager is unreachable")
+    expect(unreachable.output).not.toContain(secret)
+    expect(await Bun.file(join(dir, "config.toml")).text()).toBe(before)
+
+    const failed = await invoke([...args, "stdio", "--run"], {
+      ...env,
       FIXTURE_STOP_EXIT: "1",
     })
     expect(failed.code).toBe(1)
@@ -1719,5 +1728,35 @@ cat "$2/fixture"
     const text = await Bun.file(join(dir, ".claude.json")).text()
     expect(text).not.toContain(secret)
     expect(JSON.parse(text).mcpServers[name].args[3]).toBe(name)
+  })
+})
+
+test("Plain sync isn't blocked by a Discord entry it can't migrate", async () => {
+  await withCliFixture(async (dir, invoke) => {
+    const secret = crypto.randomUUID()
+    // An extra env setting makes the Discord entry ineligible.
+    const codex = [
+      "[mcp_servers.discord-mcp]",
+      'command = "bunx"',
+      'args = ["@uniquedivine/mcp-discord@1.3.10"]',
+      "",
+      "[mcp_servers.discord-mcp.env]",
+      `DISCORD_TOKEN = "${secret}"`,
+      'HTTPS_PROXY = "http://proxy.example"',
+      "",
+      "[mcp_servers.slack]",
+      'command = "bunx"',
+      'args = ["@uniquedivine/mcp-slack@5.0.0"]',
+      "",
+    ].join("\n")
+    await Bun.write(join(dir, "config.toml"), codex)
+    const result = await invoke(["--run"], { HOME: dir })
+    expect(result.code).toBe(0)
+    expect(result.output).not.toContain(secret)
+    expect(
+      parse(await Bun.file(join(dir, "config.toml")).text()).mcp_servers,
+    ).toMatchObject({
+      slack: { command: "bunx", args: ["@uniquedivine/mcp-slack@latest"] },
+    })
   })
 })

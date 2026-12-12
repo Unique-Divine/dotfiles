@@ -31,7 +31,9 @@ import {
   writeDiscordClaude,
   type DiscordMode,
   discordUrl,
+  inheritsDiscordToken,
   isDiscordStdioLauncher,
+  discordLoadState,
   redactDiscordServers,
 } from "./discord.ts"
 import {
@@ -710,23 +712,27 @@ export const createProgram = (): Command =>
       // Codex must hold the token inline: an inherited `env_vars` token
       // could be a different bot from the one another client holds. A Codex
       // entry already on the stdio launcher finishes a stopped migration.
-      const codexEntry = original[discordServer]
-      const codexLegacy =
-        !imported &&
-        usesLegacyDiscordCredential(codexEntry) &&
-        !(
-          isRecord(codexEntry) &&
-          Array.isArray(codexEntry.env_vars) &&
-          codexEntry.env_vars.includes("DISCORD_TOKEN")
-        ) &&
-        discordToken(codexEntry) !== undefined
-      const codexStdio =
-        !imported &&
-        isDiscordStdioLauncher(codexEntry, (await discordPaths()).launcher)
+      // Decide only when an automatic migration could run, and treat any
+      // Discord validation error as "not eligible", so a Discord entry the
+      // sync can't migrate never blocks the other servers.
+      const autoEligible = async (): Promise<boolean> => {
+        const entry = original[discordServer]
+        try {
+          if (inheritsDiscordToken(entry)) return false
+          if (
+            usesLegacyDiscordCredential(entry) &&
+            discordToken(entry) !== undefined
+          )
+            return true
+          return isDiscordStdioLauncher(entry, (await discordPaths()).launcher)
+        } catch {
+          return false
+        }
+      }
+      const eligible =
+        discordPending && !imported && !scoped && (await autoEligible())
       if (
-        discordPending &&
-        (codexLegacy || codexStdio) &&
-        !scoped &&
+        eligible &&
         options.run &&
         !options.dryRun &&
         !options.check &&
@@ -765,7 +771,7 @@ export const createProgram = (): Command =>
       }
       if (discordPending) {
         console.log(
-          codexLegacy
+          eligible
             ? "! warning discord-mcp: legacy credential launch preserved; --run migrates it to stdio"
             : "! warning discord-mcp: legacy credential launch preserved; run just discord-mcp stdio --run to migrate",
         )
@@ -892,11 +898,24 @@ export const createProgram = (): Command =>
           `Claude is running. Exit Claude sessions and rerun just discord-mcp ${mode} --run.`,
         )
       if (discordClaude) await assertDiscordClaudeStopped()
+      const wasShared =
+        isRecord(original[discordServer]) &&
+        original[discordServer].url === discordUrl
+      if (mode === "stdio" && wasShared && !(await discordLoadState())) {
+        throw new Error(
+          "The systemd user manager is unreachable, so the shared Discord MCP can't be stopped; no configuration written",
+        )
+      }
       const unlock = discord ? await lockDiscord(discord) : undefined
       try {
         for (const p of platforms) await assertUnchanged(p)
         if (discord) {
-          await prepareDiscordCredential(discord, sourceToken, clientTokens)
+          await prepareDiscordCredential(
+            discord,
+            sourceToken,
+            clientTokens,
+            inheritsDiscordToken(original[discordServer]),
+          )
           if (mode === "shared") await startDiscord()
           for (const p of platforms) await assertUnchanged(p)
         }
@@ -973,12 +992,7 @@ export const createProgram = (): Command =>
           )
         }
         if (mode === "stdio")
-          await stopDiscord({
-            skipUnreachable: !(
-              isRecord(original[discordServer]) &&
-              original[discordServer].url === discordUrl
-            ),
-          })
+          await stopDiscord({ skipUnreachable: !wasShared })
       } finally {
         await unlock?.()
       }

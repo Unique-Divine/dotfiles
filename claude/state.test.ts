@@ -57,6 +57,28 @@ describe("managed Claude state", () => {
     expect(runtimeStatePath({ HOME: "/test" })).toBe("/test/.claude.json")
   })
 
+  test("backup drops a legacy Discord token", async () => {
+    await withState(async (home, path) => {
+      const secret = crypto.randomUUID()
+      const local = {
+        mcpServers: {
+          "discord-mcp": { command: "mcp-discord", env: { DISCORD_TOKEN: secret } },
+        },
+      }
+      const before = JSON.stringify(local)
+      await writeFile(path, before)
+      await writeState(path, before, mergeRuntimeState(local))
+      const [backup] = (await readdir(home)).filter((name) =>
+        name.includes(".before-dotfiles-"),
+      )
+      const text = await readFile(join(home, backup!), "utf8")
+      expect(text).not.toContain(secret)
+      expect(JSON.parse(text).mcpServers["discord-mcp"]).toEqual({
+        command: "mcp-discord",
+      })
+    })
+  })
+
   test("atomic write keeps other fields and a private backup", async () => {
     await withState(async (home, path) => {
       const local = { mcpServers: { private: { token: crypto.randomUUID() } } }
