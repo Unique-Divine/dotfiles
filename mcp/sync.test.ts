@@ -625,7 +625,9 @@ esac
       `#!/usr/bin/env bash
 printf '%s\n' "$*" >> "$FIXTURE_SYSTEMCTL"
 case "$2" in
-  show) printf '%s\n' "$FIXTURE_INVOCATION" ;;
+  show)
+    [ "\${FIXTURE_SHOW_EXIT:-0}" = 0 ] || exit 1
+    printf '%s\n' "$FIXTURE_INVOCATION" ;;
   disable) exit "\${FIXTURE_STOP_EXIT:-0}" ;;
 esac
 `,
@@ -769,8 +771,11 @@ globalThis.fetch = async () => new Response(null, {
       (await Bun.file(join(dir, ".claude.json")).json()).mcpServers[name],
     ).toEqual({ type: "http", url: "http://127.0.0.1:8123/mcp" })
 
+    // An unreachable user manager must not skip disabling a service that
+    // the shared URL was using.
     const failed = await invoke([...args, "stdio", "--run"], {
       ...env,
+      FIXTURE_SHOW_EXIT: "1",
       FIXTURE_STOP_EXIT: "1",
     })
     expect(failed.code).toBe(1)
@@ -1564,10 +1569,14 @@ esac
         parse(await Bun.file(join(dir, "config.toml")).text()).mcp_servers,
       ).toMatchObject({ [name]: { env: { DISCORD_TOKEN: secret } } })
       expect(await Bun.file(fixtureStore).exists()).toBe(false)
-      for (const file of await Array.fromAsync(
+      // The rest of the sync still ran and backed up the config, without
+      // the token.
+      const backups = await Array.fromAsync(
         new Bun.Glob("*before-mcp-sync*").scan({ cwd: dir, absolute: true }),
-      ))
-        await rm(file)
+      )
+      expect(backups.length).toBeGreaterThan(0)
+      for (const file of backups)
+        expect(await Bun.file(file).text()).not.toContain(secret)
 
       await Bun.write(join(dir, "migrate-ok"), "")
       const migrated = await invoke(["--run"], env)
@@ -1636,5 +1645,79 @@ test("Plain --run leaves a Codex entry on the shared URL alone", async () => {
     expect(result.output).not.toContain(secret)
     expect(await Bun.file(join(dir, "config.toml")).text()).toBe(codex)
     expect(await Bun.file(state).exists()).toBe(false)
+  })
+})
+
+test("Plain --run won't migrate a Codex token inherited through env_vars", async () => {
+  await withCliFixture(async (dir, invoke) => {
+    const secret = crypto.randomUUID()
+    const codex = [
+      "[mcp_servers.discord-mcp]",
+      'command = "bunx"',
+      'args = ["@uniquedivine/mcp-discord@1.3.10"]',
+      'env_vars = ["DISCORD_TOKEN"]',
+      "",
+    ].join("\n")
+    await Bun.write(join(dir, "config.toml"), codex)
+    const claude = {
+      mcpServers: {
+        "discord-mcp": { command: "mcp-discord", env: { DISCORD_TOKEN: secret } },
+      },
+    }
+    await Bun.write(join(dir, ".claude.json"), JSON.stringify(claude))
+    const result = await invoke(["--run"], { HOME: dir })
+    expect(result.code).toBe(0)
+    expect(result.output).not.toContain("migrate discord-mcp")
+    expect(result.output).toContain("run just discord-mcp stdio --run")
+    expect(result.output).not.toContain(secret)
+    expect(await Bun.file(join(dir, "config.toml")).text()).toBe(codex)
+    expect(await Bun.file(join(dir, ".claude.json")).json()).toEqual(claude)
+  })
+})
+
+test("Plain --run finishes a migration that stopped after Codex switched", async () => {
+  await withCliFixture(async (dir, invoke) => {
+    const secret = crypto.randomUUID()
+    const name = "discord-mcp"
+    const launcher = join(dir, ".local/bin/mcp-discord-launch")
+    const helper = join(dir, ".local/bin/encrypt-secrets")
+    const storeHome = join(dir, "boku")
+    await mkdir(join(dir, ".local/bin"), { recursive: true })
+    await mkdir(join(dir, ".bun/bin"), { recursive: true })
+    await mkdir(join(storeHome, "discord-mcp/secrets"), { recursive: true })
+    await Bun.write(join(storeHome, "discord-mcp/secrets/fixture"), secret)
+    await symlink(join(import.meta.dir, "../bin/mcp-discord-launch"), launcher)
+    await Bun.write(
+      helper,
+      `#!/usr/bin/env bash
+set -Eeuo pipefail
+[[ -p /dev/stdout ]]
+cat "$2/fixture"
+`,
+    )
+    await Bun.write(join(dir, ".bun/bin/bun"), fixtureBun)
+    const systemctl = join(dir, "systemctl")
+    await Bun.write(systemctl, "#!/bin/sh\n[ \"$2\" = show ] && echo not-found\n")
+    const pgrep = join(dir, "pgrep")
+    await Bun.write(pgrep, "#!/bin/sh\nexit 1\n")
+    for (const file of [helper, join(dir, ".bun/bin/bun"), systemctl, pgrep])
+      await chmod(file, 0o700)
+    const codex = `[mcp_servers.discord-mcp]\ncommand = "${launcher}"\nargs = ["stdio"]\n`
+    await Bun.write(join(dir, "config.toml"), codex)
+    await Bun.write(
+      join(dir, ".claude.json"),
+      JSON.stringify({
+        mcpServers: {
+          [name]: { command: "mcp-discord", env: { DISCORD_TOKEN: secret } },
+        },
+      }),
+    )
+    const result = await invoke(["--run"], { HOME: dir, BOKU_HOME: storeHome })
+    expect(result.code).toBe(0)
+    expect(result.output).toContain("~ migrate discord-mcp")
+    expect(result.output).not.toContain(secret)
+    const text = await Bun.file(join(dir, ".claude.json")).text()
+    expect(text).not.toContain(secret)
+    expect(JSON.parse(text).mcpServers[name].args[3]).toBe(name)
   })
 })

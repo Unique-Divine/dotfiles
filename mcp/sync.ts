@@ -30,6 +30,9 @@ import {
   usesLegacyDiscordCredential,
   writeDiscordClaude,
   type DiscordMode,
+  discordUrl,
+  isDiscordStdioLauncher,
+  redactDiscordServers,
 } from "./discord.ts"
 import {
   applyJiyuuPins,
@@ -704,11 +707,25 @@ export const createProgram = (): Command =>
       // Migrate only a legacy Codex launch, never a Codex entry already on
       // the shared URL. Run it before this sync writes anything, so no
       // backup of a client config can keep the plaintext token.
+      // Codex must hold the token inline: an inherited `env_vars` token
+      // could be a different bot from the one another client holds. A Codex
+      // entry already on the stdio launcher finishes a stopped migration.
+      const codexEntry = original[discordServer]
       const codexLegacy =
-        !imported && usesLegacyDiscordCredential(original[discordServer])
+        !imported &&
+        usesLegacyDiscordCredential(codexEntry) &&
+        !(
+          isRecord(codexEntry) &&
+          Array.isArray(codexEntry.env_vars) &&
+          codexEntry.env_vars.includes("DISCORD_TOKEN")
+        ) &&
+        discordToken(codexEntry) !== undefined
+      const codexStdio =
+        !imported &&
+        isDiscordStdioLauncher(codexEntry, (await discordPaths()).launcher)
       if (
         discordPending &&
-        codexLegacy &&
+        (codexLegacy || codexStdio) &&
         !scoped &&
         options.run &&
         !options.dryRun &&
@@ -888,7 +905,7 @@ export const createProgram = (): Command =>
           // previous config could retain the credential we just migrated.
           if (!discord && before.codex && codexText !== before.codex) {
             const backup = `${paths.codex}.before-mcp-sync-${Date.now()}`
-            const safe = redactSlackServers(original)
+            const safe = redactDiscordServers(redactSlackServers(original))
             await writePrivateFile(
               backup,
               safe === original
@@ -911,7 +928,7 @@ export const createProgram = (): Command =>
         }
         if (hasChanges(plan.targets.cursor)) {
           await assertUnchanged("cursor")
-          const safe = redactSlackServers(cursor.servers)
+          const safe = redactDiscordServers(redactSlackServers(cursor.servers))
           const backupText =
             safe === cursor.servers
               ? cursor.text
@@ -933,7 +950,7 @@ export const createProgram = (): Command =>
           await assertUnchanged("claude")
           const backup = await backupReplacedEntries(
             plan.targets.claude,
-            redactSlackServers(raw.claude),
+            redactDiscordServers(redactSlackServers(raw.claude)),
             plan.codex,
             paths.claude,
             resolve(paths.claude, "../mcp-sync-state.json"),
@@ -955,7 +972,13 @@ export const createProgram = (): Command =>
             },
           )
         }
-        if (mode === "stdio") await stopDiscord()
+        if (mode === "stdio")
+          await stopDiscord({
+            skipUnreachable: !(
+              isRecord(original[discordServer]) &&
+              original[discordServer].url === discordUrl
+            ),
+          })
       } finally {
         await unlock?.()
       }
