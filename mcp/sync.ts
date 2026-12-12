@@ -529,6 +529,10 @@ export const resolveDefinitions = async (
   return { definitions, warnings }
 }
 
+// Plain sync tries the automatic Discord migration once per process, so a
+// failed migration falls through to the normal sync instead of looping.
+let discordMigrationTried = false
+
 export const createProgram = (): Command =>
   new Command()
     .description(
@@ -697,11 +701,56 @@ export const createProgram = (): Command =>
         platforms.some((p) =>
           usesLegacyDiscordCredential(raw[p][discordServer]),
         )
-      const migrateDiscord =
-        discordPending && options.run && !options.dryRun && !options.check
-      if (discordPending && !migrateDiscord) {
+      // Migrate only a legacy Codex launch, never a Codex entry already on
+      // the shared URL. Run it before this sync writes anything, so no
+      // backup of a client config can keep the plaintext token.
+      const codexLegacy =
+        !imported && usesLegacyDiscordCredential(original[discordServer])
+      if (
+        discordPending &&
+        codexLegacy &&
+        !scoped &&
+        options.run &&
+        !options.dryRun &&
+        !options.check &&
+        !discordMigrationTried
+      ) {
+        discordMigrationTried = true
+        console.log("~ migrate discord-mcp legacy credential to stdio")
+        const configs = [
+          "--codex-config",
+          paths.codex,
+          "--claude-config",
+          paths.claude,
+          "--cursor-config",
+          paths.cursor,
+          ...(options.launcherPath
+            ? ["--launcher-path", options.launcherPath]
+            : []),
+        ]
+        try {
+          await createProgram().parseAsync(
+            ["--from", "codex", "--servers", discordServer]
+              .concat(["--discord-mode", "stdio", "--run"])
+              .concat(configs),
+            { from: "user" },
+          )
+        } catch (error) {
+          console.log(
+            `! warning discord-mcp: legacy credential migration stopped: ${error instanceof Error ? error.message : "unknown error"}`,
+          )
+        }
+        // Sync the other servers from the files as they are now.
+        await createProgram().parseAsync(["--run", ...configs], {
+          from: "user",
+        })
+        return
+      }
+      if (discordPending) {
         console.log(
-          "! warning discord-mcp: legacy credential launch preserved; --run migrates it to stdio",
+          codexLegacy
+            ? "! warning discord-mcp: legacy credential launch preserved; --run migrates it to stdio"
+            : "! warning discord-mcp: legacy credential launch preserved; run just discord-mcp stdio --run to migrate",
         )
       }
       const selected = discordPending
@@ -909,24 +958,6 @@ export const createProgram = (): Command =>
         if (mode === "stdio") await stopDiscord()
       } finally {
         await unlock?.()
-      }
-      if (migrateDiscord) {
-        // The legacy launch holds the bot token in client configs. Switch it
-        // to the managed stdio launcher, which migrates the token first.
-        console.log("~ migrate discord-mcp legacy credential to stdio")
-        const args = ["--from", "codex", "--servers", discordServer]
-        args.push("--discord-mode", "stdio", "--run")
-        args.push("--codex-config", paths.codex, "--claude-config", paths.claude)
-        args.push("--cursor-config", paths.cursor)
-        if (options.launcherPath)
-          args.push("--launcher-path", options.launcherPath)
-        try {
-          await createProgram().parseAsync(args, { from: "user" })
-        } catch (error) {
-          console.log(
-            `! warning discord-mcp: legacy credential migration stopped: ${error instanceof Error ? error.message : "unknown error"}`,
-          )
-        }
       }
     })
 
