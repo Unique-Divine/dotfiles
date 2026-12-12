@@ -572,12 +572,17 @@ export const lockDiscord = async (
 }
 
 const systemctl = async (...args: string[]): Promise<boolean> => {
-  const child = Bun.spawn(["systemctl", "--user", ...args], {
-    stdin: "ignore",
-    stdout: "ignore",
-    stderr: "ignore",
-  })
-  return (await child.exited) === 0
+  try {
+    const child = Bun.spawn(["systemctl", "--user", ...args], {
+      stdin: "ignore",
+      stdout: "ignore",
+      stderr: "ignore",
+    })
+    return (await child.exited) === 0
+  } catch {
+    // No systemctl binary.
+    return false
+  }
 }
 
 const invocationId = async (): Promise<string | undefined> => {
@@ -671,14 +676,24 @@ export const discordLoadState = async (): Promise<string | undefined> => {
  * a `systemctl` binary, the stop is skipped unless Codex was on the shared
  * URL or an earlier stop failed; then it fails and stays owed.
  */
+/**
+ * Record that the shared service must be stopped. A stdio switch away from
+ * the shared URL calls it before writing any config, so a failure at any
+ * later step leaves the stop owed.
+ */
+export const markDiscordStopOwed = async (): Promise<void> => {
+  const pending = discordStopPendingPath()
+  await mkdir(dirname(pending), { recursive: true })
+  await Bun.write(pending, "")
+}
+
 export const stopDiscord = async ({ wasShared = false } = {}): Promise<
   void
 > => {
   const pending = Bun.file(discordStopPendingPath())
   const owed = wasShared || (await pending.exists())
   const fail = async (message: string): Promise<never> => {
-    await mkdir(dirname(pending.name!), { recursive: true })
-    await Bun.write(pending, "")
+    await markDiscordStopOwed()
     throw new Error(message)
   }
   const state = await discordLoadState()

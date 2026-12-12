@@ -1914,3 +1914,97 @@ test("Plain --run migrates with the standard Claude launcher in place", async ()
     expect(result.output).not.toContain(secret)
   })
 })
+
+test("A same-source Claude launcher holding its own token stays manual", async () => {
+  await withCliFixture(async (dir, invoke) => {
+    const secret = crypto.randomUUID()
+    const codexPath = join(dir, "config.toml")
+    const codex = [
+      "[mcp_servers.discord-mcp]",
+      'command = "bunx"',
+      'args = ["@uniquedivine/mcp-discord@1.3.10"]',
+      "",
+      "[mcp_servers.discord-mcp.env]",
+      `DISCORD_TOKEN = "${secret}"`,
+      "",
+    ].join("\n")
+    await Bun.write(codexPath, codex)
+    const launch = [
+      join(import.meta.dir, "../claude/mcp-launch.ts"),
+      "--source",
+      codexPath,
+      "discord-mcp",
+    ]
+    const claude = {
+      mcpServers: {
+        "discord-mcp": {
+          type: "stdio",
+          command: "/usr/bin/bun",
+          args: launch,
+          env: { DISCORD_TOKEN: secret },
+        },
+      },
+    }
+    await Bun.write(join(dir, ".claude.json"), JSON.stringify(claude))
+    const result = await invoke(["--run"], { HOME: dir })
+    expect(result.output).not.toContain("migrate discord-mcp")
+    expect(result.output).not.toContain(secret)
+    expect(await Bun.file(codexPath).text()).toBe(codex)
+  })
+})
+
+test("A stdio switch from the shared URL owes the stop before any write", async () => {
+  await withCliFixture(async (dir, invoke) => {
+    const launcher = join(dir, ".local/bin/mcp-discord-launch")
+    await mkdir(join(dir, ".local/bin"), { recursive: true })
+    await symlink(join(import.meta.dir, "../bin/mcp-discord-launch"), launcher)
+    // Claude isn't running at the first check, then starts before the
+    // Claude write.
+    const count = join(dir, "pgrep.count")
+    const pgrep = join(dir, "pgrep")
+    await Bun.write(
+      pgrep,
+      `#!/bin/sh\necho x >> "${count}"\n[ "$(wc -l < "${count}")" -ge 2 ] && exit 0\nexit 1\n`,
+    )
+    const systemctl = join(dir, "systemctl")
+    await Bun.write(systemctl, "#!/bin/sh\nexit 1\n")
+    await mkdir(join(dir, ".bun/bin"), { recursive: true })
+    await Bun.write(join(dir, ".bun/bin/bun"), fixtureBun)
+    const helper = join(dir, ".local/bin/encrypt-secrets")
+    await Bun.write(
+      helper,
+      `#!/usr/bin/env bash\n[[ -f "$2/fixture" ]] || exit 1\ncat "$2/fixture"\n`,
+    )
+    for (const file of [pgrep, systemctl, helper, join(dir, ".bun/bin/bun")])
+      await chmod(file, 0o700)
+    await mkdir(join(dir, "boku/discord-mcp/secrets"), { recursive: true })
+    await Bun.write(
+      join(dir, "boku/discord-mcp/secrets/fixture"),
+      crypto.randomUUID(),
+    )
+    await Bun.write(
+      join(dir, "config.toml"),
+      '[mcp_servers.discord-mcp]\nurl = "http://127.0.0.1:8123/mcp"\n',
+    )
+    await Bun.write(
+      join(dir, ".claude.json"),
+      JSON.stringify({
+        mcpServers: {
+          "discord-mcp": { type: "http", url: "http://127.0.0.1:8123/mcp" },
+        },
+      }),
+    )
+    const result = await invoke(
+      ["--from", "codex", "--servers", "discord-mcp"].concat([
+        "--discord-mode",
+        "stdio",
+        "--run",
+      ]),
+      { HOME: dir, BOKU_HOME: join(dir, "boku") },
+    )
+    expect(result.code).toBe(1)
+    expect(
+      await Bun.file(join(dir, ".config/mcp-discord/stop-pending")).exists(),
+    ).toBe(true)
+  })
+})
