@@ -571,21 +571,25 @@ export const startDiscord = async (): Promise<void> => {
   )
 }
 
-const loadState = async (): Promise<string> => {
+const loadState = async (): Promise<string | undefined> => {
   const child = Bun.spawn(
     ["systemctl", "--user", "show", "-p", "LoadState", "--value", unit],
     { stdin: "ignore", stdout: "pipe", stderr: "ignore" },
   )
-  const [, output] = await Promise.all([
+  const [status, output] = await Promise.all([
     child.exited,
     new Response(child.stdout).text(),
   ])
-  return output.trim()
+  return status === 0 ? output.trim() : undefined
 }
 
-/** Stop the shared service. A machine that never installed it has none. */
+/**
+ * Stop the shared service. A machine that never installed it has none, and
+ * a host without a reachable user manager has no unit to stop.
+ */
 export const stopDiscord = async (): Promise<void> => {
-  if ((await loadState()) === "not-found") return
+  const state = await loadState()
+  if (state === undefined || state === "not-found") return
   if (!(await systemctl("disable", "--now", unit))) {
     throw new Error(`Unable to disable ${unit}; retry the stdio switch`)
   }

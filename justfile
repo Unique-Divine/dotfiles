@@ -281,7 +281,8 @@ sai-sync:
     echo "sai not on PATH; skipped"
     exit 0
   fi
-  sai update
+  # Register even when the update fails, such as offline.
+  sai update || echo "sai update failed; registering the installed sai"
   sai mcp install codex claude
 
 # Install a pinned mise if missing, then the CLI tools in mise/mise.lock.
