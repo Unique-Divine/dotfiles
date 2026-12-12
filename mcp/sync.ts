@@ -33,7 +33,6 @@ import {
   discordUrl,
   inheritsDiscordToken,
   isStockDiscordLaunch,
-  discordServiceAnswers,
   isDiscordStdioLauncher,
   discordLoadState,
   redactDiscordServers,
@@ -728,6 +727,14 @@ export const createProgram = (): Command =>
             other === undefined ||
             (isRecord(other) && other.url === discordUrl) ||
             isDiscordStdioLauncher(other, launcher) ||
+            (isLauncherEntry(other) &&
+              isRecord(other) &&
+              Array.isArray(other.args) &&
+              other.args.length === 4 &&
+              other.args[1] === "--source" &&
+              typeof other.args[2] === "string" &&
+              resolve(other.args[2]) === resolve(paths.codex) &&
+              other.args[3] === discordServer) ||
             (usesLegacyDiscordCredential(other) && isStockDiscordLaunch(other))
           if (!platforms.every((p) => replaceable(raw[p][discordServer])))
             return false
@@ -912,15 +919,6 @@ export const createProgram = (): Command =>
           `Claude is running. Exit Claude sessions and rerun just discord-mcp ${mode} --run.`,
         )
       if (discordClaude) await assertDiscordClaudeStopped()
-      if (
-        mode === "stdio" &&
-        (await discordLoadState()) === undefined &&
-        (await discordServiceAnswers())
-      ) {
-        throw new Error(
-          "The systemd user manager is unreachable, so the shared Discord MCP can't be stopped; no configuration written",
-        )
-      }
       const unlock = discord ? await lockDiscord(discord) : undefined
       try {
         for (const p of platforms) await assertUnchanged(p)
@@ -1007,7 +1005,11 @@ export const createProgram = (): Command =>
           )
         }
         if (mode === "stdio")
-          await stopDiscord()
+          await stopDiscord({
+            wasShared:
+              isRecord(original[discordServer]) &&
+              original[discordServer].url === discordUrl,
+          })
       } finally {
         await unlock?.()
       }

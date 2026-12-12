@@ -141,25 +141,6 @@ async function run(args: string[]) {
   }
 }
 
-/** Run with something answering the shared Discord service's health URL. */
-const withDiscordHealth = async (run: () => Promise<void>): Promise<void> => {
-  let server: ReturnType<typeof Bun.serve> | undefined
-  try {
-    server = Bun.serve({
-      hostname: "127.0.0.1",
-      port: 8123,
-      fetch: () => new Response("ok"),
-    })
-  } catch {
-    // The port is taken, so something already answers there.
-  }
-  try {
-    await run()
-  } finally {
-    server?.stop(true)
-  }
-}
-
 test("CLI preview, check, apply, permissions, and advisory health", async () => {
   const dir = await mkdtemp(join(tmpdir(), "mcp-union-"))
   try {
@@ -793,19 +774,20 @@ globalThis.fetch = async () => new Response(null, {
     ).toEqual({ type: "http", url: "http://127.0.0.1:8123/mcp" })
 
     // An unreachable user manager must not skip disabling a service that
-    // the shared URL was using: the switch stops before writing.
-    const before = await Bun.file(join(dir, "config.toml")).text()
-    let unreachable = { code: 0, output: "" }
-    await withDiscordHealth(async () => {
-      unreachable = await invoke([...args, "stdio", "--run"], {
+    // the shared URL was using. The stop stays owed, so a retry with the
+    // manager still down fails too instead of reporting success.
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const unreachable = await invoke([...args, "stdio", "--run"], {
         ...env,
         FIXTURE_SHOW_EXIT: "1",
       })
-    })
-    expect(unreachable.code).toBe(1)
-    expect(unreachable.output).toContain("user manager is unreachable")
-    expect(unreachable.output).not.toContain(secret)
-    expect(await Bun.file(join(dir, "config.toml")).text()).toBe(before)
+      expect(unreachable.code).toBe(1)
+      expect(unreachable.output).toContain("user manager is unreachable")
+      expect(unreachable.output).not.toContain(secret)
+    }
+    expect(
+      await Bun.file(join(dir, ".config/mcp-discord/stop-pending")).exists(),
+    ).toBe(true)
 
     const failed = await invoke([...args, "stdio", "--run"], {
       ...env,
@@ -1810,32 +1792,54 @@ test("Plain --run keeps a custom Discord wrapper", async () => {
   })
 })
 
-test("A stdio switch stops before writing while an unstoppable service answers", async () => {
+test("A failed shared stop stays owed across stdio retries", async () => {
   await withCliFixture(async (dir, invoke) => {
     const launcher = join(dir, ".local/bin/mcp-discord-launch")
     await mkdir(join(dir, ".local/bin"), { recursive: true })
-    await mkdir(join(dir, ".config/systemd/user"), { recursive: true })
-    await Bun.write(join(dir, ".config/systemd/user/mcp-discord.service"), "")
+    await mkdir(join(dir, ".config/mcp-discord"), { recursive: true })
     await symlink(join(import.meta.dir, "../bin/mcp-discord-launch"), launcher)
+    const pending = join(dir, ".config/mcp-discord/stop-pending")
+    await Bun.write(pending, "")
+    // An enrolled store, so the switch reaches its stop step.
+    await mkdir(join(dir, ".bun/bin"), { recursive: true })
+    await Bun.write(join(dir, ".bun/bin/bun"), fixtureBun)
+    const helper = join(dir, ".local/bin/encrypt-secrets")
+    await Bun.write(
+      helper,
+      `#!/usr/bin/env bash\n[[ -f "$2/fixture" ]] || exit 1\ncat "$2/fixture"\n`,
+    )
+    await chmod(join(dir, ".bun/bin/bun"), 0o700)
+    await chmod(helper, 0o700)
+    await mkdir(join(dir, "boku/discord-mcp/secrets"), { recursive: true })
+    await Bun.write(join(dir, "boku/discord-mcp/secrets/fixture"), crypto.randomUUID())
+    const calls = join(dir, "systemctl.log")
     const systemctl = join(dir, "systemctl")
-    await Bun.write(systemctl, "#!/bin/sh\nexit 1\n")
+    await Bun.write(
+      systemctl,
+      `#!/bin/sh\necho "$*" >> "${calls}"\n[ "$FIXTURE_DOWN" = 1 ] && exit 1\n[ "$3" = show ] && { echo loaded; exit 0; }\nexit 0\n`,
+    )
     const pgrep = join(dir, "pgrep")
     await Bun.write(pgrep, "#!/bin/sh\nexit 1\n")
     for (const file of [systemctl, pgrep]) await chmod(file, 0o700)
-    // Codex already switched to stdio by an earlier attempt whose shutdown
+    // Codex already switched to stdio by an earlier attempt whose stop
     // failed; the unit may still be running.
     const codex = `[mcp_servers.discord-mcp]\ncommand = "${launcher}"\nargs = ["stdio"]\n`
     await Bun.write(join(dir, "config.toml"), codex)
     const args = ["--from", "codex", "--servers", "discord-mcp"]
-    let result = { code: 0, output: "" }
-    await withDiscordHealth(async () => {
-      result = await invoke([...args, "--discord-mode", "stdio", "--run"], {
+    const run = (env: Record<string, string>) =>
+      invoke([...args, "--discord-mode", "stdio", "--run"], {
         HOME: dir,
+        BOKU_HOME: join(dir, "boku"),
+        ...env,
       })
-    })
-    expect(result.code).toBe(1)
-    expect(result.output).toContain("user manager is unreachable")
-    expect(await Bun.file(join(dir, "config.toml")).text()).toBe(codex)
+    const down = await run({ FIXTURE_DOWN: "1" })
+    expect(down.code).toBe(1)
+    expect(down.output).toContain("user manager is unreachable")
+    expect(await Bun.file(pending).exists()).toBe(true)
+    const up = await run({})
+    expect(up.code).toBe(0)
+    expect(await Bun.file(calls).text()).toContain("disable --now mcp-discord.service")
+    expect(await Bun.file(pending).exists()).toBe(false)
   })
 })
 
@@ -1871,5 +1875,42 @@ test("Plain --run keeps a custom Claude Discord wrapper", async () => {
     expect(after.mcpServers["discord-mcp"]).toEqual(
       claude.mcpServers["discord-mcp"],
     )
+  })
+})
+
+test("Plain --run migrates with the standard Claude launcher in place", async () => {
+  await withCliFixture(async (dir, invoke) => {
+    const secret = crypto.randomUUID()
+    const codexPath = join(dir, "config.toml")
+    await Bun.write(
+      codexPath,
+      [
+        "[mcp_servers.discord-mcp]",
+        'command = "bunx"',
+        'args = ["@uniquedivine/mcp-discord@1.3.10"]',
+        "",
+        "[mcp_servers.discord-mcp.env]",
+        `DISCORD_TOKEN = "${secret}"`,
+        "",
+      ].join("\n"),
+    )
+    const claude = {
+      mcpServers: {
+        "discord-mcp": {
+          type: "stdio",
+          command: "/usr/bin/bun",
+          args: [
+            join(import.meta.dir, "../claude/mcp-launch.ts"),
+            "--source",
+            codexPath,
+            "discord-mcp",
+          ],
+        },
+      },
+    }
+    await Bun.write(join(dir, ".claude.json"), JSON.stringify(claude))
+    const result = await invoke(["--run"], { HOME: dir })
+    expect(result.output).toContain("migrate discord-mcp legacy credential")
+    expect(result.output).not.toContain(secret)
   })
 })

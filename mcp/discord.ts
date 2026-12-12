@@ -647,15 +647,10 @@ export const startDiscord = async (): Promise<void> => {
   )
 }
 
-/** Whether the shared service answers its health check right now. */
-export const discordServiceAnswers = async (): Promise<boolean> => {
-  try {
-    await fetch(healthUrl, { signal: AbortSignal.timeout(1000) })
-    return true
-  } catch {
-    return false
-  }
-}
+/** Records a shared-service stop that failed, so a retry tries again. */
+export const discordStopPendingPath = (
+  env: NodeJS.ProcessEnv = process.env,
+): string => join(env.HOME ?? "", ".config/mcp-discord/stop-pending")
 
 /** The unit's LoadState, or undefined when the user manager is unreachable. */
 export const discordLoadState = async (): Promise<string | undefined> => {
@@ -672,22 +667,31 @@ export const discordLoadState = async (): Promise<string | undefined> => {
 
 /**
  * Stop the shared service. A machine that never installed it has none:
- * systemd reports the unit not found, or, with no reachable user manager,
- * nothing answers its health check.
+ * systemd reports the unit not found. Without a reachable user manager or
+ * a `systemctl` binary, the stop is skipped unless Codex was on the shared
+ * URL or an earlier stop failed; then it fails and stays owed.
  */
-export const stopDiscord = async (): Promise<void> => {
+export const stopDiscord = async ({ wasShared = false } = {}): Promise<
+  void
+> => {
+  const pending = Bun.file(discordStopPendingPath())
+  const owed = wasShared || (await pending.exists())
+  const fail = async (message: string): Promise<never> => {
+    await mkdir(dirname(pending.name!), { recursive: true })
+    await Bun.write(pending, "")
+    throw new Error(message)
+  }
   const state = await discordLoadState()
-  if (state === "not-found") return
   if (state === undefined) {
-    // Without a user manager, only a service that still answers needs it.
-    if (!(await discordServiceAnswers())) return
-    throw new Error(
+    if (!owed) return
+    await fail(
       `The systemd user manager is unreachable, so ${unit} can't be stopped; retry the stdio switch`,
     )
   }
-  if (!(await systemctl("disable", "--now", unit))) {
-    throw new Error(`Unable to disable ${unit}; retry the stdio switch`)
+  if (state !== "not-found" && !(await systemctl("disable", "--now", unit))) {
+    await fail(`Unable to disable ${unit}; retry the stdio switch`)
   }
+  await pending.delete().catch(() => undefined)
 }
 
 if (import.meta.main) {
