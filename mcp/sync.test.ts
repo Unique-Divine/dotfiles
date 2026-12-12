@@ -565,6 +565,26 @@ test("Discord Claude write preserves changes made after reading the profile", as
   })
 })
 
+// Stands in for Bun. With DISCORD_TOKEN it plays the Discord MCP's startup
+// migration: it stores the token when $HOME/migrate-ok exists and fails
+// with the server's error otherwise. Without it, it echoes its arguments
+// as the launcher test expects.
+const fixtureBun = `#!/usr/bin/env bash
+set -Eeuo pipefail
+[[ "$PWD" = / ]]
+if [[ -v DISCORD_TOKEN ]]; then
+  if [[ -f "$HOME/migrate-ok" ]]; then
+    mkdir -p "$BOKU_HOME/discord-mcp/secrets"
+    printf '%s' "$DISCORD_TOKEN" > "$BOKU_HOME/discord-mcp/secrets/fixture"
+    echo '[info] Migrated the existing Discord login into the encrypted profile.' >&2
+    exit 0
+  fi
+  echo '[error] Discord did not accept the bot token' >&2
+  exit 1
+fi
+printf '%s\\n' "$@"
+`
+
 test("Discord vault migration retries without plaintext client backups", async () => {
   await withCliFixture(async (dir, invoke) => {
     const secret = crypto.randomUUID()
@@ -598,14 +618,7 @@ case "$3" in
 esac
 `,
     )
-    await Bun.write(
-      bun,
-      `#!/usr/bin/env bash
-set -Eeuo pipefail
-[[ "$PWD" = / && ! -v DISCORD_TOKEN ]]
-printf '%s\n' "$@"
-`,
-    )
+    await Bun.write(bun, fixtureBun)
     const systemctl = join(dir, "systemctl")
     await Bun.write(
       systemctl,
@@ -704,7 +717,7 @@ globalThis.fetch = async () => new Response(null, {
     const missing = await invoke([...args, "shared", "--run"], env)
     expect(missing.code).toBe(1)
     expect(missing.output).toContain(
-      "verify and migrate its legacy bot token before cleanup",
+      "Discord MCP did not migrate the legacy bot token",
     )
     expect(missing.output).not.toContain(secret)
     expect(await Bun.file(join(dir, "config.toml")).text()).toBe(original)
@@ -1010,7 +1023,7 @@ test("CLI scrubs Slack credentials from direct clients, Codex and backups", asyn
   })
 })
 
-test("normal sync preserves legacy Discord stdio until explicit migration", async () => {
+test("normal sync preserves a legacy Discord launch it cannot migrate", async () => {
   await withCliFixture(async (dir, invoke) => {
     const token = crypto.randomUUID()
     const codex = [
@@ -1034,9 +1047,11 @@ test("normal sync preserves legacy Discord stdio until explicit migration", asyn
         },
       }),
     )
+    // The Claude entry holds a different token, so the automatic migration
+    // stops before writing and the working launches stay as they are.
     const result = await invoke(["--run"])
     expect(result.code).toBe(0)
-    expect(result.output).toContain("legacy credential launch preserved")
+    expect(result.output).toContain("legacy credential migration stopped")
     expect(result.output).not.toContain(token)
     expect(await Bun.file(join(dir, "config.toml")).text()).toBe(codex)
     expect(
@@ -1466,4 +1481,97 @@ describe("Move servers between machines", () => {
     },
     slow,
   )
+})
+
+test("Plain --run migrates a legacy Discord launch to the stdio launcher", async () => {
+  await withCliFixture(async (dir, invoke) => {
+    const secret = crypto.randomUUID()
+    const name = "discord-mcp"
+    const launcher = join(dir, ".local/bin/mcp-discord-launch")
+    const helper = join(dir, ".local/bin/encrypt-secrets")
+    const bun = join(dir, ".bun/bin/bun")
+    const storeHome = join(dir, "boku")
+    const fixtureStore = join(storeHome, "discord-mcp/secrets/fixture")
+    const state = join(dir, "service.log")
+    await mkdir(join(dir, ".local/bin"), { recursive: true })
+    await mkdir(join(dir, ".bun/bin"), { recursive: true })
+    await symlink(join(import.meta.dir, "../bin/mcp-discord-launch"), launcher)
+    await Bun.write(
+      helper,
+      `#!/usr/bin/env bash
+set -Eeuo pipefail
+[[ "$1" = --store && "$3" = get && "$4" = discord-token && -p /dev/stdout ]]
+if [[ ! -f "$2/fixture" ]]; then
+  echo 'encrypt-secrets: encrypted entry does not exist' >&2
+  exit 1
+fi
+cat "$2/fixture"
+`,
+    )
+    await Bun.write(bun, fixtureBun)
+    const systemctl = join(dir, "systemctl")
+    await Bun.write(
+      systemctl,
+      // A machine that never installed the shared service: disable fails.
+      `#!/bin/sh
+printf '%s\\n' "$*" >> "$FIXTURE_SYSTEMCTL"
+case "$2" in
+  show) echo not-found ;;
+  disable) exit 1 ;;
+esac
+`,
+    )
+    const pgrep = join(dir, "pgrep")
+    await Bun.write(pgrep, "#!/bin/sh\nexit 1\n")
+    for (const executable of [helper, bun, systemctl, pgrep])
+      await chmod(executable, 0o700)
+
+    // The shape userbox had on 2026-12-12: an old pin with the token in env.
+    const original = [
+      "[mcp_servers.discord-mcp]",
+      'command = "bunx"',
+      'args = ["@uniquedivine/mcp-discord@1.3.10"]',
+      "",
+      "[mcp_servers.discord-mcp.env]",
+      `DISCORD_TOKEN = "${secret}"`,
+      "",
+    ].join("\n")
+    await Bun.write(join(dir, "config.toml"), original)
+    const env = { HOME: dir, BOKU_HOME: storeHome, FIXTURE_SYSTEMCTL: state }
+
+    const preview = await invoke([], env)
+    expect(preview.code).toBe(0)
+    expect(preview.output).toContain("--run migrates it to stdio")
+    expect(preview.output).not.toContain(secret)
+    expect(await Bun.file(join(dir, "config.toml")).text()).toBe(original)
+
+    // A token Discord rejects leaves the legacy launch in place.
+    const rejected = await invoke(["--run"], env)
+    expect(rejected.code).toBe(0)
+    expect(rejected.output).toContain("Discord did not accept the bot token")
+    expect(rejected.output).toContain("legacy credential migration stopped")
+    expect(rejected.output).not.toContain(secret)
+    expect(await Bun.file(join(dir, "config.toml")).text()).toBe(original)
+    expect(await Bun.file(fixtureStore).exists()).toBe(false)
+
+    await Bun.write(join(dir, "migrate-ok"), "")
+    const migrated = await invoke(["--run"], env)
+    expect(migrated.code).toBe(0)
+    expect(migrated.output).toContain(
+      "~ migrate discord-mcp legacy credential to stdio",
+    )
+    expect(migrated.output).not.toContain(secret)
+    expect(await Bun.file(fixtureStore).text()).toBe(secret)
+    expect(parse(await Bun.file(join(dir, "config.toml")).text()).mcp_servers)
+      .toEqual({ [name]: { command: launcher, args: ["stdio"] } })
+    expect(
+      await Bun.file(join(dir, ".config/mcp-discord/boku-home")).text(),
+    ).toBe(`${storeHome}\n`)
+    expect(await Bun.file(state).text()).not.toContain("disable")
+
+    const again = await invoke(["--run"], env)
+    expect(again.code).toBe(0)
+    expect(again.output).not.toContain("migrate discord-mcp")
+    expect(again.output).not.toContain("legacy credential")
+  })
 })
