@@ -349,10 +349,79 @@ const readToken = async (paths: DiscordPaths): Promise<string | undefined> => {
   throw new Error("Unable to read the encrypted Discord MCP token")
 }
 
+/** The Discord MCP release that the launcher and migration run. */
+export const discordPin = async (): Promise<string> => {
+  const pin = (
+    await Bun.file(join(import.meta.dir, "discord-pin.txt")).text()
+  ).trim()
+  if (!/^(latest|\d+\.\d+\.\d+(?:-[\w.]+)?)$/.test(pin))
+    throw new Error("mcp/discord-pin.txt must hold latest or a version")
+  return pin
+}
+
+const migratedLine = "Migrated the existing Discord login into the encrypted profile."
+
+/**
+ * Start the pinned Discord MCP once with the legacy token. Release 2.0 and
+ * later verify the token with Discord and store it in the encrypted profile
+ * before they connect, so the sync never writes the secret itself. stdin
+ * closes at once, which shuts the server down after the import.
+ */
+export const migrateLegacyToken = async (
+  paths: DiscordPaths,
+  token: string,
+  version: string,
+  timeoutMs = 120_000,
+): Promise<void> => {
+  const child = Bun.spawn(
+    [
+      paths.bun,
+      "--no-env-file",
+      "x",
+      "--bun",
+      `@uniquedivine/mcp-discord@${version}`,
+      "--transport",
+      "stdio",
+    ],
+    {
+      cwd: "/",
+      env: {
+        HOME: process.env.HOME,
+        PATH: process.env.PATH,
+        TMPDIR: process.env.TMPDIR,
+        BOKU_HOME: paths.bokuHome,
+        DISCORD_TOKEN: token,
+      },
+      stdin: "pipe",
+      stdout: "ignore",
+      stderr: "pipe",
+    },
+  )
+  child.stdin.end()
+  const timer = setTimeout(() => child.kill(), timeoutMs)
+  const [status, error] = await Promise.all([
+    child.exited,
+    new Response(child.stderr).text(),
+  ]).finally(() => clearTimeout(timer))
+  if (error.includes(migratedLine)) return
+  // Server output should never hold the token; redact it in case it does.
+  const reason = error
+    .replaceAll(token, "<redacted>")
+    .trimEnd()
+    .split("\n")
+    .filter((line) => line.startsWith("[error]"))
+    .at(-1)
+  throw new Error(
+    `Discord MCP did not migrate the legacy bot token (exit ${status})${reason ? `: ${reason}` : ""}`,
+  )
+}
+
 export const prepareDiscordCredential = async (
   paths: DiscordPaths,
   sourceToken: string | undefined,
   clientTokens: string[],
+  migrate: (token: string) => Promise<void> = async (token) =>
+    migrateLegacyToken(paths, token, await discordPin()),
 ): Promise<void> => {
   for (const executable of [paths.bun, paths.launcher]) {
     try {
@@ -368,10 +437,20 @@ export const prepareDiscordCredential = async (
       "The configured Discord MCP store uses a different BOKU_HOME",
     )
   }
-  const stored = await readToken(paths)
+  const legacy = [...new Set([sourceToken, ...clientTokens])].filter(
+    (value) => value !== undefined,
+  )
+  if (legacy.length > 1) {
+    throw new Error("Discord MCP clients have different legacy bot tokens")
+  }
+  let stored = await readToken(paths)
+  if (stored === undefined && legacy[0] !== undefined) {
+    await migrate(legacy[0])
+    stored = await readToken(paths)
+  }
   if (stored === undefined) {
     throw new Error(
-      "Start the updated Discord MCP to verify and migrate its legacy bot token before cleanup",
+      "No encrypted Discord MCP token; run mcp-discord --setup to enroll a bot",
     )
   }
   if (sourceToken !== undefined && stored !== sourceToken) {
@@ -492,7 +571,21 @@ export const startDiscord = async (): Promise<void> => {
   )
 }
 
+const loadState = async (): Promise<string> => {
+  const child = Bun.spawn(
+    ["systemctl", "--user", "show", "-p", "LoadState", "--value", unit],
+    { stdin: "ignore", stdout: "pipe", stderr: "ignore" },
+  )
+  const [, output] = await Promise.all([
+    child.exited,
+    new Response(child.stdout).text(),
+  ])
+  return output.trim()
+}
+
+/** Stop the shared service. A machine that never installed it has none. */
 export const stopDiscord = async (): Promise<void> => {
+  if ((await loadState()) === "not-found") return
   if (!(await systemctl("disable", "--now", unit))) {
     throw new Error(`Unable to disable ${unit}; retry the stdio switch`)
   }

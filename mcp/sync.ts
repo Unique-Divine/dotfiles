@@ -697,9 +697,11 @@ export const createProgram = (): Command =>
         platforms.some((p) =>
           usesLegacyDiscordCredential(raw[p][discordServer]),
         )
-      if (discordPending) {
+      const migrateDiscord =
+        discordPending && options.run && !options.dryRun && !options.check
+      if (discordPending && !migrateDiscord) {
         console.log(
-          "! warning discord-mcp: legacy credential launch preserved; run just discord-mcp stdio --run to migrate",
+          "! warning discord-mcp: legacy credential launch preserved; --run migrates it to stdio",
         )
       }
       const selected = discordPending
@@ -907,6 +909,24 @@ export const createProgram = (): Command =>
         if (mode === "stdio") await stopDiscord()
       } finally {
         await unlock?.()
+      }
+      if (migrateDiscord) {
+        // The legacy launch holds the bot token in client configs. Switch it
+        // to the managed stdio launcher, which migrates the token first.
+        console.log("~ migrate discord-mcp legacy credential to stdio")
+        const args = ["--from", "codex", "--servers", discordServer]
+        args.push("--discord-mode", "stdio", "--run")
+        args.push("--codex-config", paths.codex, "--claude-config", paths.claude)
+        args.push("--cursor-config", paths.cursor)
+        if (options.launcherPath)
+          args.push("--launcher-path", options.launcherPath)
+        try {
+          await createProgram().parseAsync(args, { from: "user" })
+        } catch (error) {
+          console.log(
+            `! warning discord-mcp: legacy credential migration stopped: ${error instanceof Error ? error.message : "unknown error"}`,
+          )
+        }
       }
     })
 
