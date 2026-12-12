@@ -32,6 +32,7 @@ import {
   type DiscordMode,
   discordUrl,
   inheritsDiscordToken,
+  markDiscordStopOwed,
   isStockDiscordLaunch,
   isDiscordStdioLauncher,
   discordLoadState,
@@ -734,7 +735,8 @@ export const createProgram = (): Command =>
               other.args[1] === "--source" &&
               typeof other.args[2] === "string" &&
               resolve(other.args[2]) === resolve(paths.codex) &&
-              other.args[3] === discordServer) ||
+              other.args[3] === discordServer &&
+              discordToken(other) === undefined) ||
             (usesLegacyDiscordCredential(other) && isStockDiscordLaunch(other))
           if (!platforms.every((p) => replaceable(raw[p][discordServer])))
             return false
@@ -919,9 +921,15 @@ export const createProgram = (): Command =>
           `Claude is running. Exit Claude sessions and rerun just discord-mcp ${mode} --run.`,
         )
       if (discordClaude) await assertDiscordClaudeStopped()
+      const wasShared =
+        isRecord(original[discordServer]) &&
+        original[discordServer].url === discordUrl
       const unlock = discord ? await lockDiscord(discord) : undefined
       try {
         for (const p of platforms) await assertUnchanged(p)
+        // Under the lock and after the recheck, so a concurrent switch that
+        // already stopped the service can't leave a stale obligation.
+        if (mode === "stdio" && wasShared) await markDiscordStopOwed()
         if (discord) {
           await prepareDiscordCredential(
             discord,
@@ -1005,11 +1013,7 @@ export const createProgram = (): Command =>
           )
         }
         if (mode === "stdio")
-          await stopDiscord({
-            wasShared:
-              isRecord(original[discordServer]) &&
-              original[discordServer].url === discordUrl,
-          })
+          await stopDiscord({ wasShared })
       } finally {
         await unlock?.()
       }
