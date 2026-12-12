@@ -141,6 +141,25 @@ async function run(args: string[]) {
   }
 }
 
+/** Run with something answering the shared Discord service's health URL. */
+const withDiscordHealth = async (run: () => Promise<void>): Promise<void> => {
+  let server: ReturnType<typeof Bun.serve> | undefined
+  try {
+    server = Bun.serve({
+      hostname: "127.0.0.1",
+      port: 8123,
+      fetch: () => new Response("ok"),
+    })
+  } catch {
+    // The port is taken, so something already answers there.
+  }
+  try {
+    await run()
+  } finally {
+    server?.stop(true)
+  }
+}
+
 test("CLI preview, check, apply, permissions, and advisory health", async () => {
   const dir = await mkdtemp(join(tmpdir(), "mcp-union-"))
   try {
@@ -776,9 +795,12 @@ globalThis.fetch = async () => new Response(null, {
     // An unreachable user manager must not skip disabling a service that
     // the shared URL was using: the switch stops before writing.
     const before = await Bun.file(join(dir, "config.toml")).text()
-    const unreachable = await invoke([...args, "stdio", "--run"], {
-      ...env,
-      FIXTURE_SHOW_EXIT: "1",
+    let unreachable = { code: 0, output: "" }
+    await withDiscordHealth(async () => {
+      unreachable = await invoke([...args, "stdio", "--run"], {
+        ...env,
+        FIXTURE_SHOW_EXIT: "1",
+      })
     })
     expect(unreachable.code).toBe(1)
     expect(unreachable.output).toContain("user manager is unreachable")
@@ -1515,6 +1537,9 @@ for (const [label, show] of [
       const state = join(dir, "service.log")
       await mkdir(join(dir, ".local/bin"), { recursive: true })
       await mkdir(join(dir, ".bun/bin"), { recursive: true })
+      // just sync links the unit file on every machine.
+      await mkdir(join(dir, ".config/systemd/user"), { recursive: true })
+      await Bun.write(join(dir, ".config/systemd/user/mcp-discord.service"), "")
       await symlink(join(import.meta.dir, "../bin/mcp-discord-launch"), launcher)
       await Bun.write(
         helper,
@@ -1785,7 +1810,7 @@ test("Plain --run keeps a custom Discord wrapper", async () => {
   })
 })
 
-test("A stdio switch stops before writing when a linked unit can't be reached", async () => {
+test("A stdio switch stops before writing while an unstoppable service answers", async () => {
   await withCliFixture(async (dir, invoke) => {
     const launcher = join(dir, ".local/bin/mcp-discord-launch")
     await mkdir(join(dir, ".local/bin"), { recursive: true })
@@ -1802,12 +1827,49 @@ test("A stdio switch stops before writing when a linked unit can't be reached", 
     const codex = `[mcp_servers.discord-mcp]\ncommand = "${launcher}"\nargs = ["stdio"]\n`
     await Bun.write(join(dir, "config.toml"), codex)
     const args = ["--from", "codex", "--servers", "discord-mcp"]
-    const result = await invoke([...args, "--discord-mode", "stdio", "--run"], {
-      HOME: dir,
-      XDG_CONFIG_HOME: join(dir, ".config"),
+    let result = { code: 0, output: "" }
+    await withDiscordHealth(async () => {
+      result = await invoke([...args, "--discord-mode", "stdio", "--run"], {
+        HOME: dir,
+      })
     })
     expect(result.code).toBe(1)
     expect(result.output).toContain("user manager is unreachable")
     expect(await Bun.file(join(dir, "config.toml")).text()).toBe(codex)
+  })
+})
+
+test("Plain --run keeps a custom Claude Discord wrapper", async () => {
+  await withCliFixture(async (dir, invoke) => {
+    const secret = crypto.randomUUID()
+    const codex = [
+      "[mcp_servers.discord-mcp]",
+      'command = "bunx"',
+      'args = ["@uniquedivine/mcp-discord@1.3.10"]',
+      "",
+      "[mcp_servers.discord-mcp.env]",
+      `DISCORD_TOKEN = "${secret}"`,
+      "",
+    ].join("\n")
+    await Bun.write(join(dir, "config.toml"), codex)
+    const claude = {
+      mcpServers: {
+        "discord-mcp": {
+          command: "/opt/discord-wrapper",
+          args: ["--read-only"],
+          env: { DISCORD_TOKEN: secret },
+        },
+      },
+    }
+    await Bun.write(join(dir, ".claude.json"), JSON.stringify(claude))
+    const result = await invoke(["--run"], { HOME: dir })
+    expect(result.code).toBe(0)
+    expect(result.output).not.toContain("migrate discord-mcp")
+    expect(result.output).not.toContain(secret)
+    expect(await Bun.file(join(dir, "config.toml")).text()).toBe(codex)
+    const after = JSON.parse(await Bun.file(join(dir, ".claude.json")).text())
+    expect(after.mcpServers["discord-mcp"]).toEqual(
+      claude.mcpServers["discord-mcp"],
+    )
   })
 })
