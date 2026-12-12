@@ -924,10 +924,12 @@ export const createProgram = (): Command =>
       const wasShared =
         isRecord(original[discordServer]) &&
         original[discordServer].url === discordUrl
-      if (mode === "stdio" && wasShared) await markDiscordStopOwed()
       const unlock = discord ? await lockDiscord(discord) : undefined
       try {
         for (const p of platforms) await assertUnchanged(p)
+        // Under the lock and after the recheck, so a concurrent switch that
+        // already stopped the service can't leave a stale obligation.
+        if (mode === "stdio" && wasShared) await markDiscordStopOwed()
         if (discord) {
           await prepareDiscordCredential(
             discord,

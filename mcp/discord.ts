@@ -659,10 +659,16 @@ export const discordStopPendingPath = (
 
 /** The unit's LoadState, or undefined when the user manager is unreachable. */
 export const discordLoadState = async (): Promise<string | undefined> => {
-  const child = Bun.spawn(
-    ["systemctl", "--user", "show", "-p", "LoadState", "--value", unit],
-    { stdin: "ignore", stdout: "pipe", stderr: "ignore" },
-  )
+  let child
+  try {
+    child = Bun.spawn(
+      ["systemctl", "--user", "show", "-p", "LoadState", "--value", unit],
+      { stdin: "ignore", stdout: "pipe", stderr: "ignore" },
+    )
+  } catch {
+    // No systemctl binary.
+    return undefined
+  }
   const [status, output] = await Promise.all([
     child.exited,
     new Response(child.stdout).text(),
