@@ -248,7 +248,7 @@ sync:
   runlog_step grok-config bun run grok/config.ts --run
   runlog_step cursor-cli-config bun run cursor/cli-config.ts --run
   runlog_step mcp-sync just mcp-sync --run
-  # Sai ships outside the Jiyuu pins: update it and keep its MCP registered.
+  # Sai ships outside the Jiyuu pins, as an installed CLI.
   runlog_step sai-sync just sai-sync || true
   runlog_step claude-config bun run claude/config.ts --run
   runlog_step herdr-integrations just herdr-integrations
@@ -272,8 +272,9 @@ sync:
   # Pruning old runs must never fail the sync.
   runlog_step prune bun run runlog/cli.ts prune || true
 
-# Update the sai CLI to its latest release and register `sai mcp serve`
-# with Codex and Claude. Skips machines without sai on PATH.
+# Update the sai CLI to its latest release. Its update also repairs stale
+# Codex and Cursor launchers; register a machine once with
+# `sai mcp install codex claude`. Skips machines without sai on PATH.
 sai-sync:
   #!/usr/bin/env bash
   set -euo pipefail
@@ -281,9 +282,7 @@ sai-sync:
     echo "sai not on PATH; skipped"
     exit 0
   fi
-  # Register even when the update fails, such as offline.
-  sai update || echo "sai update failed; registering the installed sai"
-  sai mcp install codex claude
+  sai update
 
 # Install a pinned mise if missing, then the CLI tools in mise/mise.lock.
 mise-install:
