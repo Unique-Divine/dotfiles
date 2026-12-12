@@ -30,6 +30,12 @@ import {
   usesLegacyDiscordCredential,
   writeDiscordClaude,
   type DiscordMode,
+  discordUrl,
+  inheritsDiscordToken,
+  isStockDiscordLaunch,
+  isDiscordStdioLauncher,
+  discordLoadState,
+  redactDiscordServers,
 } from "./discord.ts"
 import {
   applyJiyuuPins,
@@ -529,6 +535,10 @@ export const resolveDefinitions = async (
   return { definitions, warnings }
 }
 
+// Plain sync tries the automatic Discord migration once per process, so a
+// failed migration falls through to the normal sync instead of looping.
+let discordMigrationTried = false
+
 export const createProgram = (): Command =>
   new Command()
     .description(
@@ -697,9 +707,94 @@ export const createProgram = (): Command =>
         platforms.some((p) =>
           usesLegacyDiscordCredential(raw[p][discordServer]),
         )
+      // Migrate only a legacy Codex launch, never a Codex entry already on
+      // the shared URL. Run it before this sync writes anything, so no
+      // backup of a client config can keep the plaintext token.
+      // Codex must hold the token inline: an inherited `env_vars` token
+      // could be a different bot from the one another client holds. A Codex
+      // entry already on the stdio launcher finishes a stopped migration.
+      // Decide only when an automatic migration could run, and treat any
+      // Discord validation error as "not eligible", so a Discord entry the
+      // sync can't migrate never blocks the other servers.
+      // Every other client's entry must be one the migration can replace
+      // without losing anything: absent, a stock legacy launch, or already
+      // managed. A custom wrapper anywhere keeps the whole migration manual.
+      const autoEligible = async (): Promise<boolean> => {
+        const entry = original[discordServer]
+        try {
+          const { launcher } = await discordPaths()
+          const replaceable = (other: unknown): boolean =>
+            other === undefined ||
+            (isRecord(other) && other.url === discordUrl) ||
+            isDiscordStdioLauncher(other, launcher) ||
+            (isLauncherEntry(other) &&
+              isRecord(other) &&
+              Array.isArray(other.args) &&
+              other.args.length === 4 &&
+              other.args[1] === "--source" &&
+              typeof other.args[2] === "string" &&
+              resolve(other.args[2]) === resolve(paths.codex) &&
+              other.args[3] === discordServer) ||
+            (usesLegacyDiscordCredential(other) && isStockDiscordLaunch(other))
+          if (!platforms.every((p) => replaceable(raw[p][discordServer])))
+            return false
+          if (inheritsDiscordToken(entry)) return false
+          if (
+            usesLegacyDiscordCredential(entry) &&
+            isStockDiscordLaunch(entry) &&
+            discordToken(entry) !== undefined
+          )
+            return true
+          return isDiscordStdioLauncher(entry, launcher)
+        } catch {
+          return false
+        }
+      }
+      const eligible =
+        discordPending && !imported && !scoped && (await autoEligible())
+      if (
+        eligible &&
+        options.run &&
+        !options.dryRun &&
+        !options.check &&
+        !discordMigrationTried
+      ) {
+        discordMigrationTried = true
+        console.log("~ migrate discord-mcp legacy credential to stdio")
+        const configs = [
+          "--codex-config",
+          paths.codex,
+          "--claude-config",
+          paths.claude,
+          "--cursor-config",
+          paths.cursor,
+          ...(options.launcherPath
+            ? ["--launcher-path", options.launcherPath]
+            : []),
+        ]
+        try {
+          await createProgram().parseAsync(
+            ["--from", "codex", "--servers", discordServer]
+              .concat(["--discord-mode", "stdio", "--run"])
+              .concat(configs),
+            { from: "user" },
+          )
+        } catch (error) {
+          console.log(
+            `! warning discord-mcp: legacy credential migration stopped: ${error instanceof Error ? error.message : "unknown error"}`,
+          )
+        }
+        // Sync the other servers from the files as they are now.
+        await createProgram().parseAsync(["--run", ...configs], {
+          from: "user",
+        })
+        return
+      }
       if (discordPending) {
         console.log(
-          "! warning discord-mcp: legacy credential launch preserved; run just discord-mcp stdio --run to migrate",
+          eligible
+            ? "! warning discord-mcp: legacy credential launch preserved; --run migrates it to stdio"
+            : "! warning discord-mcp: legacy credential launch preserved; run just discord-mcp stdio --run to migrate",
         )
       }
       const selected = discordPending
@@ -828,7 +923,12 @@ export const createProgram = (): Command =>
       try {
         for (const p of platforms) await assertUnchanged(p)
         if (discord) {
-          await prepareDiscordCredential(discord, sourceToken, clientTokens)
+          await prepareDiscordCredential(
+            discord,
+            sourceToken,
+            clientTokens,
+            inheritsDiscordToken(original[discordServer]),
+          )
           if (mode === "shared") await startDiscord()
           for (const p of platforms) await assertUnchanged(p)
         }
@@ -837,7 +937,7 @@ export const createProgram = (): Command =>
           // previous config could retain the credential we just migrated.
           if (!discord && before.codex && codexText !== before.codex) {
             const backup = `${paths.codex}.before-mcp-sync-${Date.now()}`
-            const safe = redactSlackServers(original)
+            const safe = redactDiscordServers(redactSlackServers(original))
             await writePrivateFile(
               backup,
               safe === original
@@ -860,7 +960,7 @@ export const createProgram = (): Command =>
         }
         if (hasChanges(plan.targets.cursor)) {
           await assertUnchanged("cursor")
-          const safe = redactSlackServers(cursor.servers)
+          const safe = redactDiscordServers(redactSlackServers(cursor.servers))
           const backupText =
             safe === cursor.servers
               ? cursor.text
@@ -882,7 +982,7 @@ export const createProgram = (): Command =>
           await assertUnchanged("claude")
           const backup = await backupReplacedEntries(
             plan.targets.claude,
-            redactSlackServers(raw.claude),
+            redactDiscordServers(redactSlackServers(raw.claude)),
             plan.codex,
             paths.claude,
             resolve(paths.claude, "../mcp-sync-state.json"),
@@ -904,7 +1004,12 @@ export const createProgram = (): Command =>
             },
           )
         }
-        if (mode === "stdio") await stopDiscord()
+        if (mode === "stdio")
+          await stopDiscord({
+            wasShared:
+              isRecord(original[discordServer]) &&
+              original[discordServer].url === discordUrl,
+          })
       } finally {
         await unlock?.()
       }

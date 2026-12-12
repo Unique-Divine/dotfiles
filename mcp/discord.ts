@@ -126,6 +126,75 @@ const hasDiscordConfigArg = (entry: unknown): boolean =>
     (arg) => typeof arg === "string" && /^--config(?:=|$)/.test(arg),
   )
 
+/**
+ * Drop the legacy Discord token from a server map before it goes into a
+ * backup: `env.DISCORD_TOKEN` and any `--config` argument with its value.
+ */
+export const redactDiscordServers = (
+  servers: Record<string, unknown>,
+): Record<string, unknown> => {
+  const entry = servers[discordServer]
+  if (!usesLegacyDiscordCredential(entry) || !isRecord(entry)) return servers
+  const next: Record<string, unknown> = { ...entry }
+  if (isRecord(entry.env)) {
+    const { [tokenField]: _token, ...env } = entry.env
+    if (Object.keys(env).length) next.env = env
+    else delete next.env
+  }
+  if (Array.isArray(entry.args)) {
+    const args: unknown[] = []
+    for (let i = 0; i < entry.args.length; i++) {
+      const arg = entry.args[i]
+      if (arg === "--config") i++
+      else if (!(typeof arg === "string" && arg.startsWith("--config=")))
+        args.push(arg)
+    }
+    next.args = args
+  }
+  return { ...servers, [discordServer]: next }
+}
+
+/**
+ * A legacy launch of the published server itself: `bunx` with the package,
+ * or the `mcp-discord` command, plus only the token arguments. A custom
+ * wrapper or extra arguments mean someone shaped the launch on purpose.
+ */
+export const isStockDiscordLaunch = (entry: unknown): boolean => {
+  if (!isRecord(entry) || typeof entry.command !== "string") return false
+  const args = Array.isArray(entry.args) ? [...entry.args] : []
+  const rest: unknown[] = []
+  for (let i = 0; i < args.length; i++) {
+    if (args[i] === "--config") i++
+    else if (!(typeof args[i] === "string" && args[i].startsWith("--config=")))
+      rest.push(args[i])
+  }
+  const command = entry.command.split("/").at(-1)
+  if (command === "mcp-discord") return rest.length === 0
+  return (
+    command === "bunx" &&
+    rest.length === 1 &&
+    typeof rest[0] === "string" &&
+    /^@uniquedivine\/mcp-discord(@[\w.-]+)?$/.test(rest[0])
+  )
+}
+
+/** A Discord entry that reads DISCORD_TOKEN from the launch environment. */
+export const inheritsDiscordToken = (entry: unknown): boolean =>
+  isRecord(entry) &&
+  Array.isArray(entry.env_vars) &&
+  entry.env_vars.includes(tokenField)
+
+/** A Codex entry already running the managed stdio launcher. */
+export const isDiscordStdioLauncher = (
+  entry: unknown,
+  launcher: string,
+): boolean =>
+  isRecord(entry) &&
+  entry.command === launcher &&
+  Array.isArray(entry.args) &&
+  entry.args.length === 1 &&
+  entry.args[0] === "stdio"
+
 export const usesLegacyDiscordCredential = (entry: unknown): boolean =>
   isRecord(entry) &&
   typeof entry.command === "string" &&
@@ -349,10 +418,80 @@ const readToken = async (paths: DiscordPaths): Promise<string | undefined> => {
   throw new Error("Unable to read the encrypted Discord MCP token")
 }
 
+/** The Discord MCP release that the launcher and migration run. */
+export const discordPin = async (): Promise<string> => {
+  const pin = (
+    await Bun.file(join(import.meta.dir, "discord-pin.txt")).text()
+  ).trim()
+  if (!/^(latest|\d+\.\d+\.\d+(?:-[\w.]+)?)$/.test(pin))
+    throw new Error("mcp/discord-pin.txt must hold latest or a version")
+  return pin
+}
+
+const migratedLine = "Migrated the existing Discord login into the encrypted profile."
+
+/**
+ * Start the pinned Discord MCP once with the legacy token. Release 2.0 and
+ * later verify the token with Discord and store it in the encrypted profile
+ * before they connect, so the sync never writes the secret itself. stdin
+ * closes at once, which shuts the server down after the import.
+ */
+export const migrateLegacyToken = async (
+  paths: DiscordPaths,
+  token: string,
+  version: string,
+  timeoutMs = 120_000,
+): Promise<void> => {
+  const child = Bun.spawn(
+    [
+      paths.bun,
+      "--no-env-file",
+      "x",
+      "--bun",
+      `@uniquedivine/mcp-discord@${version}`,
+      "--transport",
+      "stdio",
+    ],
+    {
+      cwd: "/",
+      env: {
+        HOME: process.env.HOME,
+        PATH: process.env.PATH,
+        TMPDIR: process.env.TMPDIR,
+        BOKU_HOME: paths.bokuHome,
+        DISCORD_TOKEN: token,
+      },
+      stdin: "pipe",
+      stdout: "ignore",
+      stderr: "pipe",
+    },
+  )
+  child.stdin.end()
+  const timer = setTimeout(() => child.kill(), timeoutMs)
+  const [status, error] = await Promise.all([
+    child.exited,
+    new Response(child.stderr).text(),
+  ]).finally(() => clearTimeout(timer))
+  if (error.includes(migratedLine)) return
+  // Server output should never hold the token; redact it in case it does.
+  const reason = error
+    .replaceAll(token, "<redacted>")
+    .trimEnd()
+    .split("\n")
+    .filter((line) => line.startsWith("[error]"))
+    .at(-1)
+  throw new Error(
+    `Discord MCP did not migrate the legacy bot token (exit ${status})${reason ? `: ${reason}` : ""}`,
+  )
+}
+
 export const prepareDiscordCredential = async (
   paths: DiscordPaths,
   sourceToken: string | undefined,
   clientTokens: string[],
+  codexInherits = false,
+  migrate: (token: string) => Promise<void> = async (token) =>
+    migrateLegacyToken(paths, token, await discordPin()),
 ): Promise<void> => {
   for (const executable of [paths.bun, paths.launcher]) {
     try {
@@ -368,10 +507,26 @@ export const prepareDiscordCredential = async (
       "The configured Discord MCP store uses a different BOKU_HOME",
     )
   }
-  const stored = await readToken(paths)
+  const legacy = [...new Set([sourceToken, ...clientTokens])].filter(
+    (value) => value !== undefined,
+  )
+  if (legacy.length > 1) {
+    throw new Error("Discord MCP clients have different legacy bot tokens")
+  }
+  let stored = await readToken(paths)
+  if (stored === undefined && codexInherits && sourceToken === undefined) {
+    // The inherited token may be a different bot from a client's copy.
+    throw new Error(
+      "Codex reads DISCORD_TOKEN from its environment; put the token in the Codex entry or run mcp-discord --setup before switching",
+    )
+  }
+  if (stored === undefined && legacy[0] !== undefined) {
+    await migrate(legacy[0])
+    stored = await readToken(paths)
+  }
   if (stored === undefined) {
     throw new Error(
-      "Start the updated Discord MCP to verify and migrate its legacy bot token before cleanup",
+      "No encrypted Discord MCP token; run mcp-discord --setup to enroll a bot",
     )
   }
   if (sourceToken !== undefined && stored !== sourceToken) {
@@ -492,10 +647,51 @@ export const startDiscord = async (): Promise<void> => {
   )
 }
 
-export const stopDiscord = async (): Promise<void> => {
-  if (!(await systemctl("disable", "--now", unit))) {
-    throw new Error(`Unable to disable ${unit}; retry the stdio switch`)
+/** Records a shared-service stop that failed, so a retry tries again. */
+export const discordStopPendingPath = (
+  env: NodeJS.ProcessEnv = process.env,
+): string => join(env.HOME ?? "", ".config/mcp-discord/stop-pending")
+
+/** The unit's LoadState, or undefined when the user manager is unreachable. */
+export const discordLoadState = async (): Promise<string | undefined> => {
+  const child = Bun.spawn(
+    ["systemctl", "--user", "show", "-p", "LoadState", "--value", unit],
+    { stdin: "ignore", stdout: "pipe", stderr: "ignore" },
+  )
+  const [status, output] = await Promise.all([
+    child.exited,
+    new Response(child.stdout).text(),
+  ])
+  return status === 0 ? output.trim() : undefined
+}
+
+/**
+ * Stop the shared service. A machine that never installed it has none:
+ * systemd reports the unit not found. Without a reachable user manager or
+ * a `systemctl` binary, the stop is skipped unless Codex was on the shared
+ * URL or an earlier stop failed; then it fails and stays owed.
+ */
+export const stopDiscord = async ({ wasShared = false } = {}): Promise<
+  void
+> => {
+  const pending = Bun.file(discordStopPendingPath())
+  const owed = wasShared || (await pending.exists())
+  const fail = async (message: string): Promise<never> => {
+    await mkdir(dirname(pending.name!), { recursive: true })
+    await Bun.write(pending, "")
+    throw new Error(message)
   }
+  const state = await discordLoadState()
+  if (state === undefined) {
+    if (!owed) return
+    await fail(
+      `The systemd user manager is unreachable, so ${unit} can't be stopped; retry the stdio switch`,
+    )
+  }
+  if (state !== "not-found" && !(await systemctl("disable", "--now", unit))) {
+    await fail(`Unable to disable ${unit}; retry the stdio switch`)
+  }
+  await pending.delete().catch(() => undefined)
 }
 
 if (import.meta.main) {

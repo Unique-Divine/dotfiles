@@ -20,8 +20,9 @@ just mcp-sync --from cursor --run  # explicitly prefer Cursor settings
 ## Jiyuu Pins
 
 [`pins.ts`](pins.ts) pins the MCP servers published from
-[Jiyuu](https://github.com/Unique-Divine/jiyuu) to exact releases for existing
-stdio configurations. The shared Discord service and its encrypted stdio
+[Jiyuu](https://github.com/Unique-Divine/jiyuu) for existing stdio
+configurations. Each pin is `latest`, so a new release reaches every machine
+the next time its server starts. The shared Discord service and its encrypted stdio
 fallback share the release in [`discord-pin.txt`](discord-pin.txt).
 
 | Codex server   | Package                                  | Runner |
@@ -31,7 +32,7 @@ fallback share the release in [`discord-pin.txt`](discord-pin.txt).
 | `telegram-mcp` | PyPI `uniquedivine-telegram-mcp`         | `uvx`  |
 
 Before the union, sync sets `command` and `args` of each named Codex entry to
-its pin, such as `bunx @uniquedivine/mcp-slack@5.0.0`. It preserves `cwd`,
+its pin, such as `bunx @uniquedivine/mcp-slack@latest`. It preserves `cwd`,
 `enabled`, and timeouts. Slack and Telegram pins remove legacy credential
 settings from managed launches. Claude Code and Cursor
 launchers read the Codex entry when a server starts, so they run the same
@@ -57,8 +58,8 @@ Slack MCP 5 uses the matching npm helper when available. It can use a local
 Run setup on each machine before syncing its Slack launchers.
 
 ```sh
-bunx @uniquedivine/mcp-slack@5.0.0 --setup
-bunx @uniquedivine/mcp-slack@5.0.0 --doctor
+bunx @uniquedivine/mcp-slack@latest --setup
+bunx @uniquedivine/mcp-slack@latest --doctor
 ```
 
 Sync strips legacy Slack token and cookie keys from managed stdio definitions.
@@ -88,12 +89,16 @@ so it can verify the bot and create the encrypted profile. Then run
 `just discord-mcp stdio` to preview the client changes and
 `just discord-mcp stdio --run` to remove the legacy settings.
 
-### Bump a Pin
+### Hold Back a Release
 
-1. Edit the server's `version` line in `pins.ts`.
+Pins are `latest`, so releases need no change here. To keep a server off a bad
+release:
+
+1. Set the server's `version` line in `pins.ts` to the last good release, and
+   update the `latest` test in `pins.test.ts`.
 2. Run `bun test mcp/pins.test.ts`, then `just mcp-sync --dry-run`.
-3. After merging, run `ud boku sync`. Sessions started afterward run the new
-   release.
+3. After merging, run `ud boku sync`. Sessions started afterward run that
+   release. Set it back to `latest` once a fixed release is out.
 
 `just mcp-sync --check`, and so `just health`, fails while a Codex entry
 differs from its pin.
