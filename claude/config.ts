@@ -343,6 +343,31 @@ export async function assertClaudeStopped(
   }
 }
 
+/**
+ * The Claude state for a backup, without the Slack and legacy Discord
+ * credentials that MCP entries can carry. Imported at call time because the
+ * MCP modules import this one.
+ */
+async function redactedBackup(before: string): Promise<string> {
+  const state: unknown = JSON.parse(before)
+  if (
+    typeof state !== "object" ||
+    state === null ||
+    Array.isArray(state) ||
+    !("mcpServers" in state) ||
+    typeof state.mcpServers !== "object" ||
+    state.mcpServers === null
+  )
+    return before
+  const { redactSlackServers } = await import("../mcp/pins.ts")
+  const { redactDiscordServers } = await import("../mcp/discord.ts")
+  const servers = state.mcpServers as Record<string, unknown>
+  const safe = redactDiscordServers(redactSlackServers(servers))
+  return safe === servers
+    ? before
+    : stringify({ ...state, mcpServers: safe } as JsonObject)
+}
+
 /** Write an already-planned merge after the caller checks for running Claude. */
 export async function writeState(
   path: string,
@@ -360,10 +385,11 @@ export async function writeState(
   const temporary = `${path}.${suffix}.tmp`
   try {
     if (before) {
-      await writeFile(`${path}.before-dotfiles-${suffix}`, before, {
-        mode: 0o600,
-        flag: "wx",
-      })
+      await writeFile(
+        `${path}.before-dotfiles-${suffix}`,
+        await redactedBackup(before),
+        { mode: 0o600, flag: "wx" },
+      )
     }
     await writeFile(temporary, stringify(merged), { mode: 0o600, flag: "wx" })
     // Check again before replacing a file Claude can rewrite independently.
