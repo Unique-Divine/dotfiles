@@ -19,6 +19,8 @@ if [[ ! -r "$manifest_path" ]]; then
   exit 1
 fi
 
+source "$DOTFILES/zsh/bashlib.sh" || exit 1
+
 # Create a symbolic link from a canonical dotfiles entry to its runtime path.
 # Arguments:
 #   - `src`: Canonical file or directory in the dotfiles repository.
@@ -38,13 +40,26 @@ _symlink() {
   ln -sfn "$src" "$dst"
 }
 
-while IFS=' ' read -r source_relative destination_relative; do
+while IFS=' ' read -r source_relative destination_relative scope; do
   [[ -z "$source_relative" || "$source_relative" == \#* ]] && continue
 
+  destination_path="$(managed_link_destination "$destination_relative" "$scope")" ||
+    continue
   source_path="$DOTFILES/$source_relative"
-  destination_path="$HOME/$destination_relative"
-  mkdir -p "$(dirname "$destination_path")"
-  _symlink "$source_path" "$destination_path"
+  mkdir -p "$(dirname "$destination_path")" || exit 1
+  if [[ "$scope" == native-linux ]]; then
+    if [[ ! -f "$source_path" || -L "$source_path" ]]; then
+      log_error "managed link source is missing or is not a regular file: $source_path"
+      exit 1
+    fi
+    if [[ -L "$destination_path" &&
+          "$(readlink -- "$destination_path")" == "$source_path" ]]; then
+      continue
+    fi
+    ln -sfnT --backup=numbered -- "$source_path" "$destination_path" || exit 1
+  else
+    _symlink "$source_path" "$destination_path"
+  fi
 done < "$manifest_path"
 
 # Remove links that sync used to create and no longer manages

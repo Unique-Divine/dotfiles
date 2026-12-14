@@ -30,20 +30,30 @@ const readManagedLinks = async (): Promise<ManagedLink[]> => {
   return manifest
     .split("\n")
     .filter((line) => line && !line.startsWith("#"))
-    .map((line) => {
-      const [sourceRelative, destinationRelative] = line.split(" ")
-      if (!/^[^\s]+ [^\s]+$/.test(line)) {
+    .flatMap((line) => {
+      const [sourceRelative, destinationRelative, scope] = line.split(" ")
+      if (!/^[^\s]+ [^\s]+( native-linux)?$/.test(line)) {
         throw new Error(`Invalid managed-links entry: ${line}`)
       }
-      return { destinationRelative, sourceRelative }
+      return scope ? [] : [{ destinationRelative, sourceRelative }]
     })
 }
 
-const runSync = async (home: string): Promise<string> => {
+const runSync = async (
+  home: string,
+  overrides: Record<string, string> = {},
+): Promise<string> => {
   const scriptPath = join(dotfilesRoot, "symlinks.sh")
-  const output = await bash(
-    `DOTFILES=${shellQuote(dotfilesRoot)} HOME=${shellQuote(home)} bash ${shellQuote(scriptPath)}`,
-  )
+  const env = {
+    DOTFILES: dotfilesRoot,
+    HOME: home,
+    XDG_CONFIG_HOME: join(home, ".config"),
+    ...overrides,
+  }
+  const assignments = Object.entries(env)
+    .map(([key, value]) => `${key}=${shellQuote(value)}`)
+    .join(" ")
+  const output = await bash(`${assignments} bash ${shellQuote(scriptPath)}`)
   expect(output.exitCode).toBe(0)
   expect(output.stderr).toBeEmpty()
   return output.stdout
@@ -97,6 +107,68 @@ describe("symlinks.sh", () => {
 
     await runSync(home)
     await expectManagedLinks(home, links)
+  })
+
+  describe("Ghostty on native Linux", () => {
+    const ghosttySource = join(dotfilesRoot, "linux", "ghostty", "config.ghostty")
+
+    const platform = async (home: string, kernel: "Linux" | "Darwin") => {
+      const tools = join(home, "tools")
+      const versionFile = join(home, "proc-version")
+      await mkdir(tools)
+      await writeFile(join(tools, "uname"), `#!/bin/sh\necho ${kernel}\n`, {
+        mode: 0o755,
+      })
+      await writeFile(versionFile, `test ${kernel} kernel\n`)
+      return {
+        PATH: `${tools}:${process.env.PATH ?? "/usr/bin:/bin"}`,
+        PROC_VERSION: versionFile,
+        WSL_DISTRO_NAME: "",
+      }
+    }
+
+    test("uses XDG config and saves the previous file only once", async () => {
+      const home = await newHome()
+      const configHome = join(home, "custom config")
+      const destination = join(configHome, "ghostty", "config.ghostty")
+      const env = {
+        ...(await platform(home, "Linux")),
+        XDG_CONFIG_HOME: configHome,
+      }
+      await mkdir(join(configHome, "ghostty"), { recursive: true })
+      await writeFile(destination, "my original config\n")
+
+      await runSync(home, env)
+      expect(await readlink(destination)).toBe(ghosttySource)
+      expect(await readFile(`${destination}.~1~`, "utf8")).toBe(
+        "my original config\n",
+      )
+
+      await runSync(home, env)
+      await expect(lstat(`${destination}.~2~`)).rejects.toMatchObject({
+        code: "ENOENT",
+      })
+      await expect(lstat(join(home, ".config", "ghostty"))).rejects.toMatchObject({
+        code: "ENOENT",
+      })
+    })
+
+    for (const [kernel, distro] of [["Linux", "Ubuntu"], ["Darwin", ""]] as const) {
+      test(`leaves Ghostty alone on ${distro ? "WSL" : kernel}`, async () => {
+        const home = await newHome()
+        const destination = join(home, ".config", "ghostty", "config.ghostty")
+        await mkdir(join(destination, ".."), { recursive: true })
+        await writeFile(destination, "my original config\n")
+
+        await runSync(home, {
+          ...(await platform(home, kernel)),
+          WSL_DISTRO_NAME: distro,
+        })
+
+        expect((await lstat(destination)).isFile()).toBe(true)
+        expect(await readFile(destination, "utf8")).toBe("my original config\n")
+      })
+    }
   })
 
   describe("retires the old ud-runs plugin link", () => {

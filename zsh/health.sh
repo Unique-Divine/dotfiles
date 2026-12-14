@@ -108,11 +108,12 @@ if [[ ! -r "$manifest_path" ]]; then
   log_error "managed-links manifest is not readable: $manifest_path"
   failed=1
 else
-  while IFS=' ' read -r source_relative destination_relative; do
+  while IFS=' ' read -r source_relative destination_relative scope; do
     [[ -z "$source_relative" || "$source_relative" == \#* ]] && continue
 
-    if ! check_managed_link \
-      "$PWD/$source_relative" "$HOME/$destination_relative"; then
+    destination_path="$(managed_link_destination "$destination_relative" "$scope")" ||
+      continue
+    if ! check_managed_link "$PWD/$source_relative" "$destination_path"; then
       failed=1
     fi
   done < "$manifest_path"

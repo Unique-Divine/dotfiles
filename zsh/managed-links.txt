@@ -1,4 +1,5 @@
-# Source path relative to DOTFILES destination path relative to HOME
+# Source relative to DOTFILES, destination relative to HOME, optional scope.
+# native-linux entries use destinations relative to XDG_CONFIG_HOME (~/.config).
 zsh/zshenv .zshenv
 zsh/zshrc.zsh .zshrc
 zsh/bash-login.sh .config/dotfiles/bash-login.sh
@@ -9,6 +10,7 @@ tmux/tmux.conf .tmux.conf
 nvim .config/nvim
 mise .config/mise
 herdr-cfg/config.toml .config/herdr/config.toml
+linux/ghostty/config.ghostty ghostty/config.ghostty native-linux
 systemd/ssh-agent.service .config/systemd/user/ssh-agent.service
 systemd/mcp-discord.service .config/systemd/user/mcp-discord.service
 bin/mcp-discord-launch .local/bin/mcp-discord-launch

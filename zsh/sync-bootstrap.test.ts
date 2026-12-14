@@ -34,6 +34,7 @@ test("sync uses checkout paths from a shell without zshenv", async () => {
     const source = dirname(import.meta.dir)
     for (const file of [
       "justfile",
+      "linux/ghostty/config.ghostty",
       "symlinks.sh",
       "runlog/runlog.sh",
       "zsh/zshenv",
