@@ -15,7 +15,6 @@ bun:
   - 'claude/**'
   - 'grok/**'
   - 'windows/sharex/**'
-  - 'symlinks.sh'
   - 'justfile'
   - 'herdr-release/**'
   - '.github/workflows/herdr-tmux-{package,release}.yml'

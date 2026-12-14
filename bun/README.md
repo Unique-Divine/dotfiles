@@ -5,8 +5,8 @@ The global package manifest and lockfile live in `global/`. Command
 links Bun's global package directory to this directory. Command `just sync`
 runs the same operation. Generated `node_modules` stays out of Git.
 
-Sync and `just bun-health` act on `$DOTFILES/bun`, the checkout that
-`symlinks.sh` also links from, whichever checkout runs them. From another
+Sync and `just bun-health` act on `$DOTFILES/bun`, using the same checkout as
+the link reconciler. From another
 checkout, such as a PR worktree, `just bun-sync` refuses to run, because the
 global tools would follow a directory that `git worktree remove` deletes. Pass
 `--allow-other-checkout` to `bun --no-install bun/sync.ts --run` to sync

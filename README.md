@@ -256,7 +256,7 @@ Omit `os` to apply a link everywhere. Set it to `linux/base` for native Linux,
 to `linux/base` save existing destinations as numbered backups.
 
 `just sync` applies the links, and `just health` checks the same mappings.
-Both use Bun. The
+Both call `zsh/symlinks.ts` with Bun. The
 [`zsh/retired-links.jsonl`](zsh/retired-links.jsonl) manifest uses the same
 fields. Sync removes a retired link only if it still points to its recorded
 source.
@@ -416,7 +416,7 @@ See the [Codex skills documentation](https://developers.openai.com/codex/concept
 ### Herdr configuration
 
 [`herdr-cfg/config.toml`](herdr-cfg/config.toml) is the managed configuration source.
-`symlinks.sh` links only this file to `~/.config/herdr/config.toml`; Herdr's
+The link manifest maps only this file to `~/.config/herdr/config.toml`. Herdr's
 sessions and logs remain runtime-owned and are never linked or versioned.
 Like the existing dotfiles links, sync replaces the runtime config with this
 managed source. Backup/preservation or force-mode policies are deferred.

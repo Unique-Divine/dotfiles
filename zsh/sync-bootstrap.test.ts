@@ -35,7 +35,6 @@ test("sync uses checkout paths from a shell without zshenv", async () => {
     for (const file of [
       "justfile",
       "linux/ghostty/config.ghostty",
-      "symlinks.sh",
       "runlog/runlog.sh",
       "zsh/zshenv",
       "zsh/bashlib.sh",

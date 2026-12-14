@@ -20,9 +20,9 @@ mode and validation behavior.
 
 ## Decision
 
-Use dependency-free Bun TypeScript for the link reconciler. Keep the shell
-entry point for OS detection and let script `zsh/symlinks.ts` handle the
-manifests and filesystem. Sync already boots Bun before calling the link step,
+Use dependency-free Bun TypeScript for the link reconciler. Call script
+`zsh/symlinks.ts` directly to detect the OS, read the manifests, and reconcile
+the links. Sync already boots Bun before calling the link step,
 and Bun's `node:fs` APIs cover link creation, checks, backups, and retirement.
 The same implementation serves both `apply` and the read-only `check` mode.
 
@@ -44,12 +44,13 @@ to the recorded source.
 No additional runtime or package is required for the link step after Bun
 bootstrap. The tests cover XDG config paths, platform gates, duplicate
 fields and destinations, dangling links, backup preservation, and guarded
-retirement. A standalone call to `symlinks.sh` needs Bun on PATH.
+retirement. Run `bun --no-install zsh/symlinks.ts check` from the checkout to
+check links on their own.
 
 ### Completed Port Benchmark
 
-Measured on userbox running native Ubuntu ARM64. Each pair timed
-`bash symlinks.sh` for a fresh scratch home and then for a second apply in
+Measured on userbox running native Ubuntu ARM64. Each pair timed the original
+`bash symlinks.sh` wrapper for a fresh scratch home and then a second apply in
 the same home. The Python wrapper from commit `ee3543b` and the completed Bun
 wrapper used the same checkout, manifests, and custom XDG config path. Their
 order alternated across pairs. The table reports 10 measured pairs per
