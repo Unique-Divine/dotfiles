@@ -1,4 +1,4 @@
-# Global marksman settings. zsh/managed-links.txt links this file to
+# Global marksman settings. zsh/managed-links.jsonl links this file to
 # ~/.config/marksman/config.toml.
 # A repo's .marksman.toml overrides these per workspace.
 # https://github.com/Unique-Divine/dotfiles/issues/131

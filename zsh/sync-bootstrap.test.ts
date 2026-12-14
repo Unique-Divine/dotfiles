@@ -41,7 +41,8 @@ test("sync uses checkout paths from a shell without zshenv", async () => {
       "zsh/bashlib.sh",
       "zsh/aliases.sh",
       "zsh/quick.sh",
-      "zsh/managed-links.txt",
+      "zsh/managed-links.jsonl",
+      "zsh/retired-links.jsonl",
       "zsh/symlinks.py",
     ]) {
       const destination = join(dotfiles, file)
