@@ -238,14 +238,21 @@ This dotfiles repo uses symbolic links to maintain a single source of truth for 
 - **Safety**: Original system files aren't modified, only linked to
 - **Maintenance**: Updates to the repo instantly apply to all linked machines
 
-[`zsh/managed-links.txt`](zsh/managed-links.txt) is the source of truth for
-managed symbolic links. Each mapping is `source destination`, separated by
-one ordinary space. An optional `native-linux` field limits a mapping to
-Linux outside WSL and makes its destination relative to `XDG_CONFIG_HOME`,
-which defaults to `~/.config`. Paths cannot contain whitespace. The manifest
-ignores blank lines and lines starting with `#`. `just sync` creates or
-repairs the applicable links, and `just health` checks the same mappings.
-Native Linux mappings save existing destinations as numbered backups.
+[`zsh/managed-links.jsonl`](zsh/managed-links.jsonl) lists one link per JSON
+line. The `src` path is relative to this checkout. The `dst` path is relative
+to your home directory, or to `XDG_CONFIG_HOME` if it starts with the literal
+prefix `$XDG_CONFIG_HOME/`. File `zsh/zshenv` sets that variable to `~/.config`,
+which is also the link tool's fallback.
+
+Omit `os` to apply a link everywhere. Set it to `linux/base` for native Linux,
+`linux/wsl` for WSL, `mac` for macOS, or `windows` for Windows. Entries scoped
+to `linux/base` save existing destinations as numbered backups.
+
+`just sync` applies the links, and `just health` checks the same mappings.
+Both use the system Python interpreter. The
+[`zsh/retired-links.jsonl`](zsh/retired-links.jsonl) manifest uses the same
+fields. Sync removes a retired link only if it still points to its recorded
+source.
 See [Linux desktop config](linux/README.md) for Ghostty and the session files.
 
 ## Features

@@ -5,6 +5,22 @@ repository. Each entry keeps the benchmark method next to the result. Runs
 with different payloads, sample counts, or readiness definitions are not
 combined into one percentage.
 
+## 2026-12-14. Manage Dotfiles Links With Python
+
+On native Ubuntu ARM64 on userbox, each sample timed `bash symlinks.sh`
+with a fresh scratch home and then timed a repeat in the same home. Each
+variant used the same link mappings, a custom XDG config directory, two
+warm-up pairs, and 10 measured pairs.
+
+| Implementation | Fresh median | Repeat median |
+| --- | ---: | ---: |
+| Bash, text manifests | 314.9 ms | 315.5 ms |
+| Python, text manifests | 60.4 ms | 53.7 ms |
+| Python, JSONL manifests | 79.5 ms | 71.8 ms |
+
+The Python timings overlapped across the two formats. These measurements
+cover the link step alone.
+
 ## 2026-09-09: Add static ud Zsh completions
 
 The ud installer now writes a generated `_ud` function to the user-owned XDG

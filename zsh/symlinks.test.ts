@@ -20,7 +20,7 @@ type ManagedLink = {
 }
 
 const dotfilesRoot = resolve(import.meta.dir, "..")
-const manifestPath = join(dotfilesRoot, "zsh", "managed-links.txt")
+const manifestPath = join(dotfilesRoot, "zsh", "managed-links.jsonl")
 const temporaryHomes: string[] = []
 
 const shellQuote = (value: string) => `'${value.replaceAll("'", "'\"'\"'")}'`
@@ -28,15 +28,11 @@ const shellQuote = (value: string) => `'${value.replaceAll("'", "'\"'\"'")}'`
 const readManagedLinks = async (): Promise<ManagedLink[]> => {
   const manifest = await readFile(manifestPath, "utf8")
   return manifest
+    .trimEnd()
     .split("\n")
-    .filter((line) => line && !line.startsWith("#"))
-    .flatMap((line) => {
-      const [sourceRelative, destinationRelative, scope] = line.split(" ")
-      if (!/^[^\s]+ [^\s]+( native-linux)?$/.test(line)) {
-        throw new Error(`Invalid managed-links entry: ${line}`)
-      }
-      return scope ? [] : [{ destinationRelative, sourceRelative }]
-    })
+    .map((line) => JSON.parse(line) as { src: string; dst: string; os?: string })
+    .filter((link) => !link.os)
+    .map(({ src, dst }) => ({ sourceRelative: src, destinationRelative: dst }))
 }
 
 const runSync = async (

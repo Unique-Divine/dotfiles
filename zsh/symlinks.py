@@ -1,13 +1,15 @@
 """Apply or check the dotfiles link manifests."""
 
 import argparse
+import json
 import os
 import sys
 from dataclasses import dataclass
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 from tempfile import TemporaryDirectory
 
 PLATFORMS = {"linux/base", "linux/wsl", "mac", "windows"}
+XDG_PREFIX = "$XDG_CONFIG_HOME/"
 
 
 @dataclass(frozen=True)
@@ -17,23 +19,72 @@ class Link:
     native: bool
 
 
+def relative_path(value: object) -> Path:
+    if not isinstance(value, str) or "\0" in value or "\\" in value:
+        raise ValueError("expected a relative path with forward slashes")
+    path = Path(value)
+    if (
+        not path.parts
+        or path.anchor
+        or ".." in path.parts
+        or PureWindowsPath(value).drive
+    ):
+        raise ValueError(f"expected a relative path: {value!r}")
+    return path
+
+
+def unique_keys(pairs: list[tuple[str, object]]) -> dict[str, object]:
+    record: dict[str, object] = {}
+    for key, value in pairs:
+        if key in record:
+            raise ValueError(f"duplicate field {key!r}")
+        record[key] = value
+    return record
+
+
 def read_links(
-    manifest: Path, dotfiles: Path, home: Path, config: Path, platform: str
+    manifest: Path,
+    dotfiles: Path,
+    home: Path,
+    config: Path,
+    platform: str,
+    claimed: dict[Path, str],
 ) -> list[Link]:
     links: list[Link] = []
     for number, line in enumerate(manifest.read_text(encoding="utf-8").splitlines(), 1):
-        if not line.strip() or line.startswith("#"):
+        if not line.strip():
             continue
-        fields = line.split()
-        if len(fields) not in (2, 3) or (
-            len(fields) == 3 and fields[2] != "native-linux"
-        ):
-            raise ValueError(f"{manifest}:{number}: invalid managed link")
-        src, dst = fields[:2]
-        native = len(fields) == 3
-        if native and platform != "linux/base":
+        location = f"{manifest}:{number}"
+        try:
+            record = json.loads(line, object_pairs_hook=unique_keys)
+            if not isinstance(record, dict) or not {"src", "dst"} <= record.keys():
+                raise ValueError("expected an object with src and dst")
+            if record.keys() - {"src", "dst", "os"}:
+                raise ValueError("only src, dst, and os fields are supported")
+            scope = record.get("os")
+            if "os" in record and (
+                not isinstance(scope, str) or scope not in PLATFORMS
+            ):
+                raise ValueError(f"unknown os selector: {scope!r}")
+            src = dotfiles / relative_path(record["src"])
+            dst_value = record["dst"]
+            if isinstance(dst_value, str) and dst_value.startswith(XDG_PREFIX):
+                dst = config / relative_path(dst_value.removeprefix(XDG_PREFIX))
+            else:
+                if isinstance(dst_value, str) and dst_value.startswith("$"):
+                    raise ValueError(f"unsupported destination prefix: {dst_value!r}")
+                dst = home / relative_path(dst_value)
+        except ValueError as error:
+            raise ValueError(f"{location}: {error}") from error
+
+        if scope is not None and scope != platform:
             continue
-        links.append(Link(dotfiles / src, (config if native else home) / dst, native))
+        if dst in claimed:
+            raise ValueError(
+                f"{location}: destination {dst} is already set at {claimed[dst]}"
+            )
+        claimed[dst] = location
+        links.append(Link(src, dst, scope == "linux/base"))
     return links
 
 
@@ -114,13 +165,14 @@ def main() -> int:
     home = Path.home()
     config = Path(os.environ.get("XDG_CONFIG_HOME") or home / ".config")
     manifests = dotfiles / "zsh"
-    retired_manifest = manifests / "retired-links.txt"
+    retired_manifest = manifests / "retired-links.jsonl"
+    claimed: dict[Path, str] = {}
     try:
         links = read_links(
-            manifests / "managed-links.txt", dotfiles, home, config, args.os
+            manifests / "managed-links.jsonl", dotfiles, home, config, args.os, claimed
         )
         retired = (
-            read_links(retired_manifest, dotfiles, home, config, args.os)
+            read_links(retired_manifest, dotfiles, home, config, args.os, claimed)
             if retired_manifest.exists()
             else []
         )
