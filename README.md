@@ -240,10 +240,13 @@ This dotfiles repo uses symbolic links to maintain a single source of truth for 
 
 [`zsh/managed-links.txt`](zsh/managed-links.txt) is the source of truth for
 managed symbolic links. Each mapping is `source destination`, separated by
-one ordinary space. Paths cannot contain whitespace; blank lines and lines
-starting with `#` are ignored. `just sync` runs `symlinks.sh` to create or
-repair each mapping; `just health` validates the same mappings without
-writing state.
+one ordinary space. An optional `native-linux` field limits a mapping to
+Linux outside WSL and makes its destination relative to `XDG_CONFIG_HOME`,
+which defaults to `~/.config`. Paths cannot contain whitespace. The manifest
+ignores blank lines and lines starting with `#`. `just sync` creates or
+repairs the applicable links, and `just health` checks the same mappings.
+Native Linux mappings save existing destinations as numbered backups.
+See [Linux desktop config](linux/README.md) for Ghostty and the session files.
 
 ## Features
 
