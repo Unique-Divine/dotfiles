@@ -222,7 +222,7 @@ export async function configuration(
 
 /**
  * The `bun/` directory of the checkout that owns the live installation:
- * `$DOTFILES/bun`, as `symlinks.sh` links from `$DOTFILES`. Falls back to the
+ * `$DOTFILES/bun`, as the link reconciler uses `$DOTFILES`. Falls back to the
  * script's own directory only when `DOTFILES` is unset.
  */
 export function installRoot(

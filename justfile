@@ -213,7 +213,7 @@ sync:
   # would turn off set -e inside them and change variable scope.
   main_bash_setup
   runlog_event step name=main-bash-setup msg=done
-  source symlinks.sh
+  bun --no-install "$DOTFILES/zsh/symlinks.ts" apply
   runlog_event step name=symlinks msg=done
   if [[ "$OSTYPE" == linux* ]]; then
     runlog_step bash-login just bash-login-install

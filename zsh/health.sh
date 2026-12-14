@@ -18,7 +18,6 @@ if [[ "$(uname -s)" == Linux ]]; then
 fi
 
 bash_files=(
-  symlinks.sh
   zsh/zshenv
   zsh/bashlib.sh
   zsh/aliases.sh
@@ -85,7 +84,7 @@ for file in "${zsh_files[@]}"; do
   fi
 done
 
-if ! DOTFILES="$PWD" bash symlinks.sh check; then
+if ! bun --no-install zsh/symlinks.ts check; then
   failed=1
 fi
 

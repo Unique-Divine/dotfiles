@@ -238,6 +238,24 @@ function retireLink({ src, dst }: Link): void {
   }
 }
 
+function detectHostPlatform(): HostPlatform {
+  switch (process.platform) {
+    case "darwin": return "mac"
+    case "win32": return "windows"
+    case "linux": {
+      if (process.env.WSL_DISTRO_NAME) return "linux/wsl"
+      try {
+        const version = readFileSync(process.env.PROC_VERSION || "/proc/version", "utf8")
+        if (/microsoft/i.test(version)) return "linux/wsl"
+      } catch {
+        // Some containers do not expose the kernel version file.
+      }
+      return "linux/base"
+    }
+    default: return "other"
+  }
+}
+
 function main(): number {
   const { values, positionals } = parseArgs({
     args: process.argv.slice(2),
@@ -248,20 +266,20 @@ function main(): number {
     },
     allowPositionals: true,
   })
-  const usage = "Usage: symlinks.ts <apply|check> --dotfiles PATH --os PLATFORM"
+  const usage = "Usage: symlinks.ts <apply|check> [--dotfiles PATH] [--os PLATFORM]"
   if (values.help) {
     console.log(usage)
     return 0
   }
   const [mode, extra] = positionals
-  const platform = values.os
+  const platform = values.os ?? detectHostPlatform()
   if (
-    extra || (mode !== "apply" && mode !== "check") || !values.dotfiles ||
+    extra || (mode !== "apply" && mode !== "check") ||
     (platform !== "other" && !isManagedLinkOs(platform))
   ) throw new Error(usage)
   const home = homedir()
   const paths = {
-    dotfiles: resolve(values.dotfiles),
+    dotfiles: resolve(values.dotfiles ?? join(import.meta.dir, "..")),
     home,
     config: process.env.XDG_CONFIG_HOME || join(home, ".config"),
   }
