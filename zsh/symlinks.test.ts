@@ -12,7 +12,7 @@ import {
 } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
-import { bash } from "@uniquedivine/bash"
+import type { ManagedLinkLine, ManagedLinkOs } from "./symlinks.ts"
 
 type ManagedLink = {
   destinationRelative: string
@@ -20,33 +20,42 @@ type ManagedLink = {
 }
 
 const dotfilesRoot = resolve(import.meta.dir, "..")
-const manifestPath = join(dotfilesRoot, "zsh", "managed-links.txt")
+const manifestPath = join(dotfilesRoot, "zsh", "managed-links.jsonl")
 const temporaryHomes: string[] = []
-
-const shellQuote = (value: string) => `'${value.replaceAll("'", "'\"'\"'")}'`
 
 const readManagedLinks = async (): Promise<ManagedLink[]> => {
   const manifest = await readFile(manifestPath, "utf8")
   return manifest
+    .trimEnd()
     .split("\n")
-    .filter((line) => line && !line.startsWith("#"))
-    .map((line) => {
-      const [sourceRelative, destinationRelative] = line.split(" ")
-      if (!/^[^\s]+ [^\s]+$/.test(line)) {
-        throw new Error(`Invalid managed-links entry: ${line}`)
-      }
-      return { destinationRelative, sourceRelative }
-    })
+    .map((line) => JSON.parse(line) as ManagedLinkLine)
+    .filter((link) => !link.os)
+    .map(({ src, dst }) => ({ sourceRelative: src, destinationRelative: dst }))
 }
 
-const runSync = async (home: string): Promise<string> => {
-  const scriptPath = join(dotfilesRoot, "symlinks.sh")
-  const output = await bash(
-    `DOTFILES=${shellQuote(dotfilesRoot)} HOME=${shellQuote(home)} bash ${shellQuote(scriptPath)}`,
-  )
+const runSync = (
+  home: string,
+  overrides: Record<string, string> = {},
+  platform?: ManagedLinkOs,
+): string => {
+  const args = [
+    process.execPath, "--no-install", join(dotfilesRoot, "zsh/symlinks.ts"), "apply",
+  ]
+  if (platform) args.push("--os", platform)
+  const output = Bun.spawnSync(args, {
+    env: {
+      ...process.env,
+      HOME: home,
+      USERPROFILE: home,
+      XDG_CONFIG_HOME: join(home, ".config"),
+      WSL_DISTRO_NAME: "",
+      PROC_VERSION: join(home, "missing-proc-version"),
+      ...overrides,
+    },
+  })
   expect(output.exitCode).toBe(0)
-  expect(output.stderr).toBeEmpty()
-  return output.stdout
+  expect(output.stderr.toString()).toBeEmpty()
+  return output.stdout.toString()
 }
 
 const newHome = async (): Promise<string> => {
@@ -71,16 +80,16 @@ afterEach(async () => {
   )
 })
 
-describe("symlinks.sh", () => {
+describe("symlinks.ts with the repo manifests", () => {
   test("creates, preserves, and repairs every managed link", async () => {
     const home = await mkdtemp(join(tmpdir(), "dotfiles-links-"))
     temporaryHomes.push(home)
     const links = await readManagedLinks()
 
-    await runSync(home)
+    runSync(home)
     await expectManagedLinks(home, links)
 
-    await runSync(home)
+    runSync(home)
     await expectManagedLinks(home, links)
 
     await expect(
@@ -95,8 +104,55 @@ describe("symlinks.sh", () => {
     await rm(destination, { force: true })
     await symlink(wrongTarget, destination)
 
-    await runSync(home)
+    runSync(home)
     await expectManagedLinks(home, links)
+  })
+
+  describe("Ghostty on native Linux", () => {
+    const ghosttySource = join(dotfilesRoot, "linux", "ghostty", "config.ghostty")
+
+    test("uses XDG config and saves the previous file only once", async () => {
+      const home = await newHome()
+      const configHome = join(home, "custom config")
+      const destination = join(configHome, "ghostty", "config.ghostty")
+      const env = {
+        XDG_CONFIG_HOME: configHome,
+      }
+      await mkdir(join(configHome, "ghostty"), { recursive: true })
+      await writeFile(destination, "my original config\n")
+
+      runSync(home, env, process.platform === "linux" ? undefined : "linux/base")
+      expect(await readlink(destination)).toBe(ghosttySource)
+      expect(await readFile(`${destination}.~1~`, "utf8")).toBe(
+        "my original config\n",
+      )
+
+      runSync(home, env, process.platform === "linux" ? undefined : "linux/base")
+      await expect(lstat(`${destination}.~2~`)).rejects.toMatchObject({
+        code: "ENOENT",
+      })
+      await expect(lstat(join(home, ".config", "ghostty"))).rejects.toMatchObject({
+        code: "ENOENT",
+      })
+    })
+
+    for (const signal of ["environment", "kernel"] as const) {
+      test.skipIf(process.platform !== "linux")(`detects WSL via ${signal}`, async () => {
+        const home = await newHome()
+        const destination = join(home, ".config", "ghostty", "config.ghostty")
+        await mkdir(join(destination, ".."), { recursive: true })
+        await writeFile(destination, "my original config\n")
+        const versionFile = join(home, "proc-version")
+        await writeFile(versionFile, "Linux version test-MICROSOFT-WSL2\n")
+
+        runSync(home, signal === "kernel"
+          ? { PROC_VERSION: versionFile }
+          : { WSL_DISTRO_NAME: "Ubuntu" })
+
+        expect((await lstat(destination)).isFile()).toBe(true)
+        expect(await readFile(destination, "utf8")).toBe("my original config\n")
+      })
+    }
   })
 
   describe("retires the old ud-runs plugin link", () => {
@@ -112,11 +168,11 @@ describe("symlinks.sh", () => {
       const path = await placeAt(home)
       await symlink(join(dotfilesRoot, "runlog", "cli.ts"), path)
 
-      const stdout = await runSync(home)
+      const stdout = runSync(home)
       await expect(lstat(path)).rejects.toMatchObject({ code: "ENOENT" })
       expect(stdout).toContain(`removed retired link: ${path}`)
 
-      expect(await runSync(home)).not.toContain("removed retired link")
+      expect(runSync(home)).not.toContain("removed retired link")
     })
 
     test("keeps a link that points elsewhere", async () => {
@@ -126,7 +182,7 @@ describe("symlinks.sh", () => {
       await writeFile(other, "#!/bin/sh\n")
       await symlink(other, path)
 
-      expect(await runSync(home)).not.toContain("removed retired link")
+      expect(runSync(home)).not.toContain("removed retired link")
       expect(await readlink(path)).toBe(other)
     })
 
@@ -135,7 +191,7 @@ describe("symlinks.sh", () => {
       const path = await placeAt(home)
       await writeFile(path, "mine\n")
 
-      expect(await runSync(home)).not.toContain("removed retired link")
+      expect(runSync(home)).not.toContain("removed retired link")
       expect(await readFile(path, "utf8")).toBe("mine\n")
     })
   })

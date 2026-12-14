@@ -31,6 +31,13 @@ machines.
 - **Bash**: Utility scripts, color-coded logging, and environment detection
 - **WSL Integration**: Seamless clipboard sharing between Ubuntu and Windows
 
+## Architecture Decisions
+
+- [01. Keep Zsh startup offline-safe](adr/01-offline-safe-zsh-startup.md)
+- [02. Manage global JavaScript tools with Bun](adr/02-locked-bun-global-tools.md)
+- [03. Pin upstream CLI binaries with mise](adr/03-mise-binary-versions.md)
+- [04. Reconcile managed links with Bun](adr/04-bun-managed-links.md)
+
 ## Benchmarks and Testing
 
 
@@ -238,12 +245,22 @@ This dotfiles repo uses symbolic links to maintain a single source of truth for 
 - **Safety**: Original system files aren't modified, only linked to
 - **Maintenance**: Updates to the repo instantly apply to all linked machines
 
-[`zsh/managed-links.txt`](zsh/managed-links.txt) is the source of truth for
-managed symbolic links. Each mapping is `source destination`, separated by
-one ordinary space. Paths cannot contain whitespace; blank lines and lines
-starting with `#` are ignored. `just sync` runs `symlinks.sh` to create or
-repair each mapping; `just health` validates the same mappings without
-writing state.
+[`zsh/managed-links.jsonl`](zsh/managed-links.jsonl) lists one link per JSON
+line. The `src` path is relative to this checkout. The `dst` path is relative
+to your home directory, or to `XDG_CONFIG_HOME` if it starts with the literal
+prefix `$XDG_CONFIG_HOME/`. File `zsh/zshenv` sets that variable to `~/.config`,
+which is also the link tool's fallback.
+
+Omit `os` to apply a link everywhere. Set it to `linux/base` for native Linux,
+`linux/wsl` for WSL, `mac` for macOS, or `windows` for Windows. Entries scoped
+to `linux/base` save existing destinations as numbered backups.
+
+`just sync` applies the links, and `just health` checks the same mappings.
+Both call `zsh/symlinks.ts` with Bun. The
+[`zsh/retired-links.jsonl`](zsh/retired-links.jsonl) manifest uses the same
+fields. Sync removes a retired link only if it still points to its recorded
+source.
+See [Linux desktop config](linux/README.md) for Ghostty and the session files.
 
 ## Features
 
@@ -399,7 +416,7 @@ See the [Codex skills documentation](https://developers.openai.com/codex/concept
 ### Herdr configuration
 
 [`herdr-cfg/config.toml`](herdr-cfg/config.toml) is the managed configuration source.
-`symlinks.sh` links only this file to `~/.config/herdr/config.toml`; Herdr's
+The link manifest maps only this file to `~/.config/herdr/config.toml`. Herdr's
 sessions and logs remain runtime-owned and are never linked or versioned.
 Like the existing dotfiles links, sync replaces the runtime config with this
 managed source. Backup/preservation or force-mode policies are deferred.

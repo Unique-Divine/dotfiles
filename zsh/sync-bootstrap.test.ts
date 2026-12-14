@@ -34,13 +34,15 @@ test("sync uses checkout paths from a shell without zshenv", async () => {
     const source = dirname(import.meta.dir)
     for (const file of [
       "justfile",
-      "symlinks.sh",
+      "linux/ghostty/config.ghostty",
       "runlog/runlog.sh",
       "zsh/zshenv",
       "zsh/bashlib.sh",
       "zsh/aliases.sh",
       "zsh/quick.sh",
-      "zsh/managed-links.txt",
+      "zsh/managed-links.jsonl",
+      "zsh/retired-links.jsonl",
+      "zsh/symlinks.ts",
     ]) {
       const destination = join(dotfiles, file)
       await mkdir(dirname(destination), { recursive: true })
@@ -49,7 +51,16 @@ test("sync uses checkout paths from a shell without zshenv", async () => {
 
     // Avoid system and package installs. Stop after real shell and link setup.
     await mkdir(bin, { recursive: true })
-    await writeFile(join(bin, "bun"), "#!/bin/sh\nexit 0\n", { mode: 0o755 })
+    await writeFile(
+      join(bin, "bun"),
+      `#!/bin/sh
+case "$2" in
+  */zsh/symlinks.ts) exec "$DOTFILES_TEST_BUN" "$@" ;;
+esac
+exit 0
+`,
+      { mode: 0o755 },
+    )
     await writeFile(
       join(bin, "just"),
       `#!/bin/sh
@@ -73,6 +84,7 @@ esac
             HOME: home,
             PATH: "/usr/bin:/bin",
             BOKU_RUNLOG: "0",
+            DOTFILES_TEST_BUN: process.execPath,
             ...overrides,
           },
         },

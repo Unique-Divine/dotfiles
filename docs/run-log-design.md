@@ -446,8 +446,9 @@ from being read as a jq option.
 
 It wraps external commands only. A command left of `||` runs with
 `set -e` off, inside any function it calls too, and `source` inside a
-function makes `declare`d variables local. So `main_bash_setup` and
-`source symlinks.sh` run unwrapped, followed by `step ... msg=done`.
+function makes `declare`d variables local. So `main_bash_setup` runs unwrapped,
+followed by `step ... msg=done`. The Bun link reconciler also logs a completion
+step after it returns.
 
 The writer sets no traps. Each producer calls `runlog_end` from one exit
 handler, so a run that dies under `set -e` still writes `end`. In

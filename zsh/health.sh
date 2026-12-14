@@ -3,7 +3,6 @@ set -Eeuo pipefail
 source zsh/bashlib.sh
 
 failed=0
-manifest_path="$PWD/zsh/managed-links.txt"
 
 if [[ "$(uname -s)" == Linux ]]; then
   if ! login_account="$(getent passwd "$EUID")"; then
@@ -19,7 +18,6 @@ if [[ "$(uname -s)" == Linux ]]; then
 fi
 
 bash_files=(
-  symlinks.sh
   zsh/zshenv
   zsh/bashlib.sh
   zsh/aliases.sh
@@ -86,36 +84,8 @@ for file in "${zsh_files[@]}"; do
   fi
 done
 
-# Verify a runtime path resolves to its dotfiles-managed source without
-# changing either path. Repair any drift with `just sync`.
-check_managed_link() {
-  local source_path="$1"
-  local runtime_path="$2"
-
-  if [[ ! -L "$runtime_path" ]]; then
-    log_error "managed link is missing: $runtime_path (repair: just sync)"
-    return 1
-  fi
-
-  if [[ "$(readlink -f -- "$runtime_path")" != \
-    "$(readlink -f -- "$source_path")" ]]; then
-    log_error "managed link points to the wrong target: $runtime_path (repair: just sync)"
-    return 1
-  fi
-}
-
-if [[ ! -r "$manifest_path" ]]; then
-  log_error "managed-links manifest is not readable: $manifest_path"
+if ! bun --no-install zsh/symlinks.ts check; then
   failed=1
-else
-  while IFS=' ' read -r source_relative destination_relative; do
-    [[ -z "$source_relative" || "$source_relative" == \#* ]] && continue
-
-    if ! check_managed_link \
-      "$PWD/$source_relative" "$HOME/$destination_relative"; then
-      failed=1
-    fi
-  done < "$manifest_path"
 fi
 
 commit_msg_hook="$HOME/.config/git/hooks/commit-msg"
