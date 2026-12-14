@@ -13,23 +13,18 @@ import {
 } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
+import type { ManagedLinkLine, ManagedLinkOs } from "./symlinks.ts"
 
 interface Workspace {
   dotfiles: string
   home: string
   config: string
 }
-interface RecordFields {
-  src: string
-  dst: string
-  os?: string
-}
-
 const script = join(import.meta.dir, "symlinks.ts")
 const scratch: string[] = []
 const managed = "managed-links.jsonl"
 const retired = "retired-links.jsonl"
-const platforms = ["linux/base", "linux/wsl", "mac", "windows"]
+const platforms: ManagedLinkOs[] = ["linux/base", "linux/wsl", "mac", "windows"]
 
 afterEach(() => {
   for (const path of scratch.splice(0)) {
@@ -49,7 +44,7 @@ function workspace(): Workspace {
   return { dotfiles, home, config }
 }
 
-function writeLinks(ws: Workspace, rows: RecordFields[], filename = managed) {
+function writeLinks(ws: Workspace, rows: ManagedLinkLine[], filename = managed) {
   writeFileSync(
     join(ws.dotfiles, "zsh", filename),
     rows.map((row) => JSON.stringify(row) + "\n").join(""),
@@ -184,6 +179,8 @@ test.each([
     '{"src":"source file","dst":"second","os":"linux/native"}',
     "unknown os selector",
   ],
+  ['{"src":"source file","dst":"second","os":null}', "unknown os selector"],
+  ['{"src":"source file","dst":12}', "src and dst must be path strings"],
   ['{"src":"source file","dst":"one","dst":"two"}', "duplicate field"],
   [
     String.raw`{"src":"source file","dst":"one","\u0064st":"two"}`,

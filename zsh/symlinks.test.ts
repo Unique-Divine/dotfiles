@@ -13,6 +13,7 @@ import {
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
 import { bash } from "@uniquedivine/bash"
+import type { ManagedLinkLine } from "./symlinks.ts"
 
 type ManagedLink = {
   destinationRelative: string
@@ -30,7 +31,7 @@ const readManagedLinks = async (): Promise<ManagedLink[]> => {
   return manifest
     .trimEnd()
     .split("\n")
-    .map((line) => JSON.parse(line) as { src: string; dst: string; os?: string })
+    .map((line) => JSON.parse(line) as ManagedLinkLine)
     .filter((link) => !link.os)
     .map(({ src, dst }) => ({ sourceRelative: src, destinationRelative: dst }))
 }

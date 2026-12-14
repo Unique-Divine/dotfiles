@@ -17,7 +17,22 @@ import { homedir } from "node:os"
 import { basename, dirname, join, resolve, win32 } from "node:path"
 import { parseArgs } from "node:util"
 
-const platforms = new Set(["linux/base", "linux/wsl", "mac", "windows"])
+export type ManagedLinkOs = "linux/base" | "linux/wsl" | "mac" | "windows"
+
+export interface ManagedLinkLine {
+  src: string
+  dst: string
+  os?: ManagedLinkOs
+}
+
+type HostPlatform = ManagedLinkOs | "other"
+
+const platforms: Record<ManagedLinkOs, true> = {
+  "linux/base": true,
+  "linux/wsl": true,
+  mac: true,
+  windows: true,
+}
 const xdgPrefix = "$XDG_CONFIG_HOME/"
 
 interface Link {
@@ -32,19 +47,23 @@ interface LinkPaths {
   config: string
 }
 
-function relativePath(value: unknown): string {
+function isManagedLinkOs(value: unknown): value is ManagedLinkOs {
+  return typeof value === "string" && Object.hasOwn(platforms, value)
+}
+
+function relativePath(value: string): string {
   if (
-    typeof value !== "string" || value.startsWith("/") ||
+    value.startsWith("/") ||
     value.includes("\0") || value.includes("\\") || win32.parse(value).root ||
     value.split("/").includes("..") ||
     value.split("/").every((part) => part === "" || part === ".")
   ) {
-    throw new Error(`expected a relative path: ${String(value)}`)
+    throw new Error(`expected a relative path: ${value}`)
   }
   return value
 }
 
-function parseRecord(line: string): Record<string, unknown> {
+function parseRecord(line: string): ManagedLinkLine {
   const value: unknown = JSON.parse(line)
   if (
     typeof value !== "object" || value === null || Array.isArray(value) ||
@@ -64,13 +83,21 @@ function parseRecord(line: string): Record<string, unknown> {
     if (keys.has(key)) throw new Error(`duplicate field ${JSON.stringify(key)}`)
     keys.add(key)
   }
-  return value as Record<string, unknown>
+  const { src, dst, os } = value as Record<string, unknown>
+  if (typeof src !== "string" || typeof dst !== "string") {
+    throw new Error("src and dst must be path strings")
+  }
+  if (!Object.hasOwn(value, "os")) return { src, dst }
+  if (!isManagedLinkOs(os)) {
+    throw new Error(`unknown os selector: ${String(os)}`)
+  }
+  return { src, dst, os }
 }
 
 function readLinks(
   manifest: string,
   paths: LinkPaths,
-  platform: string,
+  platform: HostPlatform,
   claimed: Map<string, string>,
 ): Link[] {
   const links: Link[] = []
@@ -81,19 +108,13 @@ function readLinks(
     try {
       const record = parseRecord(line)
       const scope = record.os
-      if (
-        Object.hasOwn(record, "os") &&
-        (typeof scope !== "string" || !platforms.has(scope))
-      ) {
-        throw new Error(`unknown os selector: ${String(scope)}`)
-      }
       const src = join(paths.dotfiles, relativePath(record.src))
       const raw = record.dst
       let dst: string
-      if (typeof raw === "string" && raw.startsWith(xdgPrefix)) {
+      if (raw.startsWith(xdgPrefix)) {
         dst = join(paths.config, relativePath(raw.slice(xdgPrefix.length)))
       } else {
-        if (typeof raw === "string" && raw.startsWith("$")) {
+        if (raw.startsWith("$")) {
           throw new Error(`unsupported destination prefix: ${raw}`)
         }
         dst = join(paths.home, relativePath(raw))
@@ -236,7 +257,7 @@ function main(): number {
   const platform = values.os
   if (
     extra || (mode !== "apply" && mode !== "check") || !values.dotfiles ||
-    !platform || (platform !== "other" && !platforms.has(platform))
+    (platform !== "other" && !isManagedLinkOs(platform))
   ) throw new Error(usage)
   const home = homedir()
   const paths = {
