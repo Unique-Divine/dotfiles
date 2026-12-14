@@ -31,6 +31,12 @@ machines.
 - **Bash**: Utility scripts, color-coded logging, and environment detection
 - **WSL Integration**: Seamless clipboard sharing between Ubuntu and Windows
 
+## Architecture Decisions
+
+- [01. Keep Zsh startup offline-safe](adr/01-offline-safe-zsh-startup.md)
+- [02. Manage global JavaScript tools with Bun](adr/02-locked-bun-global-tools.md)
+- [03. Pin upstream CLI binaries with mise](adr/03-mise-binary-versions.md)
+
 ## Benchmarks and Testing
 
 
