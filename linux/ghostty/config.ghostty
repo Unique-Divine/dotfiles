@@ -20,3 +20,4 @@ palette = 13=#d670d6
 palette = 14=#29b8db
 palette = 15=#e5e5e5
 keybind = ctrl+v=paste_from_clipboard
+gtk-titlebar-hide-when-maximized = true
