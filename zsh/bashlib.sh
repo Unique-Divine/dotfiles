@@ -212,14 +212,3 @@ is_wsl() {
   printf 'not WSL: { uname -s: %s }\n' "$(uname -s)"
   return 1
 }
-
-# Resolve a managed-links destination. Native Linux entries live under XDG config.
-managed_link_destination() {
-  if [[ "$2" != native-linux ]]; then
-    printf '%s/%s\n' "$HOME" "$1"
-  elif [[ "$(uname -s)" == Linux ]] && ! is_wsl >/dev/null; then
-    printf '%s/%s\n' "${XDG_CONFIG_HOME:-$HOME/.config}" "$1"
-  else
-    return 1
-  fi
-}

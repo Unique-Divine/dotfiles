@@ -42,6 +42,7 @@ test("sync uses checkout paths from a shell without zshenv", async () => {
       "zsh/aliases.sh",
       "zsh/quick.sh",
       "zsh/managed-links.txt",
+      "zsh/symlinks.py",
     ]) {
       const destination = join(dotfiles, file)
       await mkdir(dirname(destination), { recursive: true })
