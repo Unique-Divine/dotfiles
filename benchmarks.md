@@ -5,6 +5,11 @@ repository. Each entry keeps the benchmark method next to the result. Runs
 with different payloads, sample counts, or readiness definitions are not
 combined into one percentage.
 
+## 2026-12-14. Compare Bun and Python for Managed Links
+
+See [ADR 04](adr/04-bun-managed-links.md#completed-port-benchmark) for the paired
+benchmark of the completed port and the earlier Bun prototype.
+
 ## 2026-12-14. Manage Dotfiles Links With Python
 
 On native Ubuntu ARM64 on userbox, each sample timed `bash symlinks.sh`

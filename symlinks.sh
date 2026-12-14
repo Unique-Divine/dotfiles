@@ -20,4 +20,4 @@ case "$(uname -s)" in
   *) link_os=other ;;
 esac
 
-python3 -I "$DOTFILES/zsh/symlinks.py" "${1:-apply}" --dotfiles "$DOTFILES" --os "$link_os"
+bun --no-install "$DOTFILES/zsh/symlinks.ts" "${1:-apply}" --dotfiles "$DOTFILES" --os "$link_os"

@@ -36,6 +36,7 @@ machines.
 - [01. Keep Zsh startup offline-safe](adr/01-offline-safe-zsh-startup.md)
 - [02. Manage global JavaScript tools with Bun](adr/02-locked-bun-global-tools.md)
 - [03. Pin upstream CLI binaries with mise](adr/03-mise-binary-versions.md)
+- [04. Reconcile managed links with Bun](adr/04-bun-managed-links.md)
 
 ## Benchmarks and Testing
 
@@ -255,7 +256,7 @@ Omit `os` to apply a link everywhere. Set it to `linux/base` for native Linux,
 to `linux/base` save existing destinations as numbered backups.
 
 `just sync` applies the links, and `just health` checks the same mappings.
-Both use the system Python interpreter. The
+Both use Bun. The
 [`zsh/retired-links.jsonl`](zsh/retired-links.jsonl) manifest uses the same
 fields. Sync removes a retired link only if it still points to its recorded
 source.
