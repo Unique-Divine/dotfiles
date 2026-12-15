@@ -14,6 +14,43 @@ such as `.~1~`. The `just health` command checks the link on the same hosts.
 
 Press Ctrl+Shift+, in Ghostty to reload the config.
 
+### Omarchy on Userbox
+
+Ghostty also reads `~/.config/ghostty/config`, which Omarchy uses for
+padding and keybindings. Keep its theme include
+`config-file = ?"~/.local/state/omarchy/current/theme/ghostty.conf"` so
+the palette follows the desktop. Remove the local `font-family`,
+`font-style`, and `font-size` entries so the managed `config.ghostty`
+supplies GeistMono Nerd Font Mono at 10 pt. Add `command = /usr/bin/zsh`
+to the local `config` for standalone windows. Run `ghostty +validate-config`,
+check the effective settings with `ghostty +show-config`, and apply them
+with `omarchy restart terminal`. Set the desktop default with
+`omarchy default terminal ghostty`.
+
+Omarchy loads `~/.config/hypr/autostart.lua` at login. Add this block once
+to load the [userbox Herdr launcher](omarchy/hypr/herdr-autostart.lua)
+when the workspace is available.
+
+```lua
+-- Load the userbox launcher when the workspace is mounted.
+local herdr_autostart = "/w/ud/boku/dotfiles/linux/omarchy/hypr/herdr-autostart.lua"
+local herdr_autostart_file = io.open(herdr_autostart, "r")
+if herdr_autostart_file then
+  herdr_autostart_file:close()
+  dofile(herdr_autostart)
+end
+```
+
+Run `hyprctl reload config-only` and check `hyprctl configerrors`. The
+launcher opens maximized Ghostty in `/w/ud/boku` with Herdr at the next
+desktop login. For an immediate switch from Foot, run the following from
+the desktop or a standalone terminal. Confirm Ghostty shows the live
+Herdr panes before detaching the Foot client with `prefix+d`.
+
+```sh
+uwsm-app -- /usr/bin/ghostty --maximize=true --working-directory=/w/ud/boku -e /w/ud/.local/bin/herdr
+```
+
 ## Labwc and Ubuntu GNOME
 
 Labwc starts Ghostty and Herdr at login. The launcher under
