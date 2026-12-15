@@ -11,6 +11,8 @@
 {"src":"linux/ghostty/config.ghostty","dst":"$XDG_CONFIG_HOME/ghostty/config.ghostty","os":"linux/base"}
 {"src":"systemd/ssh-agent.service","dst":".config/systemd/user/ssh-agent.service"}
 {"src":"systemd/mcp-discord.service","dst":".config/systemd/user/mcp-discord.service"}
+{"src":"systemd/codex-update.service","dst":"$XDG_CONFIG_HOME/systemd/user/codex-update.service","os":"linux/base"}
+{"src":"systemd/codex-update.timer","dst":"$XDG_CONFIG_HOME/systemd/user/codex-update.timer","os":"linux/base"}
 {"src":"bin/mcp-discord-launch","dst":".local/bin/mcp-discord-launch"}
 {"src":".config/yarn/global/package.json","dst":".config/yarn/global/package.json"}
 {"src":"bin/node","dst":".local/bin/node"}

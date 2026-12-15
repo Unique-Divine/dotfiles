@@ -19,6 +19,27 @@ local data in the runtime file, not part of `dotfileConfig`.
 
 See the [Codex config reference](https://developers.openai.com/codex/config-reference).
 
+## Background Updates on Linux
+
+On native Linux, `just sync` links the Codex update service and timer into the
+systemd user configuration. Enable them on a host with the standalone Codex
+launcher at `~/.local/bin/codex`:
+
+```sh
+systemctl --user daemon-reload
+systemctl --user start codex-update.service
+systemctl --user enable --now codex-update.timer
+```
+
+After the service succeeds, set the top-level option
+`check_for_update_on_startup = false` in `~/.codex/config.toml`. Dotfiles sync
+preserves this machine-local option. The timer checks once shortly after it
+starts and then daily. Herdr restores chats independently of the update check.
+
+Read update results with `journalctl --user -u codex-update.service`. To roll
+back, disable the timer with `systemctl --user disable --now codex-update.timer`
+and restore the previous startup-check option.
+
 ## Output
 
 The runtime file holds MCP tokens. Drift reports from `--dry-run`, `--check`,

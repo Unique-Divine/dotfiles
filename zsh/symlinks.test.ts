@@ -108,6 +108,19 @@ describe("symlinks.ts with the repo manifests", () => {
     await expectManagedLinks(home, links)
   })
 
+  test("installs the Codex update units under the native Linux XDG config directory", async () => {
+    const home = await newHome()
+    const configHome = join(home, "custom config")
+    runSync(home, { XDG_CONFIG_HOME: configHome }, "linux/base")
+
+    for (const unit of ["codex-update.service", "codex-update.timer"]) {
+      const destination = join(configHome, "systemd", "user", unit)
+      expect(await readlink(destination)).toBe(join(dotfilesRoot, "systemd", unit))
+      await expect(lstat(join(home, ".config", "systemd", "user", unit)))
+        .rejects.toMatchObject({ code: "ENOENT" })
+    }
+  })
+
   describe("Ghostty on native Linux", () => {
     const ghosttySource = join(dotfilesRoot, "linux", "ghostty", "config.ghostty")
 
