@@ -36,6 +36,8 @@ test("sync uses checkout paths from a shell without zshenv", async () => {
       "justfile",
       "linux/ghostty/config.ghostty",
       "runlog/runlog.sh",
+      "systemd/codex-update.service",
+      "systemd/codex-update.timer",
       "zsh/zshenv",
       "zsh/bashlib.sh",
       "zsh/aliases.sh",
