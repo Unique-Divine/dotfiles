@@ -101,33 +101,22 @@ vim.o.mouse = 'a'
 -- Sync clipboard between OS and Neovim.
 --  Remove this option if you want your OS clipboard to remain independent.
 --  See `:help 'clipboard'`
-vim.o.clipboard = 'unnamed,unnamedplus'
-if vim.fn.has('win32') == 0 then
+if vim.fn.has('wsl') == 1
+  and vim.fn.executable('pbcopy') == 1
+  and vim.fn.executable('pbpaste') == 1
+then
   vim.g.clipboard = {
     name = "WSL persistent clipboard",
     copy = { ["+"] = "pbcopy", ["*"] = "pbcopy" },
     paste = { ["+"] = "pbpaste", ["*"] = "pbpaste" },
   }
 end
+vim.o.clipboard = 'unnamed,unnamedplus'
 
 vim.api.nvim_create_user_command('WY', function(opts)
-  -- Yank text into the '+' register: if a range was provided, yank that range;
-  -- otherwise, yank the current line.
-  if opts.range > 0 then
-    vim.cmd(string.format('%d,%dyank +', opts.line1, opts.line2))
-  else
-    vim.cmd('normal! "+y')
-  end
-
-  -- Get the yanked text from the '+' register.
-  local text = vim.fn.getreg('+')
-
-  -- pbcopy sends UTF-8 text; the bridge handles Windows' UTF-16 clipboard.
-  vim.fn.system('pbcopy', text)
-
-  print("Yanked text copied to the Windows clipboard.")
+  vim.cmd(string.format('%d,%dyank +', opts.line1, opts.line2))
 end, {
-  desc = "[W]indows [Y]ank through the persistent clipboard bridge",
+  desc = "Yank a line or range to the system clipboard",
   force = true,
   range = true,
 })

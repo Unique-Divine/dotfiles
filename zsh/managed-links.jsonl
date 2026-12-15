@@ -18,6 +18,8 @@
 {"src":"bin/node","dst":".local/bin/node"}
 {"src":"bin/npm","dst":".local/bin/npm"}
 {"src":"bin/npx","dst":".local/bin/npx"}
+{"src":"bin/pbcopy","dst":".local/bin/pbcopy","os":"linux/base"}
+{"src":"bin/pbpaste","dst":".local/bin/pbpaste","os":"linux/base"}
 {"src":"bin/git_mf","dst":".local/bin/git_mf"}
 {"src":"bin/git_cof","dst":".local/bin/git_cof"}
 {"src":"zsh/gitconfig.ini","dst":".gitconfig"}
