@@ -1,0 +1,10 @@
+[Unit]
+Description=Check for Codex CLI updates in the background
+
+[Timer]
+OnActiveSec=10min
+OnCalendar=daily
+Persistent=true
+
+[Install]
+WantedBy=timers.target
