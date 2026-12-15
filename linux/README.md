@@ -51,6 +51,23 @@ Herdr panes before detaching the Foot client with `prefix+d`.
 uwsm-app -- /usr/bin/ghostty --maximize=true --working-directory=/w/ud/boku -e /w/ud/.local/bin/herdr
 ```
 
+### Omarchy Screenshot Shortcut
+
+The [screenshot binding](omarchy/hypr/screenshot.lua) moves Omarchy's
+interactive screenshot picker from **Print** to **Ctrl+Home**. Add this
+block once to `~/.config/hypr/bindings.lua` to load it when `/w` is mounted.
+
+```lua
+local screenshot_bindings = "/w/ud/boku/dotfiles/linux/omarchy/hypr/screenshot.lua"
+local screenshot_file = io.open(screenshot_bindings, "r")
+if screenshot_file then
+  screenshot_file:close()
+  dofile(screenshot_bindings)
+end
+```
+
+Run `hyprctl reload config-only` and check `hyprctl configerrors`.
+
 ## Labwc and Ubuntu GNOME
 
 Labwc starts Ghostty and Herdr at login. The launcher under
