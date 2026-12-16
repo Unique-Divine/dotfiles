@@ -68,18 +68,29 @@ copy credential stores.
 After verifying a Slack read on each updated client, remove the legacy
 `~/.slack-mcp-tokens.json` by path where present.
 
-### Telegram Encrypted Profiles
+### Telegram Shared Service
 
-The Telegram registry launch uses `TELEGRAM_STORED_ACCOUNTS=default` and
-`TELEGRAM_REQUIRE_STORED_ACCOUNTS=1`. Sync sets `TELEGRAM_BROKER=0` and
-`TELEGRAM_MCP_SHARED=0` so an inherited service flag cannot change the stdio
-transport. It removes legacy session and API settings from the active Codex
-entry, keeps unrelated settings, and backs up the previous config before
-writing. A recognized Claude Code or Cursor launch with distinct environment
-settings gets the same pin directly, so it keeps those settings. Telegram uses a local `encrypt-secrets` executable or recovers it from the
-verified Jiyuu release. Provision the `default` profile on each machine before
-using this entry. The packaged server reports the
-session type through `mcp_info`.
+A saved Telegram login allows one connection at a time, so one user service
+holds it and every client connects through the package's bridge. File
+[`systemd/telegram-mcp.service`](../systemd/telegram-mcp.service) runs
+`uvx uniquedivine-telegram-mcp@latest` with `TELEGRAM_MCP_SHARED=1` and the
+encrypted `default` profile, on a private socket under
+`~/.boku/telegram-mcp/run/`. Link and enable it once:
+
+```sh
+ln -s ~/boku/dotfiles/systemd/telegram-mcp.service ~/.config/systemd/user/
+systemctl --user daemon-reload && systemctl --user enable --now telegram-mcp
+```
+
+Sync pins each client entry to
+`uvx --from uniquedivine-telegram-mcp@latest telegram-mcp-bridge` with only
+`UV_PYTHON=3.13`. It strips credentials and the old per-client stdio settings
+(`TELEGRAM_STORED_ACCOUNTS`, `TELEGRAM_BROKER`, and similar) and backs up the
+previous config before writing. After a Telegram MCP release, restart the
+service with `systemctl --user restart telegram-mcp`. Provision the `default`
+profile on each machine first; a new operating system counts as a new
+Telegram device, so sign in again with
+`telegram-mcp-generate-session --qr`.
 
 ### Discord Encrypted Profile
 
