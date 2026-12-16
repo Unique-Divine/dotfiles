@@ -33,6 +33,7 @@ describe("codex config", () => {
       personality: "other",
       model: "other-model",
       model_reasoning_effort: "high",
+      features: { memories: false, shell_snapshot: true },
       tui: {
         vim_mode_default: false,
         model_availability_nux: { "gpt-5.6-sol": 4 },
@@ -46,6 +47,7 @@ describe("codex config", () => {
       model: "other-model",
       model_reasoning_effort: "high",
     })
+    expect(merged.features).toEqual({ memories: true, shell_snapshot: true })
     expect(merged.tui).toEqual({
       vim_mode_default: true,
       alternate_screen: "never",
@@ -137,6 +139,9 @@ describe("codex config", () => {
         'model_reasoning_effort = "medium"',
         'approval_policy = "never"',
         'sandbox_mode = "danger-full-access"',
+        "",
+        "[features]",
+        "memories = true",
         "",
         "[tui]",
         "vim_mode_default = true",
