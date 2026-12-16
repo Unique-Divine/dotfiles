@@ -57,11 +57,22 @@ Omarchy's `omarchy-agent` starts the Super+` console in `~/Work` and runs
 `codex --approve-for-me`. With Codex as the default agent, the
 [wrapper](omarchy/bin/omarchy-agent) opens the console's Ghostty in `~/boku`
 and runs plain `codex`, so Codex uses its own config. Other launches, such as
-`--agent` or `--session`, run the stock script from `~/boku`. Link it once;
-`~/.local/bin` precedes Omarchy on the desktop `PATH`.
+`--agent` or `--session`, run the stock script from `~/boku`.
 
-```sh
-ln -s ~/boku/dotfiles/linux/omarchy/bin/omarchy-agent ~/.local/bin/omarchy-agent
+Omarchy puts its own `bin` first on the `PATH` that Hyprland gives
+keybindings, so a wrapper in `~/.local/bin` never runs. The
+[bin overrides](omarchy/hypr/bin-overrides.lua) put `omarchy/bin` ahead of
+it. Add this block once to `~/.config/hypr/autostart.lua`, then run
+`hyprctl reload config-only`. Quit the agent in an open console so the next
+Super+` starts a new one.
+
+```lua
+local bin_overrides = os.getenv("HOME") .. "/boku/dotfiles/linux/omarchy/hypr/bin-overrides.lua"
+local bin_overrides_file = io.open(bin_overrides, "r")
+if bin_overrides_file then
+  bin_overrides_file:close()
+  dofile(bin_overrides)
+end
 ```
 
 ### Omarchy Screenshot Shortcut
