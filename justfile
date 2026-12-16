@@ -259,8 +259,10 @@ sync:
   # Refresh inactive repositories in the same cache used by Mori's MCP server.
   # Mori replays each client's saved targets during reindexing. Run an explicit
   # link command with those targets when index_status reports a stale client.
-  mori_state="$HOME/.cache/mori-0145"
   if mori_bin=$(mise which mori 2>/dev/null); then
+    mori_version_dir=${mori_bin%/*}
+    mori_version=${mori_version_dir##*/}
+    mori_state="$HOME/.cache/mori-${mori_version//./}"
     if [[ -f "$mori_state/accepted" && -d "$mori_state/cache" &&
           -d "$mori_state/runtime" ]]; then
       runlog_step cbm-reindex env "PATH=${mori_bin%/*}:$PATH" \

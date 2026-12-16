@@ -56,8 +56,10 @@ uwsm-app -- /usr/bin/ghostty --maximize=true --working-directory="$HOME/boku" -e
 Omarchy's `omarchy-agent` starts the Super+` console in `~/Work` and runs
 `codex --approve-for-me`. With Codex as the default agent, the
 [wrapper](omarchy/bin/omarchy-agent) opens the console's Ghostty in `~/boku`
-and runs plain `codex`, so Codex uses its own config. Other launches, such as
-`--agent` or `--session`, run the stock script from `~/boku`.
+and starts interactive Bash to load the linked `~/.bashrc` before it runs
+`codex --no-daemon`. The `--inline` launch runs Codex in the calling
+terminal. Other launches, such as `--agent` or `--session`, run the stock
+script from `~/boku`.
 
 Omarchy puts its own `bin` first on the `PATH` that Hyprland gives
 keybindings, so a wrapper in `~/.local/bin` never runs. The

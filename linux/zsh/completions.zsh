@@ -74,6 +74,9 @@ zstyle ':completion:*' matcher-list 'm:{a-z}={A-Za-z} l:|=* r:|=*'
 # Reuse `ls` shell completions for `eza`.
 compdef eza=ls
 
+# Zsh completes the Trash wrapper after expanding the rm alias.
+compdef _files _dotfiles_trash_rm
+
 # ----------------------------------------------
 # Fuzzy Finder (fzf)
 # - Use `Ctrl-R` for `fzf` history search. This comes from the

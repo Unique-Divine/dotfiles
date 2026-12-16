@@ -1,10 +1,10 @@
 #!/bin/sh
-# Start Omarchy's agent console (Super+`) as plain Codex in ~/boku.
+# Start Omarchy's agent console (Super+`) with Codex in ~/boku.
 #
 # Omarchy's omarchy-agent moves a launch from $HOME into $HOME/Work and runs
 # `codex --approve-for-me`. For the console's own launch (--pick, --inline,
-# --app-id) with Codex as the default agent, start plain `codex` in ~/boku
-# instead; Ghostty opens in $PWD. Every other launch runs the stock script.
+# --app-id) with Codex as the default agent, use --no-daemon like Herdr.
+# Every other launch runs the stock script.
 stock=/usr/share/omarchy/bin/omarchy-agent
 
 case $PWD in "$HOME" | /) [ -d "$HOME/boku" ] && cd "$HOME/boku" ;; esac
@@ -23,6 +23,7 @@ done
 [ "$(omarchy-default-agent 2>/dev/null)" = codex ] || exec "$stock" "$@"
 
 if [ "$inline" = true ]; then
-  exec codex
+  exec codex --no-daemon
 fi
-exec omarchy-launch-tui --app-id="$app_id" codex
+exec omarchy-launch-tui --app-id="$app_id" --title=codex \
+  /usr/bin/bash -ic 'exec codex --no-daemon'
