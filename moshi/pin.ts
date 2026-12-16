@@ -16,11 +16,11 @@ export interface MoshiPin {
 }
 
 export const moshiHookPin: MoshiPin = {
-  version: "0.4.77",
+  version: "0.4.83",
   sha256: {
     "moshi-hook_Linux_arm64.tar.gz":
-      "35175e81512311a65654c629ffc7eb5bdf111d6c40c379c4a453ceda72837a3d",
+      "21ab0d81c28517fe4ef53d36be381c2268d274d70b8449c9399e0038c820269e",
     "moshi-hook_Linux_x86_64.tar.gz":
-      "a92f7b9dcc1411a7d2a354f6d0292b3a4d41455fbe51962e2a5b321ba890c85d",
+      "b56c9229a3ec62c5dcd05ac32c49785f32f39b52895c72ff0a12c3b37fd1a084",
   },
 }
