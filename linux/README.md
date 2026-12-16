@@ -51,6 +51,18 @@ Herdr panes before detaching the Foot client with `prefix+d`.
 uwsm-app -- /usr/bin/ghostty --maximize=true --working-directory="$HOME/boku" -e "$HOME/.local/bin/herdr"
 ```
 
+### Omarchy Agent Console in Boku
+
+Omarchy's `omarchy-agent` starts the Super+` console and menu agents in
+`~/Work` when it launches from `$HOME`. The
+[wrapper](omarchy/bin/omarchy-agent) starts them in `~/boku`, then runs the
+stock script. Link it once; `~/.local/bin` precedes Omarchy on the desktop
+`PATH`.
+
+```sh
+ln -s ~/boku/dotfiles/linux/omarchy/bin/omarchy-agent ~/.local/bin/omarchy-agent
+```
+
 ### Omarchy Screenshot Shortcut
 
 The [screenshot binding](omarchy/hypr/screenshot.lua) moves Omarchy's

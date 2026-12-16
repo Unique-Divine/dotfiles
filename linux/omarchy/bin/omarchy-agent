@@ -1,0 +1,6 @@
+#!/bin/sh
+# Start Omarchy's agent console (Super+`) and menu agents in ~/boku.
+# Omarchy's omarchy-agent moves a launch from $HOME into $HOME/Work. Starting
+# in ~/boku first skips that, and the stock script runs unchanged after.
+[ "$PWD" = "$HOME" ] && [ -d "$HOME/boku" ] && cd "$HOME/boku"
+exec /usr/share/omarchy/bin/omarchy-agent "$@"
