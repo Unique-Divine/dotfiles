@@ -596,6 +596,7 @@ describe("managed Bun installation", () => {
       await writeFile(join(home!, ".profile"), '. "$1"\n')
       const shellEnv = {
         HOME: home!,
+        DOTFILES: join(import.meta.dir, ".."),
         XDG_STATE_HOME: XDG_STATE_HOME!,
         PATH: "/usr/bin:/bin",
       }
