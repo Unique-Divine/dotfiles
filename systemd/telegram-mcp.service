@@ -1,0 +1,25 @@
+[Unit]
+Description=Shared Telegram MCP server
+Documentation=https://github.com/Unique-Divine/jiyuu/tree/main/mcp/telegram#share-an-encrypted-session-across-local-mcp-clients
+
+# A saved Telegram authorization allows one connection at a time. This service
+# holds it, and each MCP client runs `telegram-mcp-bridge`, which connects to
+# the private socket ~/.boku/telegram-mcp/run/mcp.sock.
+[Service]
+Type=exec
+ExecStart=/usr/bin/env uvx --with mcp[cli]==1.22.0 uniquedivine-telegram-mcp@latest
+WorkingDirectory=%h
+Environment=PATH=%h/.local/share/mise/shims:%h/.local/bin:/usr/bin:/bin
+Environment=BOKU_HOME=%h/.boku
+Environment=TELEGRAM_STORED_ACCOUNTS=default
+Environment=TELEGRAM_REQUIRE_STORED_ACCOUNTS=1
+Environment=TELEGRAM_MCP_SHARED=1
+Environment=TELEGRAM_EXPOSED_TOOLS=all
+# Telethon fails to start on Python 3.14.
+Environment=UV_PYTHON=3.13
+Restart=always
+RestartSec=5s
+UMask=0077
+
+[Install]
+WantedBy=default.target
