@@ -92,6 +92,53 @@ end
 
 Run `hyprctl reload config-only` and check `hyprctl configerrors`.
 
+### Omarchy Window Navigation
+
+The [navigation bindings](omarchy/hypr/navigation.lua) give **Super+H/J/K/L**
+the same window focus actions as **Super+Left/Down/Up/Right**. Both
+**Super+?** and **Super+/** open the keybindings menu. This replaces the
+stock monitor scale-up and Passwords shortcuts on the slash key.
+
+Add this block to `~/.config/hypr/bindings.lua` to load the override when
+`/w` is mounted.
+
+```lua
+local navigation_bindings = os.getenv("HOME") .. "/boku/dotfiles/linux/omarchy/hypr/navigation.lua"
+local navigation_file = io.open(navigation_bindings, "r")
+if navigation_file then
+  navigation_file:close()
+  dofile(navigation_bindings)
+end
+```
+
+### Omarchy Trackpad Scrolling
+
+The [input override](omarchy/hypr/input.lua) enables natural scrolling for
+the trackpad. Add this block once to `~/.config/hypr/input.lua` to load it
+when `/w` is mounted.
+
+```lua
+local input_overrides = os.getenv("HOME") .. "/boku/dotfiles/linux/omarchy/hypr/input.lua"
+local input_file = io.open(input_overrides, "r")
+if input_file then
+  input_file:close()
+  dofile(input_overrides)
+end
+```
+
+Run `hyprctl reload config-only` and check `hyprctl configerrors`. Swipe
+up with two fingers to reveal more of the page below.
+
+### Omarchy Bar Clock
+
+On Omarchy, `just sync` links the [clock plugin](omarchy/plugins/ud.clock/)
+and selects it in the running desktop shell. The clock shows the local date,
+kanji weekday, 24-hour time, and UTC offset, as in
+`26-12-16 (水) 08:36 (UTC+7)`. The symlink points to the whole plugin
+directory so Omarchy loads regular files inside it. If the shell is offline
+during sync, run `just sync` again from the desktop to select the clock.
+Edit the repo copy of `BarWidget.qml` to change the label.
+
 ## Labwc and Ubuntu GNOME
 
 Labwc starts Ghostty and Herdr at login. The launcher under
@@ -139,3 +186,25 @@ install -D -m 0644 --backup=numbered linux/ubuntu/autostart/herdr-ghostty.deskto
 
 Restore the autostart files before the next login to launch the terminal in
 that session.
+
+## Hyprland
+
+Install Ubuntu's Hyprland and Rofi packages. Hyprland adds its own session to
+the GDM login screen.
+
+```sh
+sudo apt install hyprland rofi
+config_dir="${XDG_CONFIG_HOME:-$HOME/.config}"
+mkdir -p "$config_dir/hypr"
+ln -s "$PWD/linux/hypr/hyprland.conf" "$config_dir/hypr/hyprland.conf"
+```
+
+Choose **Hyprland** in GDM. Ghostty starts with Herdr in `~/boku`. Tap
+**Super** to search installed apps. Press **Alt+Tab** and type to find an
+open window, or use **Super+Arrow** to focus an adjacent window. Rofi
+accepts with **Enter** and dismisses with **Ctrl+G** or **Esc**.
+**Super+Q** closes the focused window. Run `hyprctl dispatch exit` to sign out.
+
+Edit [the Hyprland config](hypr/hyprland.conf) to change the bindings.
+Ubuntu's Hyprland 0.53 package reads this `.conf` format. Omarchy's newer
+Hyprland setup uses Lua.

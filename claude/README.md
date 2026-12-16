@@ -22,7 +22,7 @@ override keeps the default paths above; other profiles are left alone.
 ## Global instructions
 
 File `CLAUDE.md` is linked to `$HOME/.claude/CLAUDE.md` by
-`zsh/managed-links.jsonl`, so Claude Code loads it in every project. It says
+`linux/zsh/managed-links.jsonl`, so Claude Code loads it in every project. It says
 that the Bash tool runs commands in zsh, so commands must use zsh syntax, and
 that `rg` is preferred over `grep`. It also says to typecheck TypeScript with
 `bun check`, not `tsc`. Keep it short, because it loads into every
@@ -60,7 +60,7 @@ reaches scrollback and copy mode shows only the current screen. This matches
 `tui.alternate_screen = "never"` for Codex in `codex/config.ts`. Background:
 [#70](https://github.com/Unique-Divine/dotfiles/issues/70).
 
-- `zsh/zshenv` exports `CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN=1`, the primary
+- `linux/zsh/zshenv` exports `CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN=1`, the primary
   switch, which overrides `tui`. Herdr restores type `claude --resume <id>` into
   a fresh zsh, so restored panes get it too.
 - Key `tui` is pinned to `"default"` as a backup for launches that skip zsh.

@@ -101,7 +101,7 @@ const cases: [string, string[], string[]][] = [
     [".github/workflows/herdr-native-build.yml"],
     ["herdr_native"],
   ],
-  ["Rust shell helper", ["zsh/bashlib.sh", "zsh/ud/shell.sh"], ["bun", "rust"]],
+  ["Rust shell helper", ["linux/zsh/bashlib.sh", "linux/zsh/ud/shell.sh"], ["bun", "rust"]],
   ["legacy clipboard helper", ["bin/legacy-pbcopy"], ["bun", "rust"]],
   ["root orchestrator", [".github/workflows/ci.yml"], Object.keys(filters)],
   ["shared filters", [".github/filters.yml"], Object.keys(filters)],

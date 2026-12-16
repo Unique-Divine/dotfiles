@@ -57,7 +57,7 @@ just test
 bun test
 
 # Test clipboard functionality
-bun test zsh/clipboard.test.ts
+bun test linux/zsh/clipboard.test.ts
 ```
 
 
@@ -88,7 +88,15 @@ for native build and publishing rules.
 See [Agent CLI Onboarding](docs/agent-cli-onboarding.md) for executable
 checks, vendor updates, sign-in, and first-launch verification.
 
-Run this in the first Bash session on Ubuntu 24.04. The account needs access
+On Omarchy, use the existing Boku checkout and launch Codex with
+`codex -C "$HOME/boku"`. For a fresh machine, install Just and mise with
+`omarchy pkg add just mise-bin` if those commands are missing. Then run
+`just sync` from `~/boku/dotfiles`, or `ud boku sync` once `ud` is available.
+The shared installer uses Omarchy's package helper for system dependencies,
+including Go, kubectl, and Ghostty. It keeps the same mise and Bun tool pins.
+Use the Neovim restore and recovery checks below after sync.
+
+Run the following bootstrap in the first Bash session on Ubuntu 24.04. The account needs access
 to the private Boku repository and its submodules. An unattended SSH setup
 needs non-interactive sudo for the system package and Homebrew installs.
 For a disposable recovery test, use a recursive Boku seed that pins the
@@ -152,10 +160,16 @@ just sync
   - [ ] Pin or document client-version compatibility with the GKE control
     plane.
 
-On Ubuntu, `just sync` adds a PATH fragment to the stock Bash login profile.
-A fresh Bash login can then find managed Bun global commands and the Go
-installed by Homebrew. If you use a custom Bash login file, load the fragment
-with `. "$HOME/.config/dotfiles/bash-login.sh"` after your own PATH setup.
+On native Linux and WSL, `just sync` links the startup files under
+`linux/bash/` into your home directory. Existing files and symlinks are saved
+as numbered backups such as `~/.bashrc.~1~`. File `.profile` sets portable
+login paths. File `.bash_profile` loads that profile and the managed Bash
+environment, then sources `.bashrc` in interactive shells. An interactive
+non-login shell loads the Bash environment from `.bashrc` directly.
+
+Use `exec bash -l` to reload the login path and `exec bash` to reload the
+interactive non-login path. Ordinary `bash -c` commands inherit the parent
+environment.
 
 After installing `nvim`, restore Neovim plugins from the lazy.nvim lockfile:
 
@@ -245,10 +259,10 @@ This dotfiles repo uses symbolic links to maintain a single source of truth for 
 - **Safety**: Original system files aren't modified, only linked to
 - **Maintenance**: Updates to the repo instantly apply to all linked machines
 
-[`zsh/managed-links.jsonl`](zsh/managed-links.jsonl) lists one link per JSON
+[`linux/zsh/managed-links.jsonl`](linux/zsh/managed-links.jsonl) lists one link per JSON
 line. The `src` path is relative to this checkout. The `dst` path is relative
 to your home directory, or to `XDG_CONFIG_HOME` if it starts with the literal
-prefix `$XDG_CONFIG_HOME/`. File `zsh/zshenv` sets that variable to `~/.config`,
+prefix `$XDG_CONFIG_HOME/`. File `linux/zsh/zshenv` sets that variable to `~/.config`,
 which is also the link tool's fallback.
 
 Omit `os` to apply a link everywhere. Set it to `linux/base` for native Linux,
@@ -256,8 +270,8 @@ Omit `os` to apply a link everywhere. Set it to `linux/base` for native Linux,
 to `linux/base` save existing destinations as numbered backups.
 
 `just sync` applies the links, and `just health` checks the same mappings.
-Both call `zsh/symlinks.ts` with Bun. The
-[`zsh/retired-links.jsonl`](zsh/retired-links.jsonl) manifest uses the same
+Both call `linux/zsh/symlinks.ts` with Bun. The
+[`linux/zsh/retired-links.jsonl`](linux/zsh/retired-links.jsonl) manifest uses the same
 fields. Sync removes a retired link only if it still points to its recorded
 source.
 See [Linux desktop config](linux/README.md) for Ghostty and the session files.
@@ -268,7 +282,7 @@ See [Linux desktop config](linux/README.md) for Ghostty and the session files.
 
 `just sync` runs the established shell bootstrap, applies portable Codex
 and Cursor CLI defaults, and synchronizes managed AI skills. It also links
-[`zsh/cargo-config.toml`](zsh/cargo-config.toml) to `~/.cargo/config.toml`,
+[`linux/zsh/cargo-config.toml`](linux/zsh/cargo-config.toml) to `~/.cargo/config.toml`,
 which builds Rust dev and test profiles with `debug = "line-tables-only"`:
 backtraces keep file and line numbers, but debugger variable info is
 dropped to keep `target/` small. `just health`
@@ -482,7 +496,7 @@ xclip doesn't need to be installed.
 Known callers:
 
 - **tuicr** copies reviews with `xclip -selection clipboard`, but only when
-  `XDG_SESSION_TYPE=x11`. The `tuicr` alias in `zsh/aliases.sh` sets it.
+  `XDG_SESSION_TYPE=x11`. The `tuicr` alias in `linux/zsh/aliases.sh` sets it.
   Without it, tuicr uses its built-in X11 clipboard, which doesn't reach
   Windows.
 - **herdr** reads the clipboard with `xclip -selection clipboard -out` when

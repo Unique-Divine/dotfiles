@@ -180,7 +180,7 @@ just sync                        a1b2: start   (root, no parent)
  | [just i-bash]                 a1b2: step i-bash (or msg=skipped)
  | ... claude-, codex-install
  | just i-jiyuu
- |  | bash zsh/sync-jiyuu.sh     c3d4: start   parent=a1b2
+ |  | bash linux/zsh/sync-jiyuu.sh     c3d4: start   parent=a1b2
  |  |  | git_mf main             7f3a: start   parent=c3d4
  |  |  |  | fetch origin/main    7f3a: step fetch-target
  |  |  |  | plan (merge-tree)    7f3a: step plan conflicts=[src/a.rs]
@@ -668,7 +668,7 @@ Later:
     convention.
 - [ ] One real Claude conflict test, gated behind `BOKU_TEST_AGENT=1`.
   - Why: fake agents test our parsing, not a stream format that changed.
-- Install history in the `native.sh` scripts, `zsh/health.sh` drift, the
+- Install history in the `native.sh` scripts, `linux/zsh/health.sh` drift, the
   TS sync scripts, recipes as child runs, and cron jobs.
 
 Risk: stream formats change; lines are still copied and parse misses

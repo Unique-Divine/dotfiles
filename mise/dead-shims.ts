@@ -4,7 +4,7 @@
  *
  * Usage: bun mise/dead-shims.ts --check
  *
- * zsh/zshenv puts the shims directory first on PATH. mise creates shims for
+ * linux/zsh/zshenv puts the shims directory first on PATH. mise creates shims for
  * every installed tool, active or not. An inactive shim falls back to the
  * next executable of the same name on PATH, and exits 1 with "No version is
  * set for shim" when there is none. That shim then shadows the command for

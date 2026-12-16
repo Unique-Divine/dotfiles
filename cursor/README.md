@@ -38,7 +38,7 @@ Object `dotfileConfig` in file `cli-config.ts` owns `permissions`, `editor`,
 Cursor still appends `Co-authored-by: Cursor <cursoragent@cursor.com>` on
 `git commit` from the CLI agent. File `cursor/hooks/commit-msg` deletes that
 line. `just sync` links the hooks directory to `$HOME/.config/git/hooks` and
-`zsh/gitconfig.ini` sets `core.hooksPath` there.
+`linux/bash/gitconfig.ini` sets `core.hooksPath` there.
 
 A repo that sets its own `core.hooksPath`, including Husky, skips this hook.
 Copy the strip into that repo's `commit-msg` if you need it there.

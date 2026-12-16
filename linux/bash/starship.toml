@@ -1,0 +1,35 @@
+add_newline = false
+command_timeout = 200
+format = "[](bold white) [](dimmed white) [](cyan) $directory$git_branch$git_status$line_break$character"
+
+[character]
+error_symbol = "[✗](bold red)"
+success_symbol = "[❯](bold cyan)"
+
+[directory]
+truncation_length = 4
+truncate_to_repo = false
+truncation_symbol = "…/"
+repo_root_style = "bold cyan"
+repo_root_format = "[$before_root_path]($style)[$repo_root]($repo_root_style)[$path]($style)[$read_only]($read_only_style)"
+format = "[$path]($style)[$read_only]($read_only_style)"
+
+[git_branch]
+format = " [](dimmed white) [$symbol$branch]($style)"
+symbol = " "
+style = "italic cyan"
+
+[git_status]
+format     = '([$all_status$ahead_behind]($style))'
+style      = "cyan"
+ahead      = ' ⇡${count}'
+diverged   = ' ⇕⇡${ahead_count}⇣${behind_count}'
+behind     = ' ⇣${count}'
+conflicted = ' ${count}'
+up_to_date = ""
+untracked  = ' ?${count}'
+modified   = ' !${count}'
+stashed    = ""
+staged     = ""
+renamed    = ""
+deleted    = ""

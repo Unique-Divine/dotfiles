@@ -21,7 +21,7 @@ mode and validation behavior.
 ## Decision
 
 Use dependency-free Bun TypeScript for the link reconciler. Call script
-`zsh/symlinks.ts` directly to detect the OS, read the manifests, and reconcile
+`linux/zsh/symlinks.ts` directly to detect the OS, read the manifests, and reconcile
 the links. Sync already boots Bun before calling the link step,
 and Bun's `node:fs` APIs cover link creation, checks, backups, and retirement.
 The same implementation serves both `apply` and the read-only `check` mode.
@@ -44,7 +44,7 @@ to the recorded source.
 No additional runtime or package is required for the link step after Bun
 bootstrap. The tests cover XDG config paths, platform gates, duplicate
 fields and destinations, dangling links, backup preservation, and guarded
-retirement. Run `bun --no-install zsh/symlinks.ts check` from the checkout to
+retirement. Run `bun --no-install linux/zsh/symlinks.ts check` from the checkout to
 check links on their own.
 
 ### Completed Port Benchmark

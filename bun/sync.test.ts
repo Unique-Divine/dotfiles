@@ -591,7 +591,7 @@ describe("managed Bun installation", () => {
       const bunfig = join(XDG_CONFIG_HOME!, ".bunfig.toml")
       const configuredBin = join(XDG_CONFIG_HOME!, "custom bin")
       const overrideBin = join(home!, "override bin")
-      const fragment = join(import.meta.dir, "..", "zsh", "bash-login.sh")
+      const fragment = join(import.meta.dir, "../linux/bash/bash-login.sh")
       await mkdir(XDG_CONFIG_HOME!, { recursive: true })
       await writeFile(join(home!, ".profile"), '. "$1"\n')
       const shellEnv = {

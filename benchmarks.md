@@ -67,7 +67,7 @@ The previous Goenv-lazy checkpoint measured 481.34 ms synchronous startup and
 but host scheduling can move these numbers between runs.
 
 Method: `just bench-zsh --mode init --runs 20 --warmups 5` and the same command
-with `--mode prompt`. See the [Zsh benchmark notes](zsh/README.md) and the
+with `--mode prompt`. See the [Zsh benchmark notes](linux/zsh/README.md) and the
 [migration journal](scope.md).
 
 ## 2026-08-24: Defer Goenv initialization with Zinit Turbo
