@@ -1236,13 +1236,8 @@ test("CLI check fails while a pinned Jiyuu server is missing from Codex", async 
         [
           `[mcp_servers.${name}]`,
           `command = "${pin.runner}"`,
-          `args = ["${pin.package}@${pin.version}"]`,
-          ...(name === "telegram-mcp"
-            ? [
-                'env = { TELEGRAM_STORED_ACCOUNTS = "default", TELEGRAM_REQUIRE_STORED_ACCOUNTS = "1", ' +
-                  'TELEGRAM_BROKER = "0", TELEGRAM_MCP_SHARED = "0", UV_PYTHON = "3.13" }',
-              ]
-            : []),
+          `args = ${JSON.stringify(pinnedLaunch(pin).args)}`,
+          ...(name === "telegram-mcp" ? ['env = { UV_PYTHON = "3.13" }'] : []),
         ].join("\n"),
       )
       .join("\n")
@@ -1267,10 +1262,9 @@ describe("Move servers between machines", () => {
   const source = [
     "[mcp_servers.telegram-mcp]",
     `command = "${telegramPin.runner}"`,
-    `args = ["${telegramPin.package}@${telegramPin.version}"]`,
+    `args = ${JSON.stringify(pinnedLaunch(telegramPin).args)}`,
     "startup_timeout_sec = 30",
-    'env = { TELEGRAM_STORED_ACCOUNTS = "default", TELEGRAM_REQUIRE_STORED_ACCOUNTS = "1", ' +
-      'TELEGRAM_BROKER = "0", TELEGRAM_MCP_SHARED = "0", UV_PYTHON = "3.13" }',
+    'env = { UV_PYTHON = "3.13" }',
     "[mcp_servers.tool]",
     'command = "bun"',
     'args = ["/nonexistent-mcp-xfer/config.json"]',
@@ -1355,9 +1349,7 @@ describe("Move servers between machines", () => {
         expect(result.code).toBe(0)
         expectNoSecrets(result.output)
         expect(result.stdout).toContain(
-          "+ add telegram-mcp (env keys: TELEGRAM_BROKER, " +
-            "TELEGRAM_MCP_SHARED, TELEGRAM_REQUIRE_STORED_ACCOUNTS, " +
-            "TELEGRAM_STORED_ACCOUNTS, UV_PYTHON)",
+          "+ add telegram-mcp (env keys: UV_PYTHON)",
         )
         expect(result.stdout).toContain("+ add tool (env keys: TOOL_TOKEN)")
         expect(result.stdout).toContain("+ add remote (env keys: none)")

@@ -7,7 +7,7 @@ Documentation=https://github.com/Unique-Divine/jiyuu/tree/main/mcp/telegram#shar
 # the private socket ~/.boku/telegram-mcp/run/mcp.sock.
 [Service]
 Type=exec
-ExecStart=/usr/bin/env uvx --with mcp[cli]==1.22.0 uniquedivine-telegram-mcp@latest
+ExecStart=/usr/bin/env uvx uniquedivine-telegram-mcp@latest
 WorkingDirectory=%h
 Environment=PATH=%h/.local/share/mise/shims:%h/.local/bin:/usr/bin:/bin
 Environment=BOKU_HOME=%h/.boku

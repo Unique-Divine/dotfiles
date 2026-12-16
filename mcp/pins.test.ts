@@ -39,6 +39,18 @@ describe("pinned and local launches", () => {
     })
   })
 
+  test("a pin with bin runs that package executable", () => {
+    expect(pinnedLaunch({ ...uvPin, bin: "py-bridge" })).toEqual({
+      command: "uvx",
+      args: ["--from", "py-server@2.0.1", "py-bridge"],
+    })
+    expect(pinnedLaunch(jiyuuMcpPins["telegram-mcp"]).args).toEqual([
+      "--from",
+      "uniquedivine-telegram-mcp@latest",
+      "telegram-mcp-bridge",
+    ])
+  })
+
   test("local launches run sources from the Jiyuu checkout", () => {
     expect(localLaunch(bunPin, "/j")).toEqual({
       command: "bun",
