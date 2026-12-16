@@ -180,6 +180,7 @@ test("applies encrypted settings to an already pinned Telegram entry", () => {
       TELEGRAM_REQUIRE_STORED_ACCOUNTS: "1",
       TELEGRAM_BROKER: "0",
       TELEGRAM_MCP_SHARED: "0",
+      UV_PYTHON: "3.13",
     },
     env_vars: ["PATH"],
   })

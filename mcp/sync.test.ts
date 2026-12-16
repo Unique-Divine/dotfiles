@@ -924,6 +924,7 @@ test("CLI pins Telegram with encrypted credentials and checks clean after", asyn
       TELEGRAM_REQUIRE_STORED_ACCOUNTS: "1",
       TELEGRAM_BROKER: "0",
       TELEGRAM_MCP_SHARED: "0",
+      UV_PYTHON: "3.13",
     })
     expect(telegram.startup_timeout_sec).toBe(30)
     expect(config.mcp_servers["discord-mcp"]).toEqual({
@@ -941,6 +942,7 @@ test("CLI pins Telegram with encrypted credentials and checks clean after", asyn
         TELEGRAM_REQUIRE_STORED_ACCOUNTS: "1",
         TELEGRAM_BROKER: "0",
         TELEGRAM_MCP_SHARED: "0",
+        UV_PYTHON: "3.13",
       },
     })
     expect((await invoke(["--check"])).code).toBe(0)
@@ -1246,7 +1248,7 @@ test("CLI check fails while a pinned Jiyuu server is missing from Codex", async 
           ...(name === "telegram-mcp"
             ? [
                 'env = { TELEGRAM_STORED_ACCOUNTS = "default", TELEGRAM_REQUIRE_STORED_ACCOUNTS = "1", ' +
-                  'TELEGRAM_BROKER = "0", TELEGRAM_MCP_SHARED = "0" }',
+                  'TELEGRAM_BROKER = "0", TELEGRAM_MCP_SHARED = "0", UV_PYTHON = "3.13" }',
               ]
             : []),
         ].join("\n"),
@@ -1276,7 +1278,7 @@ describe("Move servers between machines", () => {
     `args = ["${telegramPin.package}@${telegramPin.version}"]`,
     "startup_timeout_sec = 30",
     'env = { TELEGRAM_STORED_ACCOUNTS = "default", TELEGRAM_REQUIRE_STORED_ACCOUNTS = "1", ' +
-      'TELEGRAM_BROKER = "0", TELEGRAM_MCP_SHARED = "0" }',
+      'TELEGRAM_BROKER = "0", TELEGRAM_MCP_SHARED = "0", UV_PYTHON = "3.13" }',
     "[mcp_servers.tool]",
     'command = "bun"',
     'args = ["/nonexistent-mcp-xfer/config.json"]',
@@ -1363,7 +1365,7 @@ describe("Move servers between machines", () => {
         expect(result.stdout).toContain(
           "+ add telegram-mcp (env keys: TELEGRAM_BROKER, " +
             "TELEGRAM_MCP_SHARED, TELEGRAM_REQUIRE_STORED_ACCOUNTS, " +
-            "TELEGRAM_STORED_ACCOUNTS)",
+            "TELEGRAM_STORED_ACCOUNTS, UV_PYTHON)",
         )
         expect(result.stdout).toContain("+ add tool (env keys: TOOL_TOKEN)")
         expect(result.stdout).toContain("+ add remote (env keys: none)")

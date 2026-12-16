@@ -148,7 +148,7 @@ export const parseLocalNames = (
   return new Set(names)
 }
 
-/** Jiyuu checkout at `$REPO/boku/jiyuu`, as `zsh/sync-jiyuu.sh` uses. */
+/** Jiyuu checkout at `$REPO/boku/jiyuu`, as `linux/zsh/sync-jiyuu.sh` uses. */
 export const jiyuuCheckoutDir = (
   env: Record<string, string | undefined>,
 ): string | undefined =>
@@ -179,6 +179,8 @@ const telegramRegistryEnv = {
   // Override any shared-service flags inherited from the client process.
   TELEGRAM_BROKER: "0",
   TELEGRAM_MCP_SHARED: "0",
+  // Telethon fails to start on Python 3.14; uvx fetches a managed 3.13.
+  UV_PYTHON: "3.13",
 }
 
 // A registry pin opens the stored profile directly over stdio.
