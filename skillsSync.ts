@@ -849,7 +849,24 @@ const runSkillsSync = async (options: SkillsSyncOptions): Promise<void> => {
   if (migrate && !apply) throw new Error("--migrate requires --run")
 
   // Validate all required sources, exports, and collisions before changing state.
-  const targets = await linkedSkillTargets(cfg.linkedSources)
+  const systemRoot = process.env.DOTFILES_SYSTEM_ROOT || "/"
+  const osRelease = await readFile(join(systemRoot, "etc/os-release"), "utf8").catch((error) => {
+    if (isMissing(error)) return ""
+    throw error
+  })
+  const sources = [...cfg.linkedSources]
+  if (/^ID=(?:omarchy|"omarchy")$/m.test(osRelease)) {
+    for (const relativeDir of [
+      "/usr/share/omarchy/default/agents/skills",
+      "/opt/superwhisper/assets/agent-skill",
+    ]) {
+      const skillsDir = join(systemRoot, relativeDir)
+      if (await pathExists(skillsDir)) {
+        sources.push({ label: relativeDir, skillsDir })
+      }
+    }
+  }
+  const targets = await linkedSkillTargets(sources)
   const exports = await resolveTeamSkillExports(await teamSkillExports(cfg))
   const repositories = new Map<string, ResolvedTeamSkillExport>()
   for (const skillExport of exports) {
