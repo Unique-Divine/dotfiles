@@ -6,7 +6,7 @@ import { parse } from "smol-toml"
 
 import { applyPlan } from "../cursor/mcp.ts"
 import { writeDiscordClaude } from "./discord.ts"
-import { jiyuuMcpPins } from "./pins.ts"
+import { jiyuuMcpPins, pinnedLaunch } from "./pins.ts"
 import { launcherEntry } from "./servers.ts"
 import {
   hasTomlComments,
@@ -918,12 +918,8 @@ test("CLI pins Telegram with encrypted credentials and checks clean after", asyn
     const telegram = config.mcp_servers["telegram-mcp"]
     const pin = jiyuuMcpPins["telegram-mcp"]
     expect(telegram.command).toBe("uvx")
-    expect(telegram.args.at(-1)).toBe(`${pin.package}@${pin.version}`)
+    expect(telegram.args).toEqual(pinnedLaunch(pin).args)
     expect(telegram.env).toEqual({
-      TELEGRAM_STORED_ACCOUNTS: "default",
-      TELEGRAM_REQUIRE_STORED_ACCOUNTS: "1",
-      TELEGRAM_BROKER: "0",
-      TELEGRAM_MCP_SHARED: "0",
       UV_PYTHON: "3.13",
     })
     expect(telegram.startup_timeout_sec).toBe(30)
@@ -935,13 +931,9 @@ test("CLI pins Telegram with encrypted credentials and checks clean after", asyn
     const cursor = await Bun.file(join(dir, "cursor.json")).json()
     expect(cursor.mcpServers["telegram-mcp"]).toEqual({
       command: "uvx",
-      args: [`${pin.package}@${pin.version}`],
+      args: pinnedLaunch(pin).args,
       env: {
         TELEGRAM_EXPOSED_TOOLS: "read-only",
-        TELEGRAM_STORED_ACCOUNTS: "default",
-        TELEGRAM_REQUIRE_STORED_ACCOUNTS: "1",
-        TELEGRAM_BROKER: "0",
-        TELEGRAM_MCP_SHARED: "0",
         UV_PYTHON: "3.13",
       },
     })
