@@ -8,7 +8,7 @@ local login_probe = [=[
   mason_path=
   for dir in "${path[@]}"; do
     dir=${dir:-.}
-    if [[ "${dir:A}" == "$bin_dir" ]]; then
+    if [[ "${dir:A}" == "$bin_dir" || "$dir" -ef "$bin_dir" ]]; then
       mason_path=$dir
       break
     fi
@@ -62,11 +62,13 @@ function M.problems(bin_dir, executables)
   end
 
   -- Check the PATH Neovim inherited, allowing earlier tools to win lookup.
-  local real_bin_dir = vim.uv.fs_realpath(bin_dir)
+  local bin_stat = vim.uv.fs_stat(bin_dir)
   local directory
   for entry in vim.gsplit(vim.env.PATH or '', ':', { plain = true }) do
     entry = entry == '' and '.' or entry
-    if real_bin_dir and vim.uv.fs_realpath(entry) == real_bin_dir then
+    local entry_stat = vim.uv.fs_stat(entry)
+    if bin_stat and entry_stat and entry_stat.dev == bin_stat.dev
+      and entry_stat.ino == bin_stat.ino then
       directory = entry
       break
     end

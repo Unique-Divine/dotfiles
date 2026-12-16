@@ -102,12 +102,15 @@ check('Mason binaries missing from fresh login fail health',
   missing_path.code == 1
   and missing_path.stderr:find('fresh Zsh login cannot find dlv', 1, true))
 
-local zsh_dir = home .. '/boku/dotfiles/zsh'
+local zsh_dir = home .. '/boku/dotfiles/linux/zsh'
 vim.fn.mkdir(zsh_dir, 'p')
 for _, name in ipairs({ 'bashlib.sh', 'aliases.sh', 'quick.sh' }) do
-  assert(vim.uv.fs_copyfile(nvim_dir .. '/../zsh/' .. name, zsh_dir .. '/' .. name))
+  assert(vim.uv.fs_copyfile(nvim_dir .. '/../linux/zsh/' .. name, zsh_dir .. '/' .. name))
 end
-assert(vim.uv.fs_copyfile(nvim_dir .. '/../zsh/zshenv', home .. '/.zshenv'))
+local bash_dir = home .. '/boku/dotfiles/linux/bash'
+vim.fn.mkdir(bash_dir, 'p')
+assert(vim.uv.fs_copyfile(nvim_dir .. '/../linux/bash/shell-env.sh', bash_dir .. '/shell-env.sh'))
+assert(vim.uv.fs_copyfile(nvim_dir .. '/../linux/zsh/zshenv', home .. '/.zshenv'))
 -- Homebrew, mise and local commands may appear earlier on PATH.
 vim.fn.writefile({ '#!/bin/sh', 'exit 0' }, local_bin .. '/buf')
 vim.uv.fs_chmod(local_bin .. '/buf', 493)
