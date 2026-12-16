@@ -33,7 +33,7 @@ when the workspace is available.
 
 ```lua
 -- Load the userbox launcher when the workspace is mounted.
-local herdr_autostart = "/w/ud/boku/dotfiles/linux/omarchy/hypr/herdr-autostart.lua"
+local herdr_autostart = os.getenv("HOME") .. "/boku/dotfiles/linux/omarchy/hypr/herdr-autostart.lua"
 local herdr_autostart_file = io.open(herdr_autostart, "r")
 if herdr_autostart_file then
   herdr_autostart_file:close()
@@ -42,13 +42,13 @@ end
 ```
 
 Run `hyprctl reload config-only` and check `hyprctl configerrors`. The
-launcher opens maximized Ghostty in `/w/ud/boku` with Herdr at the next
+launcher opens maximized Ghostty in `~/boku` with Herdr at the next
 desktop login. For an immediate switch from Foot, run the following from
 the desktop or a standalone terminal. Confirm Ghostty shows the live
 Herdr panes before detaching the Foot client with `prefix+d`.
 
 ```sh
-uwsm-app -- /usr/bin/ghostty --maximize=true --working-directory=/w/ud/boku -e /w/ud/.local/bin/herdr
+uwsm-app -- /usr/bin/ghostty --maximize=true --working-directory="$HOME/boku" -e "$HOME/.local/bin/herdr"
 ```
 
 ### Omarchy Screenshot Shortcut
@@ -58,7 +58,7 @@ interactive screenshot picker from **Print** to **Ctrl+Home**. Add this
 block once to `~/.config/hypr/bindings.lua` to load it when `/w` is mounted.
 
 ```lua
-local screenshot_bindings = "/w/ud/boku/dotfiles/linux/omarchy/hypr/screenshot.lua"
+local screenshot_bindings = os.getenv("HOME") .. "/boku/dotfiles/linux/omarchy/hypr/screenshot.lua"
 local screenshot_file = io.open(screenshot_bindings, "r")
 if screenshot_file then
   screenshot_file:close()
@@ -72,8 +72,8 @@ Run `hyprctl reload config-only` and check `hyprctl configerrors`.
 
 Labwc starts Ghostty and Herdr at login. The launcher under
 `ubuntu/autostart/` does the same in userbox's Ubuntu GNOME session. Both
-launchers use `/home/ud/boku` and `/home/ud/.local/bin/herdr`. Adjust those
-paths on another machine. Apply these snapshots manually.
+launchers use `~/boku` and `~/.local/bin/herdr`. Apply these
+snapshots manually.
 
 ### Refresh the Snapshots
 

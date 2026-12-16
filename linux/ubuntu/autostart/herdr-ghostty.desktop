@@ -2,5 +2,5 @@
 Type=Application
 Name=Herdr in Ghostty
 TryExec=/usr/bin/ghostty
-Exec=/usr/bin/ghostty --maximize=true --working-directory=/home/ud/boku -e /home/ud/.local/bin/herdr
+Exec=sh -c "exec /usr/bin/ghostty --maximize=true --working-directory=\\"\\$HOME/boku\\" -e \\"\\$HOME/.local/bin/herdr\\""
 OnlyShowIn=GNOME;
