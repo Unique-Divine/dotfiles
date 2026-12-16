@@ -20,4 +20,7 @@ palette = 13=#d670d6
 palette = 14=#29b8db
 palette = 15=#e5e5e5
 keybind = ctrl+v=paste_from_clipboard
+# Send Ctrl+Enter to the app (Claude, Codex) instead of Ghostty's default
+# fullscreen toggle. Omarchy's Super+F handles fullscreen.
+keybind = ctrl+enter=csi:13;5u
 gtk-titlebar-hide-when-maximized = true
