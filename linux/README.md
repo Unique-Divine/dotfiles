@@ -53,11 +53,12 @@ uwsm-app -- /usr/bin/ghostty --maximize=true --working-directory="$HOME/boku" -e
 
 ### Omarchy Agent Console in Boku
 
-Omarchy's `omarchy-agent` starts the Super+` console and menu agents in
-`~/Work` when it launches from `$HOME`. The
-[wrapper](omarchy/bin/omarchy-agent) starts them in `~/boku`, then runs the
-stock script. Link it once; `~/.local/bin` precedes Omarchy on the desktop
-`PATH`.
+Omarchy's `omarchy-agent` starts the Super+` console in `~/Work` and runs
+`codex --approve-for-me`. With Codex as the default agent, the
+[wrapper](omarchy/bin/omarchy-agent) opens the console's Ghostty in `~/boku`
+and runs plain `codex`, so Codex uses its own config. Other launches, such as
+`--agent` or `--session`, run the stock script from `~/boku`. Link it once;
+`~/.local/bin` precedes Omarchy on the desktop `PATH`.
 
 ```sh
 ln -s ~/boku/dotfiles/linux/omarchy/bin/omarchy-agent ~/.local/bin/omarchy-agent
