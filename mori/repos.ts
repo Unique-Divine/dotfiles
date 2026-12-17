@@ -30,7 +30,7 @@ import {
   writeFileSync,
 } from "node:fs"
 import { homedir } from "node:os"
-import { dirname, join } from "node:path"
+import { basename, dirname, join } from "node:path"
 import { Command as Program } from "commander"
 
 export interface RepoEntry {
@@ -195,14 +195,19 @@ export function moriCacheDir(home = homedir(), env = process.env): string {
   const override = env.CBM_CACHE_DIR || env.MORI_CACHE_DIR
   if (override) return override
 
-  const state = join(home, ".cache", "mori-0145")
-  const cache = join(state, "cache")
-  if (
-    existsSync(join(state, "accepted")) &&
-    statSync(cache, { throwIfNoEntry: false })?.isDirectory() &&
-    statSync(join(state, "runtime"), { throwIfNoEntry: false })?.isDirectory()
-  ) {
-    return cache
+  const mise = spawnSync("mise", ["which", "mori"], { encoding: "utf8", env })
+  const bin = mise.stdout?.trim()
+  if (mise.status === 0 && bin) {
+    const version = basename(dirname(bin)).replaceAll(".", "")
+    const state = join(home, ".cache", `mori-${version}`)
+    const cache = join(state, "cache")
+    if (
+      statSync(join(state, "accepted"), { throwIfNoEntry: false })?.isFile() &&
+      statSync(cache, { throwIfNoEntry: false })?.isDirectory() &&
+      statSync(join(state, "runtime"), { throwIfNoEntry: false })?.isDirectory()
+    ) {
+      return cache
+    }
   }
   return join(env.XDG_CACHE_HOME || join(home, ".cache"), "codebase-memory-mcp")
 }

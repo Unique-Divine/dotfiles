@@ -548,15 +548,16 @@ export const cbmLinks = (repos: Repo[], dir = moriCacheDir()): Link[] => {
  */
 export const buildMap = (): CrossRepoMap => {
   const home = homedir()
+  const cache = moriCacheDir(home)
   const wanted = new Set(manifestDirs().map((d) => join(home, d)))
   const projects = new Map(
-    [...listProjects()].filter(([, root]) => wanted.has(root)),
+    [...listProjects(cache)].filter(([, root]) => wanted.has(root)),
   )
   const repos = loadRepos(projects)
   return {
     generatedAt: new Date().toISOString(),
     repos: repos.map(({ skipGlobs: _, ...r }) => r),
-    links: [...importLinks(repos), ...cbmLinks(repos), ...docLinks(repos)],
+    links: [...importLinks(repos), ...cbmLinks(repos, cache), ...docLinks(repos)],
   }
 }
 
