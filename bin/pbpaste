@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+if (( $# != 0 )); then
+  echo "Usage: pbpaste > output" >&2
+  exit 2
+fi
+
+exec wl-paste --type text --no-newline

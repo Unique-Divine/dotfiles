@@ -188,6 +188,9 @@ pub fn run_completions(shell: CompletionShell) -> Result<i32> {
     let binary_name = command.get_name().to_owned();
     let mut stdout = io::stdout();
     match shell {
+        CompletionShell::Bash => {
+            generate(Shell::Bash, &mut command, binary_name, &mut stdout);
+        }
         CompletionShell::Zsh => {
             generate(Shell::Zsh, &mut command, binary_name, &mut stdout);
         }
@@ -554,14 +557,14 @@ pub fn run_docker(command: DockerCommand) -> Result<i32> {
 fn dotfiles_path() -> Result<PathBuf> {
     env::var_os("DOTFILES")
         .map(PathBuf::from)
-        .ok_or_else(|| anyhow!("DOTFILES is not set; source zsh/zshenv"))
+        .ok_or_else(|| anyhow!("DOTFILES is not set; source linux/zsh/zshenv"))
 }
 
 fn shell_helper_path() -> Result<PathBuf> {
     if let Some(path) = env::var_os("UD_SHELL_HELPER") {
         return Ok(PathBuf::from(path));
     }
-    Ok(dotfiles_path()?.join("zsh/ud/shell.sh"))
+    Ok(dotfiles_path()?.join("linux/zsh/ud/shell.sh"))
 }
 
 fn run_shell_helper<I, S>(args: I) -> Result<i32>
