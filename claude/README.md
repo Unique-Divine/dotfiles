@@ -22,7 +22,7 @@ override keeps the default paths above; other profiles are left alone.
 ## Global instructions
 
 File `CLAUDE.md` is linked to `$HOME/.claude/CLAUDE.md` by
-`zsh/managed-links.txt`, so Claude Code loads it in every project. It says
+`zsh/managed-links.jsonl`, so Claude Code loads it in every project. It says
 that the Bash tool runs commands in zsh, so commands must use zsh syntax, and
 that `rg` is preferred over `grep`. It also says to typecheck TypeScript with
 `bun check`, not `tsc`. Keep it short, because it loads into every

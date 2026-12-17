@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=Herdr in Ghostty
+TryExec=/usr/bin/ghostty
+Exec=/usr/bin/ghostty --maximize=true --working-directory=/home/ud/boku -e /home/ud/.local/bin/herdr
+OnlyShowIn=GNOME;

@@ -52,13 +52,14 @@ ud-install:
   #!/usr/bin/env bash
   set -Eeuo pipefail
   ud_bin="$HOME/.local/bin/ud"
-  legacy_ud="$PWD/zsh/ud/ud.sh"
+  legacy_ud="$PWD/linux/zsh/ud/ud.sh"
   bash ud/migrate-fs.sh --check
 
   if [[ -L "$ud_bin" ]]; then
     installed_target="$(readlink -m -- "$ud_bin")"
     legacy_target="$(readlink -m -- "$legacy_ud")"
-    if [[ "$installed_target" == "$legacy_target" ]]; then
+    if [[ "$installed_target" == "$legacy_target" ||
+          "$installed_target" == "$(readlink -m -- "$PWD/zsh/ud/ud.sh")" ]]; then
       unlink "$ud_bin"
     else
       echo "Refusing to replace unexpected ud symlink: $ud_bin" >&2
@@ -74,12 +75,24 @@ ud-install:
 
   cargo install --path ud --bin ud --locked --root "$HOME/.local" --force
   bash ud/migrate-fs.sh --apply
-  ud_completion_dir="${XDG_DATA_HOME:-$HOME/.local/share}/zsh/site-functions"
-  install -d -m 700 "$ud_completion_dir"
-  ud_completion_tmp="$(mktemp "$ud_completion_dir/.ud.XXXXXX")"
-  "$ud_bin" completions zsh > "$ud_completion_tmp"
-  chmod 600 "$ud_completion_tmp"
-  mv -f "$ud_completion_tmp" "$ud_completion_dir/_ud"
+  install_ud_completion() {
+    local shell="$1" destination="$2" directory temporary
+    directory="$(dirname -- "$destination")"
+    install -d -m 700 "$directory"
+    if [[ -d "$destination" ]]; then
+      printf 'Expected a completion file at %s\n' "$destination" >&2
+      return 1
+    fi
+    temporary="$(mktemp "$directory/.ud.XXXXXX")"
+    if ! "$ud_bin" completions "$shell" > "$temporary" ||
+      ! mv -f -- "$temporary" "$destination"; then
+      rm -f -- "$temporary"
+      return 1
+    fi
+  }
+  ud_data_dir="${XDG_DATA_HOME:-$HOME/.local/share}"
+  install_ud_completion zsh "$ud_data_dir/zsh/site-functions/_ud"
+  install_ud_completion bash "$ud_data_dir/bash-completion/completions/ud"
   ud_state_dir="${XDG_STATE_HOME:-$HOME/.local/state}/ud"
   install -d -m 700 "$ud_state_dir"
   ud_stamp_tmp="$(mktemp "$ud_state_dir/.install.XXXXXX")"
@@ -89,11 +102,11 @@ ud-install:
 
 # Benchmark WSL clipboard copy, paste, backends, and round-trip latency.
 clipboard-bench *ARGS:
-  bun run zsh/clipboard.bench.ts {{ARGS}}
+  bun run linux/zsh/clipboard.bench.ts {{ARGS}}
 
 # Benchmark Zsh synchronous startup or first input-ready prompt with `--mode`.
 bench-zsh *ARGS:
-  bun run zsh/bench-zsh.ts {{ARGS}}
+  bun run linux/zsh/bench-zsh.ts {{ARGS}}
 
 # Build the release WSL clipboard bridge without installing it.
 clipboard-build:
@@ -164,7 +177,7 @@ clipboard-rust-bench *ARGS:
   set -Eeuo pipefail
   cargo build --package wsl-clipboard
   WSL_CLIPBOARD_BIN="$PWD/target/debug/wsl-clipboard" \
-    bun run zsh/clipboard.bench.ts {{ARGS}}
+    bun run linux/zsh/clipboard.bench.ts {{ARGS}}
 
 # Apply shell, Cargo, agent CLI configs, and managed AI skills.
 sync:
@@ -174,7 +187,7 @@ sync:
   set -Eeuo pipefail
   dotfiles_dir={{quote(justfile_directory())}}
   export DOTFILES="${DOTFILES:-$dotfiles_dir}"
-  source zsh/bashlib.sh
+  source linux/bash/bashlib.sh
   export REPO="$(dotfiles_repo_root "$DOTFILES")"
   export BOKU="${BOKU:-${REPO%/}/boku}"
   export BUN_INSTALL="${BUN_INSTALL:-$HOME/.bun}"
@@ -199,7 +212,7 @@ sync:
   runlog_trap_signals
   i_bash_stamp="${XDG_CACHE_HOME:-$HOME/.cache}/dotfiles/i-bash.stamp"
   i_bash_max_age_seconds=$((24 * 60 * 60))
-  if [[ ! -f "$i_bash_stamp" || ! -x /usr/bin/bwrap ]] || (( $(date +%s) \
+  if is_omarchy || [[ ! -f "$i_bash_stamp" || ! -x /usr/bin/bwrap ]] || (( $(date +%s) \
     - $(stat --format='%Y' "$i_bash_stamp") >= i_bash_max_age_seconds )) ||
     bash codex/noble-apparmor.sh --needed; then
     runlog_step i-bash just i-bash
@@ -213,11 +226,8 @@ sync:
   # would turn off set -e inside them and change variable scope.
   main_bash_setup
   runlog_event step name=main-bash-setup msg=done
-  source symlinks.sh
+  bun --no-install "$DOTFILES/linux/zsh/symlinks.ts" apply
   runlog_event step name=symlinks msg=done
-  if [[ "$OSTYPE" == linux* ]]; then
-    runlog_step bash-login just bash-login-install
-  fi
   runlog_step mise-install just mise-install
   # Jiyuu provides gh-rev and the public skills that later steps install.
   runlog_step i-jiyuu just i-jiyuu
@@ -248,6 +258,8 @@ sync:
   runlog_step grok-config bun run grok/config.ts --run
   runlog_step cursor-cli-config bun run cursor/cli-config.ts --run
   runlog_step mcp-sync just mcp-sync --run
+  # Sai ships outside the Jiyuu pins, as an installed CLI.
+  runlog_step sai-sync just sai-sync || true
   runlog_step claude-config bun run claude/config.ts --run
   runlog_step herdr-integrations just herdr-integrations
   runlog_step skills-sync bun run skillsSync.ts --run
@@ -255,8 +267,8 @@ sync:
   # Refresh inactive repositories in the same cache used by Mori's MCP server.
   # Mori replays each client's saved targets during reindexing. Run an explicit
   # link command with those targets when index_status reports a stale client.
-  mori_state="$HOME/.cache/mori-0145"
   if mori_bin=$(mise which mori 2>/dev/null); then
+    mori_state="$HOME/.cache/mori-0145"
     if [[ -f "$mori_state/accepted" && -d "$mori_state/cache" &&
           -d "$mori_state/runtime" ]]; then
       runlog_step cbm-reindex env "PATH=${mori_bin%/*}:$PATH" \
@@ -269,6 +281,16 @@ sync:
   fi
   # Pruning old runs must never fail the sync.
   runlog_step prune bun run runlog/cli.ts prune || true
+
+# Update Sai and repair its agent launchers when Sai is installed.
+sai-sync:
+  #!/usr/bin/env bash
+  set -euo pipefail
+  if ! command -v sai >/dev/null; then
+    echo "sai not on PATH; skipped"
+    exit 0
+  fi
+  sai update
 
 # Install a pinned mise if missing, then the CLI tools in mise/mise.lock.
 mise-install:
@@ -477,7 +499,7 @@ runs *ARGS:
 
 # Check required tools and drift without changing dotfile-managed state.
 health:
-  bash zsh/health.sh
+  bash linux/zsh/health.sh
 
 # Check domain registration (RDAP) and DNS; exit 1 on any FAIL finding.
 domain-health *ARGS:
@@ -521,7 +543,14 @@ bun-activate-mdtoc VERSION="0.1.0":
 
 # Install or verify the native Claude CLI and its command resolution.
 claude-install:
-  bash claude/native.sh --run
+  #!/usr/bin/env bash
+  set -euo pipefail
+  source linux/bash/bashlib.sh
+  if is_omarchy; then
+    omarchy install ai cli --check claude || omarchy install ai cli claude
+  else
+    bash claude/native.sh --run
+  fi
 
 # Check the native Claude installation without installing or updating it.
 claude-health:
@@ -537,7 +566,14 @@ cursor-health:
 
 # Install the standalone Codex CLI when it's missing, then verify it runs.
 codex-install:
-  bash codex/native.sh --run
+  #!/usr/bin/env bash
+  set -euo pipefail
+  source linux/bash/bashlib.sh
+  if is_omarchy; then
+    omarchy install ai cli --check codex || omarchy install ai cli codex
+  else
+    bash codex/native.sh --run
+  fi
 
 # Install the Grok CLI when it's missing, then verify it runs.
 grok-install:
@@ -560,7 +596,7 @@ nvim-mason-restore:
   #!/usr/bin/env bash
   set -Eeuo pipefail
   if ! command -v go >/dev/null 2>&1; then
-    printf 'Mason needs Go for Delve and gopls. Install Go with just i-brew.\n' >&2
+    printf 'Mason needs Go for Delve and gopls. Install Go through the platform setup in README.md.\n' >&2
     exit 1
   fi
   if ! go_root="$(env -u GOROOT go env GOROOT)"; then
@@ -643,31 +679,16 @@ grok *ARGS:
 # Clone Zinit into XDG data if the checkout is missing.
 [private]
 i-zinit:
-  bash zsh/zinit-install.sh
+  bash linux/zsh/zinit-install.sh
 
 # Initialize the pinned Jiyuu submodule and refresh local branches.
 [private]
 i-jiyuu:
-  bash zsh/sync-jiyuu.sh
+  bash linux/zsh/sync-jiyuu.sh
 
-# Install Homebrew packages from the checked-in Brewfile.
+# Install Homebrew packages from the checked-in Brewfile on Ubuntu.
 i-brew:
   brew bundle --file Brewfile
-
-# Add the managed PATH fragment to the stock Bash login profile.
-[private]
-bash-login-install:
-  #!/usr/bin/env bash
-  set -Eeuo pipefail
-  profile="$HOME/.profile"
-  for override in "$HOME/.bash_profile" "$HOME/.bash_login"; do
-    if [[ -e "$override" || -L "$override" ]]; then exit 0; fi
-  done
-  if [[ -L "$profile" || ( -e "$profile" && ! -f "$profile" ) ]]; then exit 0; fi
-  line='[ -z "${BASH_VERSION:-}" ] || [ ! -r "$HOME/.config/dotfiles/bash-login.sh" ] || . "$HOME/.config/dotfiles/bash-login.sh"'
-  if ! grep -Fxq -- "$line" "$profile" 2>/dev/null; then
-    printf '\n%s\n' "$line" >> "$profile"
-  fi
 
 # Install Bun if needed and expose the installed binary to login shells.
 [private]
@@ -740,9 +761,17 @@ i-bash:
   # without a password prompt (and over SSH without a terminal).
   apt_packages=(build-essential openssh-server ca-certificates gnupg \
     curl trash-cli clang-format sqlite3 pass unzip bubblewrap rsync zsh)
-  source zsh/bashlib.sh
+  source linux/bash/bashlib.sh
+  if is_omarchy; then
+    omarchy pkg add base-devel openssh mosh ca-certificates gnupg curl trash-cli \
+      clang sqlite pass unzip bubblewrap rsync zsh go kubectl ghostty tailscale
+    just bun-bootstrap
+    exit 0
+  fi
   if is_wsl >/dev/null; then
     apt_packages+=(wslu)
+  elif apt-cache show ghostty >/dev/null 2>&1; then
+    apt_packages+=(ghostty)
   fi
   if bash codex/noble-apparmor.sh --needed; then
     apt_packages+=(apparmor-profiles)

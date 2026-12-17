@@ -15,16 +15,21 @@
  * Projects come from the Codebase Memory store
  * (`~/.cache/codebase-memory-mcp`). Every read is local and read-only.
  */
+import { Database } from "bun:sqlite"
 import { spawnSync } from "node:child_process"
 import { existsSync, readdirSync, readFileSync } from "node:fs"
 import { homedir } from "node:os"
 import { basename, dirname, join, posix } from "node:path"
-import { Database } from "bun:sqlite"
 import { Command as Program } from "commander"
+
 import { manifestDirs } from "./repos"
 
 export type LinkKind =
-  | "go-import" | "npm-import" | "crate-dep" | "cbm-call" | "doc-ref"
+  | "go-import"
+  | "npm-import"
+  | "crate-dep"
+  | "cbm-call"
+  | "doc-ref"
 
 export interface Link {
   kind: LinkKind
@@ -115,7 +120,8 @@ export const escapeRegex = (s: string): string =>
 
 /** The package that owns an import specifier: exact, or a subpath of it. */
 export const ownerOf = <T extends { key: string }>(
-  spec: string, owners: T[],
+  spec: string,
+  owners: T[],
 ): T | undefined =>
   owners
     .filter((o) => spec === o.key || spec.startsWith(`${o.key}/`))
@@ -131,7 +137,9 @@ export const joinRepoPath = (dir: string, sub: string): string =>
 export const docRefPath = (rest: string): string => {
   const gh = /^\/(?:blob|tree)\/[^/]+\/(.+)$/.exec(rest)
   const path = gh ? gh[1] : rest.replace(/^\//, "")
-  return path.replace(/[#?].*$/, "").replace(/[.,;:]+$/, "")
+  return path
+    .replace(/[#?].*$/, "")
+    .replace(/[.,;:]+$/, "")
     .replace(/:\d+(?::\d+)?(?:-\d+)?$/, "")
 }
 
@@ -141,14 +149,18 @@ export const docRefPath = (rest: string): string => {
  * `~/ki/<repo>`; both resolve to the base repo.
  */
 export const localRefRepo = (
-  rest: string, names: string[], roots = oldCheckoutRoots,
+  rest: string,
+  names: string[],
+  roots = oldCheckoutRoots,
 ): { repo: string; path: string } | undefined => {
   let parts = rest.replace(/^\/+/, "").split("/")
   if (parts.length > 1 && roots.includes(parts[0])) parts = parts.slice(1)
   const [seg, ...path] = parts
   const lower = seg.toLowerCase()
-  const repo = names.find((n) => n.toLowerCase() === lower) ??
-    names.filter((n) => lower.startsWith(`${n.toLowerCase()}-`))
+  const repo =
+    names.find((n) => n.toLowerCase() === lower) ??
+    names
+      .filter((n) => lower.startsWith(`${n.toLowerCase()}-`))
       .sort((a, b) => b.length - a.length)[0]
   return repo ? { repo, path: path.join("/") } : undefined
 }
@@ -163,7 +175,8 @@ export const refCandidates = (link: Pick<Link, "toPath" | "via">): string[] => {
     return [link.toPath]
   }
   const parts = link.toPath.split("/")
-  return [0, 1, 2].filter((n) => n < parts.length)
+  return [0, 1, 2]
+    .filter((n) => n < parts.length)
     .map((n) => parts.slice(n).join("/"))
 }
 
@@ -174,22 +187,24 @@ export const refCandidates = (link: Pick<Link, "toPath" | "via">): string[] => {
  * route path matched to a named handler is a real link.
  */
 export const isWeakCbmMatch = (
-  urlPath: string, targetFunction: string,
+  urlPath: string,
+  targetFunction: string,
 ): boolean =>
-  /^[a-z]+:\/\//i.test(urlPath) || urlPath.replace(/\/+$/, "") === ""
-  || targetFunction.length <= 1
+  /^[a-z]+:\/\//i.test(urlPath) ||
+  urlPath.replace(/\/+$/, "") === "" ||
+  targetFunction.length <= 1
 
 /**
  * Codebase Memory records a cross-repo call in both projects. Keep one per
  * pair and URL, preferring the record whose source is the caller.
  */
-export const dedupeCbm = (
-  rows: (Link & { caller: boolean })[],
-): Link[] => {
+export const dedupeCbm = (rows: (Link & { caller: boolean })[]): Link[] => {
   const best = new Map<string, Link & { caller: boolean }>()
   for (const row of rows) {
-    const ends = [`${row.fromRepo}:${row.fromFile}`,
-      `${row.toRepo}:${row.toPath}`].sort()
+    const ends = [
+      `${row.fromRepo}:${row.fromFile}`,
+      `${row.toRepo}:${row.toPath}`,
+    ].sort()
     const key = `${ends.join("|")}|${row.via}`
     const seen = best.get(key)
     if (!seen || (!seen.caller && row.caller)) best.set(key, row)
@@ -200,12 +215,16 @@ export const dedupeCbm = (
 // --------------------------------------------------------------- discovery
 
 const cacheDir = (): string =>
-  join(process.env.XDG_CACHE_HOME || join(homedir(), ".cache"),
-    "codebase-memory-mcp")
+  join(
+    process.env.XDG_CACHE_HOME || join(homedir(), ".cache"),
+    "codebase-memory-mcp",
+  )
 
 const rg = (args: string[], cwd: string): string[] => {
   const r = spawnSync("rg", args, {
-    cwd, encoding: "utf8", maxBuffer: 512 << 20,
+    cwd,
+    encoding: "utf8",
+    maxBuffer: 512 << 20,
   })
   // 1: no match. A repo with no files of a language reports none searched.
   if (r.status === 1 || /No files were searched/.test(r.stderr)) return []
@@ -216,13 +235,13 @@ const rg = (args: string[], cwd: string): string[] => {
   return r.stdout.split("\n").filter(Boolean)
 }
 
-const globArgs = (globs: string[]): string[] =>
-  globs.flatMap((g) => ["-g", g])
+const globArgs = (globs: string[]): string[] => globs.flatMap((g) => ["-g", g])
 
 /** Respect the project's .cbmignore, so the map covers what is indexed. */
 const indexedArgs = (repo: Repo): string[] => [
   ...(existsSync(join(repo.root, ".cbmignore"))
-    ? ["--ignore-file", join(repo.root, ".cbmignore")] : []),
+    ? ["--ignore-file", join(repo.root, ".cbmignore")]
+    : []),
   ...globArgs(repo.skipGlobs),
 ]
 
@@ -232,8 +251,10 @@ export const listProjects = (dir = cacheDir()): Map<string, string> => {
     if (!/^[^_].*\.db$/.test(file) || file === "activity.db") continue
     const db = new Database(join(dir, file), { readonly: true })
     try {
-      const rows = db.query("SELECT name, root_path FROM projects")
-        .all() as { name: string; root_path: string }[]
+      const rows = db.query("SELECT name, root_path FROM projects").all() as {
+        name: string
+        root_path: string
+      }[]
       for (const r of rows) projects.set(r.name, r.root_path)
     } catch {
       // Not a project store.
@@ -247,25 +268,46 @@ export const listProjects = (dir = cacheDir()): Map<string, string> => {
 const submodulePaths = (root: string): string[] => {
   const path = join(root, ".gitmodules")
   if (!existsSync(path)) return []
-  return [...readFileSync(path, "utf8").matchAll(/^\s*path\s*=\s*(\S+)/gm)]
-    .map((m) => m[1])
+  return [...readFileSync(path, "utf8").matchAll(/^\s*path\s*=\s*(\S+)/gm)].map(
+    (m) => m[1],
+  )
 }
 
 export const loadRepos = (projects: Map<string, string>): Repo[] => {
   const names = new Set([...projects.values()].map((r) => basename(r)))
-  return [...projects].filter(([, root]) => existsSync(root))
+  return [...projects]
+    .filter(([, root]) => existsSync(root))
     .map(([project, root]) => {
-      const origin = spawnSync("git", ["-C", root, "remote", "get-url",
-        "origin"], { encoding: "utf8" }).stdout ?? ""
+      const origin =
+        spawnSync("git", ["-C", root, "remote", "get-url", "origin"], {
+          encoding: "utf8",
+        }).stdout ?? ""
       const skipGlobs = submodulePaths(root)
         .filter((p) => names.has(basename(p)))
         .map((p) => `!${p}/**`)
       const repo: Repo = {
-        name: basename(root), root, project, remote: parseRemote(origin),
-        goModules: [], npmPackages: [], crates: [], skipGlobs,
+        name: basename(root),
+        root,
+        project,
+        remote: parseRemote(origin),
+        goModules: [],
+        npmPackages: [],
+        crates: [],
+        skipGlobs,
       }
-      const manifests = rg(["--files", ...globArgs(["go.mod", "package.json",
-        "Cargo.toml", "!**/node_modules/**", ...skipGlobs])], root)
+      const manifests = rg(
+        [
+          "--files",
+          ...globArgs([
+            "go.mod",
+            "package.json",
+            "Cargo.toml",
+            "!**/node_modules/**",
+            ...skipGlobs,
+          ]),
+        ],
+        root,
+      )
       for (const file of manifests) {
         const text = readFileSync(join(root, file), "utf8")
         const dir = dirname(file) === "." ? "" : dirname(file)
@@ -287,73 +329,141 @@ export const loadRepos = (projects: Map<string, string>): Repo[] => {
 
 // ------------------------------------------------------------------ links
 
-interface Owner { key: string; repo: string; dir: string }
+interface Owner {
+  key: string
+  repo: string
+  dir: string
+}
 
 const scan = (
-  repo: Repo, kind: LinkKind, globs: string[], pattern: string,
-  resolve: (match: string) => Omit<Link, "kind" | "fromRepo" | "fromFile"
-    | "line"> | undefined,
+  repo: Repo,
+  kind: LinkKind,
+  globs: string[],
+  pattern: string,
+  resolve: (
+    match: string,
+  ) => Omit<Link, "kind" | "fromRepo" | "fromFile" | "line"> | undefined,
 ): Link[] => {
-  const lines = rg(["-n", "-o", "--no-heading", "-P", ...indexedArgs(repo),
-    ...globArgs(globs), "-e", pattern], repo.root)
+  const lines = rg(
+    [
+      "-n",
+      "-o",
+      "--no-heading",
+      "-P",
+      ...indexedArgs(repo),
+      ...globArgs(globs),
+      "-e",
+      pattern,
+    ],
+    repo.root,
+  )
   const links: Link[] = []
   for (const raw of lines) {
     const hit = parseRgLine(raw)
     const target = hit && resolve(hit.match)
     if (hit && target && target.toRepo !== repo.name) {
-      links.push({ kind, fromRepo: repo.name, fromFile: hit.file,
-        line: hit.line, ...target })
+      links.push({
+        kind,
+        fromRepo: repo.name,
+        fromFile: hit.file,
+        line: hit.line,
+        ...target,
+      })
     }
   }
   return links
 }
 
 const alternation = (keys: string[]): string =>
-  keys.sort((a, b) => b.length - a.length).map(escapeRegex).join("|")
+  keys
+    .sort((a, b) => b.length - a.length)
+    .map(escapeRegex)
+    .join("|")
 
 export const importLinks = (repos: Repo[]): Link[] => {
   const goOwners: Owner[] = repos.flatMap((r) =>
-    r.goModules.map((m) => ({ key: m.path, repo: r.name, dir: m.dir })))
+    r.goModules.map((m) => ({ key: m.path, repo: r.name, dir: m.dir })),
+  )
   const npmOwners: Owner[] = repos.flatMap((r) =>
-    r.npmPackages.map((p) => ({ key: p.name, repo: r.name, dir: p.dir })))
-  const crateOwners: Owner[] = repos.flatMap((r) => r.crates.flatMap((c) => [
-    { key: c.name, repo: r.name, dir: c.dir },
-    { key: c.name.replace(/-/g, "_"), repo: r.name, dir: c.dir },
-  ]))
+    r.npmPackages.map((p) => ({ key: p.name, repo: r.name, dir: p.dir })),
+  )
+  const crateOwners: Owner[] = repos.flatMap((r) =>
+    r.crates.flatMap((c) => [
+      { key: c.name, repo: r.name, dir: c.dir },
+      { key: c.name.replace(/-/g, "_"), repo: r.name, dir: c.dir },
+    ]),
+  )
   const links: Link[] = []
   for (const repo of repos) {
     const foreign = (owners: Owner[]) =>
       owners.filter((o) => o.repo !== repo.name)
     const go = foreign(goOwners)
     if (go.length) {
-      links.push(...scan(repo, "go-import", sourceGlobs.go,
-        `"(?:${alternation(go.map((o) => o.key))})(?:/[^"]*)?"`, (m) => {
-          const spec = m.slice(1, -1)
-          const o = ownerOf(spec, go)
-          return o && { toRepo: o.repo, via: o.key,
-            toPath: joinRepoPath(o.dir, spec.slice(o.key.length)) }
-        }))
+      links.push(
+        ...scan(
+          repo,
+          "go-import",
+          sourceGlobs.go,
+          `"(?:${alternation(go.map((o) => o.key))})(?:/[^"]*)?"`,
+          (m) => {
+            const spec = m.slice(1, -1)
+            const o = ownerOf(spec, go)
+            return (
+              o && {
+                toRepo: o.repo,
+                via: o.key,
+                toPath: joinRepoPath(o.dir, spec.slice(o.key.length)),
+              }
+            )
+          },
+        ),
+      )
     }
     const npm = foreign(npmOwners)
     if (npm.length) {
-      links.push(...scan(repo, "npm-import", sourceGlobs.npm,
-        `(?:from\\s+|require\\(\\s*|import\\(\\s*)["'](?:${
-          alternation(npm.map((o) => o.key))})(?:/[^"']*)?["']`, (m) => {
-          const spec = /["']([^"']+)["']/.exec(m)?.[1] ?? ""
-          const o = ownerOf(spec, npm)
-          return o && { toRepo: o.repo, via: o.key,
-            toPath: joinRepoPath(o.dir, spec.slice(o.key.length)) }
-        }))
+      links.push(
+        ...scan(
+          repo,
+          "npm-import",
+          sourceGlobs.npm,
+          `(?:from\\s+|require\\(\\s*|import\\(\\s*)["'](?:${alternation(
+            npm.map((o) => o.key),
+          )})(?:/[^"']*)?["']`,
+          (m) => {
+            const spec = /["']([^"']+)["']/.exec(m)?.[1] ?? ""
+            const o = ownerOf(spec, npm)
+            return (
+              o && {
+                toRepo: o.repo,
+                via: o.key,
+                toPath: joinRepoPath(o.dir, spec.slice(o.key.length)),
+              }
+            )
+          },
+        ),
+      )
     }
     const crates = foreign(crateOwners)
     if (crates.length) {
       const names = alternation(crates.map((o) => o.key))
-      links.push(...scan(repo, "crate-dep", sourceGlobs.rust,
-        `^(?:${names})(?=\\s*=)|\\b(?:${names})(?=::)`, (m) => {
-          const o = crates.find((c) => c.key === m)
-          return o && { toRepo: o.repo, via: o.key.replace(/_/g, "-"),
-            toPath: o.dir }
-        }))
+      links.push(
+        ...scan(
+          repo,
+          "crate-dep",
+          sourceGlobs.rust,
+          `^(?:${names})(?=\\s*=)|\\b(?:${names})(?=::)`,
+          (m) => {
+            const o = crates.find((c) => c.key === m)
+            return (
+              o && {
+                toRepo: o.repo,
+                via: o.key.replace(/_/g, "-"),
+                toPath: o.dir,
+              }
+            )
+          },
+        ),
+      )
     }
   }
   return links
@@ -373,10 +483,10 @@ export const docLinks = (repos: Repo[]): Link[] => {
   const local = alternation(repos.map((r) => r.name))
   const gh = alternation([...byGh.keys()])
   const pattern = [
-    `(?:~|${escapeRegex(home)})/(?:(?:${alternation([...oldCheckoutRoots])})/)?`
-      + `(?:${local})(?:-[\\w.-]+)?(?:/[\\w./@-]*)?`,
-    `github\\.com/(?i:${alternation([...owners])})/(?i:${gh})`
-      + `(?:/(?:blob|tree)/[^/\\s)]+/[^\\s)#>"'\\]\`]*)?`,
+    `(?:~|${escapeRegex(home)})/(?:(?:${alternation([...oldCheckoutRoots])})/)?` +
+      `(?:${local})(?:-[\\w.-]+)?(?:/[\\w./@-]*)?`,
+    `github\\.com/(?i:${alternation([...owners])})/(?i:${gh})` +
+      `(?:/(?:blob|tree)/[^/\\s)]+/[^\\s)#>"'\\]\`]*)?`,
   ].join("|")
   const roots = new Map(repos.map((r) => [r.name, r.root]))
   const exists = new Map<string, boolean>()
@@ -397,13 +507,18 @@ export const docLinks = (repos: Repo[]): Link[] => {
       if (ghHit) {
         const toRepo = byGh.get(ghHit[1].toLowerCase())
         return toRepo
-          ? { toRepo, toPath: docRefPath(ghHit[2]), via: m } : undefined
+          ? { toRepo, toPath: docRefPath(ghHit[2]), via: m }
+          : undefined
       }
       const hit = localRefRepo(
-        m.startsWith(home) ? m.slice(home.length) : m.slice(1), names)
-      return hit ? { toRepo: hit.repo, toPath: docRefPath(`/${hit.path}`),
-        via: m } : undefined
-    }).map(markMissing))
+        m.startsWith(home) ? m.slice(home.length) : m.slice(1),
+        names,
+      )
+      return hit
+        ? { toRepo: hit.repo, toPath: docRefPath(`/${hit.path}`), via: m }
+        : undefined
+    }).map(markMissing),
+  )
 }
 
 export const cbmLinks = (repos: Repo[], dir = cacheDir()): Link[] => {
@@ -414,22 +529,32 @@ export const cbmLinks = (repos: Repo[], dir = cacheDir()): Link[] => {
     if (!existsSync(path)) continue
     const db = new Database(path, { readonly: true })
     try {
-      const found = db.query(`
+      const found = db
+        .query(
+          `
         SELECT e.type, s.name, s.file_path, s.start_line, e.properties,
           EXISTS(SELECT 1 FROM edges h WHERE h.source_id = s.id
             AND h.type IN ('HTTP_CALLS', 'ASYNC_CALLS')) AS caller
         FROM edges e JOIN nodes s ON s.id = e.source_id
-        WHERE e.project = ?1 AND e.type LIKE 'CROSS_%'`).all(repo.project) as {
-        type: string; name: string; file_path: string; start_line: number
-        properties: string; caller: number
+        WHERE e.project = ?1 AND e.type LIKE 'CROSS_%'`,
+        )
+        .all(repo.project) as {
+        type: string
+        name: string
+        file_path: string
+        start_line: number
+        properties: string
+        caller: number
       }[]
       for (const f of found) {
         const p = JSON.parse(f.properties || "{}")
         rows.push({
-          kind: "cbm-call", fromRepo: repo.name, fromFile: f.file_path,
+          kind: "cbm-call",
+          fromRepo: repo.name,
+          fromFile: f.file_path,
           line: f.start_line,
-          toRepo: byProject.get(p.target_project) ??
-            `${p.target_project} (stale)`,
+          toRepo:
+            byProject.get(p.target_project) ?? `${p.target_project} (stale)`,
           toPath: p.target_file ?? "",
           via: `${f.type} ${p.url_path ?? ""}`.trim(),
           weak: isWeakCbmMatch(p.url_path ?? "", p.target_function ?? ""),
@@ -451,8 +576,9 @@ export const cbmLinks = (repos: Repo[], dir = cacheDir()): Link[] => {
 export const buildMap = (): CrossRepoMap => {
   const home = homedir()
   const wanted = new Set(manifestDirs().map((d) => join(home, d)))
-  const projects = new Map([...listProjects()]
-    .filter(([, root]) => wanted.has(root)))
+  const projects = new Map(
+    [...listProjects()].filter(([, root]) => wanted.has(root)),
+  )
   const repos = loadRepos(projects)
   return {
     generatedAt: new Date().toISOString(),

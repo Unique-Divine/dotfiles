@@ -19,7 +19,13 @@
  * don't know. A reader refuses a version it doesn't know rather than
  * guessing. The C# app is meant to write the same format later.
  */
-import { existsSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs"
+import {
+  existsSync,
+  readFileSync,
+  renameSync,
+  unlinkSync,
+  writeFileSync,
+} from "node:fs"
 import { basename, dirname, extname, join } from "node:path"
 
 export const SIDECAR_VERSION = 1
@@ -137,11 +143,12 @@ export const applySidecarChange = (
     links: [],
     updated: now.toISOString(),
   }
-  const note = change.note === undefined
-    ? base.note
-    : change.note === null || change.note.trim() === ""
-      ? null
-      : change.note
+  const note =
+    change.note === undefined
+      ? base.note
+      : change.note === null || change.note.trim() === ""
+        ? null
+        : change.note
   return {
     ...base,
     version: 1,

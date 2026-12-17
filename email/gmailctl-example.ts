@@ -12,13 +12,13 @@ import {
   anyTo,
   labelRule,
   type GmailctlConfig,
-} from "./gmailctl.ts";
+} from "./gmailctl.ts"
 
 /** Shared work inboxes whose mail is finance, legal, or operations. */
-const opsInboxes = ["ops@example.com", "accounting@example.com"];
+const opsInboxes = ["ops@example.com", "accounting@example.com"]
 
 /** Vendors whose mail is always operational. */
-const opsVendors = ["billing.example.net"];
+const opsVendors = ["billing.example.net"]
 
 const config: GmailctlConfig = {
   version: "v1alpha3",
@@ -37,6 +37,6 @@ const config: GmailctlConfig = {
       actions: {},
     },
   ],
-};
+}
 
-export default config;
+export default config

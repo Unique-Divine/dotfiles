@@ -89,6 +89,15 @@ fn root_help_works_for_empty_help_and_aliases() {
 
 /// Completions must follow Clap so aliases and nested flags stay discoverable.
 #[test]
+fn bash_completions_register_ud() {
+    let output = run(&["completions", "bash"]);
+    assert!(output.status.success());
+    let completion = String::from_utf8(output.stdout).unwrap();
+    assert!(completion.contains("-F _ud"));
+    assert!(completion.contains("completions"));
+}
+
+#[test]
 fn zsh_completions_cover_the_clap_command_tree() {
     let output = run(&["completions", "zsh"]);
     assert_success(&output);
@@ -374,7 +383,7 @@ fn docker_kill_all_failing(
          esac\n",
     );
     let helper =
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("../zsh/ud/shell.sh");
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../linux/zsh/ud/shell.sh");
     let output = ud()
         .env("UD_SHELL_HELPER", helper)
         .env("PATH", path_with(temp.path()))
@@ -465,7 +474,7 @@ fn quick_shell_helper_runs_the_existing_notes_function() {
         "#!/usr/bin/env bash\nprintf 'cwd=%s\\narg=%s\\n' \"$PWD\" \"$1\" > \"$NVIM_CALL_FILE\"\n",
     );
     let dotfiles = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
-    let helper = dotfiles.join("zsh/ud/shell.sh");
+    let helper = dotfiles.join("linux/zsh/ud/shell.sh");
 
     let output = ud()
         .env("DOTFILES", dotfiles)
@@ -917,7 +926,7 @@ fn mnemonic_shell_helper_pipes_the_secret_to_nibiru() {
          cat > \"$NIBIRU_STDIN_FILE\"\n",
     );
     let helper =
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("../zsh/ud/shell.sh");
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../linux/zsh/ud/shell.sh");
     let mnemonic = "word1 word2 word3";
     let ud_args = ["nibi", "keys", "add-mnem", "--name", "alice", "--stdin"];
 

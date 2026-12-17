@@ -69,7 +69,10 @@ if (import.meta.main) {
     await Bun.write(output, renderManagedHotkeys())
   } else if (mode === "--check") {
     const file = Bun.file(output)
-    if (!(await file.exists()) || (await file.text()) !== renderManagedHotkeys()) {
+    if (
+      !(await file.exists()) ||
+      (await file.text()) !== renderManagedHotkeys()
+    ) {
       console.error("ManagedHotkeys.json is stale; run just sharex-generate.")
       process.exitCode = 1
     }

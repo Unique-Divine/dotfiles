@@ -52,10 +52,7 @@ const makeSkill = async (
   )
 }
 
-const runCommand = async (
-  command: string[],
-  cwd: string,
-): Promise<void> => {
+const runCommand = async (command: string[], cwd: string): Promise<void> => {
   const proc = Bun.spawn(command, {
     cwd,
     stdout: "pipe",
@@ -159,10 +156,7 @@ describe("skills-sync", () => {
       await readFile(join(keeperSkillsDir, "keeper-skill", "SKILL.md"), "utf8"),
     ).toBe(await readFile(join(privateDir, "keeper-skill", "SKILL.md"), "utf8"))
     expect(
-      resolve(
-        join(keeperDir, ".agents"),
-        await readlink(keeperDiscoveryDir),
-      ),
+      resolve(join(keeperDir, ".agents"), await readlink(keeperDiscoveryDir)),
     ).toBe(keeperSkillsDir)
     for (const runtimeDir of [cursorDir, codexDir]) {
       expect((await lstat(runtimeDir)).isSymbolicLink()).toBe(true)
@@ -182,7 +176,9 @@ describe("skills-sync", () => {
     expect(health.exitCode).toBe(0)
     expect(health.stdout).toContain("checkout is missing")
     expect(health.stdout).toContain("Skills links are healthy.")
-    await expect(lstat(keeperSkillsDir)).rejects.toMatchObject({ code: "ENOENT" })
+    await expect(lstat(keeperSkillsDir)).rejects.toMatchObject({
+      code: "ENOENT",
+    })
   })
 
   test("dry run reports an export without writing it", async () => {
@@ -233,9 +229,9 @@ describe("skills-sync", () => {
     expect(await readFile(join(destination, "team-only.txt"), "utf8")).toBe(
       "keep me\n",
     )
-    await expect(lstat(join(destination, "references"))).rejects.toMatchObject(
-      { code: "ENOENT" },
-    )
+    await expect(lstat(join(destination, "references"))).rejects.toMatchObject({
+      code: "ENOENT",
+    })
   })
 
   test("health fails while a team export is missing", async () => {
@@ -324,7 +320,9 @@ describe("skills-sync", () => {
 
     const health = await run(homeDir, repoDir, ["--health"])
     expect(health.exitCode).toBe(1)
-    expect(health.stdout).toContain(`Git-materialized linked skill: ${unionPath}`)
+    expect(health.stdout).toContain(
+      `Git-materialized linked skill: ${unionPath}`,
+    )
 
     await run(homeDir, repoDir, ["--run"])
     expect((await lstat(unionPath)).isSymbolicLink()).toBe(true)
@@ -361,7 +359,9 @@ describe("skills-sync", () => {
 
     const pendingMigration = await run(homeDir, repoDir, ["--run"])
     expect(pendingMigration.stdout).toContain("requires migration")
-    expect(pendingMigration.stdout).toContain("linked into Cursor and Claude Code")
+    expect(pendingMigration.stdout).toContain(
+      "linked into Cursor and Claude Code",
+    )
     expect((await lstat(codexDir)).isDirectory()).toBe(true)
 
     expect(await run(homeDir, repoDir, ["--run", "--migrate"])).toMatchObject({
@@ -387,7 +387,9 @@ describe("skills-sync", () => {
     for (const name of ["public-skill", "private-skill", "keeper-skill"]) {
       expect(await readlink(join(claudeDir, name))).toBe(join(privateDir, name))
     }
-    expect(applied.stdout).toContain("skills linked into Cursor, Codex, and Claude Code")
+    expect(applied.stdout).toContain(
+      "skills linked into Cursor, Codex, and Claude Code",
+    )
     expect(applied.stdout).not.toContain("Missing runtime skill")
     expect((await lstat(join(syncedSkill, "SKILL.md"))).isFile()).toBe(true)
     expect(await run(homeDir, repoDir, ["--health"])).toMatchObject({

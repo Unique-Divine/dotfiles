@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+if (( $# != 0 )); then
+  echo "Usage: pbcopy < input" >&2
+  exit 2
+fi
+
+# The background selection owner can keep captured stdio pipes open.
+wl-copy --type text/plain >/dev/null 2>&1 || {
+  status=$?
+  echo "pbcopy: wl-copy failed (exit $status)" >&2
+  exit "$status"
+}

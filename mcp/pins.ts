@@ -1,4 +1,3 @@
-import { existsSync } from "node:fs"
 import { basename, resolve } from "node:path"
 
 import { isRecord, type McpServer, type McpServers } from "./servers.ts"
@@ -13,29 +12,32 @@ import { isRecord, type McpServer, type McpServers } from "./servers.ts"
  * registry pin also selects its encrypted profile. Claude Code and Cursor
  * CLI launchers read the Codex definition.
  *
- * Bump a release by editing its `version` line, then run `ud boku sync`.
+ * Each server runs `@latest`, so a new release reaches every machine the
+ * next time the server starts. Set an exact `version` only to hold a server
+ * back from a bad release, then run `ud boku sync`.
  */
 export const jiyuuMcpPins = {
   "discord-mcp": {
     runner: "bunx",
     package: "@uniquedivine/mcp-discord",
-    version: "2.0.0",
+    version: "latest",
     local: { command: "bun", entry: "mcp/discord/src/index.ts" },
     legacy: { commands: ["mcp-discord"], component: "mcp/discord" },
   },
   slack: {
     runner: "bunx",
     package: "@uniquedivine/mcp-slack",
-    version: "5.0.0",
-    local: { command: "bun", entry: "mcp/slack/src/cli.ts", previousEntry: "mcp/slack/src/cli.js" },
+    version: "latest",
+    local: { command: "bun", entry: "mcp/slack/src/cli.ts" },
     legacy: {
-      commands: ["slack-mcp", "slack-mcp-server"], component: "mcp/slack",
+      commands: ["slack-mcp", "slack-mcp-server"],
+      component: "mcp/slack",
     },
   },
   "telegram-mcp": {
     runner: "uvx",
     package: "uniquedivine-telegram-mcp",
-    version: "3.0.0",
+    version: "latest",
     local: { command: "uv", directory: "mcp/telegram", entry: "main.py" },
     legacy: { commands: ["telegram-mcp-bridge"], component: "mcp/telegram" },
   },
@@ -49,7 +51,7 @@ export interface JiyuuMcpPin {
   version: string
   /** How to run the server from a Jiyuu checkout, relative to its root. */
   local:
-    | { command: "bun"; entry: string; previousEntry?: string }
+    | { command: "bun"; entry: string }
     | { command: "uv"; directory: string; entry: string }
   /**
    * Launches used before the pins: global command names linked to Jiyuu,
@@ -65,24 +67,30 @@ export interface JiyuuMcpPin {
  * definitions return false, so sync never replaces them on its own.
  */
 export const isLegacyJiyuuLaunch = (
-  entry: unknown, pin: JiyuuMcpPin,
+  entry: unknown,
+  pin: JiyuuMcpPin,
 ): boolean => {
   if (!isRecord(entry) || typeof entry.command !== "string") return false
   if (entry.url !== undefined) return false
   if (entry.type !== undefined && entry.type !== "stdio") return false
   if (pin.legacy.commands.includes(basename(entry.command))) return true
   const args = Array.isArray(entry.args) ? entry.args : []
-  if ((pin.package === jiyuuMcpPins["telegram-mcp"].package ||
+  if (
+    (pin.package === jiyuuMcpPins["telegram-mcp"].package ||
       pin.package === jiyuuMcpPins.slack.package) &&
-    basename(entry.command) === pin.runner && args.length === 1 &&
+    basename(entry.command) === pin.runner &&
+    args.length === 1 &&
     typeof args[0] === "string" &&
-    (args[0] === pin.package || args[0].startsWith(`${pin.package}@`))) {
+    (args[0] === pin.package || args[0].startsWith(`${pin.package}@`))
+  ) {
     return true
   }
   const component = pin.legacy.component
-  return [entry.command, ...args].some((value) =>
-    typeof value === "string" &&
-    (value.endsWith(`/${component}`) || value.includes(`/${component}/`)))
+  return [entry.command, ...args].some(
+    (value) =>
+      typeof value === "string" &&
+      (value.endsWith(`/${component}`) || value.includes(`/${component}/`)),
+  )
 }
 
 /** Environment variable that opts servers into a local Jiyuu checkout. */
@@ -93,27 +101,25 @@ export interface Launch {
   args: string[]
 }
 
-/** The registry launch for one pin, such as `bunx pkg@1.2.3`. */
+/** The registry launch for one pin, such as `bunx pkg@latest`. */
 export const pinnedLaunch = (pin: JiyuuMcpPin): Launch => ({
   command: pin.runner,
   args: [`${pin.package}@${pin.version}`],
 })
 
 /** The development launch for one pin from a Jiyuu checkout. */
-export const localLaunch = (pin: JiyuuMcpPin, jiyuuDir: string): Launch => {
-  if (pin.local.command === "uv") {
-    return {
-      command: "uv",
-      args: ["--directory", resolve(jiyuuDir, pin.local.directory), "run", pin.local.entry],
-    }
-  }
-  const entry = resolve(jiyuuDir, pin.local.entry)
-  if (pin.local.previousEntry && !existsSync(entry)) {
-    const previous = resolve(jiyuuDir, pin.local.previousEntry)
-    if (existsSync(previous)) return { command: "bun", args: [previous] }
-  }
-  return { command: "bun", args: [entry] }
-}
+export const localLaunch = (pin: JiyuuMcpPin, jiyuuDir: string): Launch =>
+  pin.local.command === "uv"
+    ? {
+        command: "uv",
+        args: [
+          "--directory",
+          resolve(jiyuuDir, pin.local.directory),
+          "run",
+          pin.local.entry,
+        ],
+      }
+    : { command: "bun", args: [resolve(jiyuuDir, pin.local.entry)] }
 
 /**
  * Parses `JIYUU_MCP_LOCAL`: a comma-separated list of pinned server names,
@@ -123,15 +129,19 @@ export const parseLocalNames = (
   value: string | undefined,
   pins: Record<string, JiyuuMcpPin> = jiyuuMcpPins,
 ): Set<string> => {
-  const names = (value ?? "").split(",").map((name) => name.trim())
+  const names = (value ?? "")
+    .split(",")
+    .map((name) => name.trim())
     .filter((name) => name !== "")
 
   if (names.includes("all")) return new Set(Object.keys(pins))
 
   for (const name of names) {
     if (!Object.hasOwn(pins, name)) {
-      throw new Error(`${localEnvVar} names unknown server ${name}; ` +
-        `expected all or ${Object.keys(pins).join(", ")}`)
+      throw new Error(
+        `${localEnvVar} names unknown server ${name}; ` +
+          `expected all or ${Object.keys(pins).join(", ")}`,
+      )
     }
   }
 
@@ -159,7 +169,8 @@ export interface PinResult {
 }
 
 const sameArgs = (a: unknown, b: string[]): boolean =>
-  Array.isArray(a) && a.length === b.length &&
+  Array.isArray(a) &&
+  a.length === b.length &&
   a.every((value, i) => value === b[i])
 
 const telegramRegistryEnv = {
@@ -172,23 +183,33 @@ const telegramRegistryEnv = {
 
 // A registry pin opens the stored profile directly over stdio.
 const telegramLegacyEnv = (key: string): boolean =>
-  /^TELEGRAM_(API_ID|API_HASH|PASSWORD|BOT_TOKEN|BROKER|MCP_SHARED|SESSION_(NAME|STRING))($|_)/.test(key)
+  /^TELEGRAM_(API_ID|API_HASH|PASSWORD|BOT_TOKEN|BROKER|MCP_SHARED|SESSION_(NAME|STRING))($|_)/.test(
+    key,
+  )
 
 const slackCredentialKey = (key: unknown): boolean =>
   key === "SLACK_TOKEN" || key === "SLACK_COOKIE"
 
 /** Strip legacy Slack credentials without inspecting their values. */
 const redactSlackCredential = (entry: unknown): unknown => {
-  if (!isRecord(entry) || typeof entry.command !== "string" ||
-      entry.url !== undefined) return entry
+  if (
+    !isRecord(entry) ||
+    typeof entry.command !== "string" ||
+    entry.url !== undefined
+  )
+    return entry
   const env = isRecord(entry.env) ? entry.env : {}
   const envVars = Array.isArray(entry.env_vars) ? entry.env_vars : []
-  if (!Object.keys(env).some(slackCredentialKey) &&
-      !envVars.some(slackCredentialKey)) return entry
+  if (
+    !Object.keys(env).some(slackCredentialKey) &&
+    !envVars.some(slackCredentialKey)
+  )
+    return entry
   const clean = { ...entry }
-  const keptEnv = Object.fromEntries(Object.entries(env)
-    .filter(([key]) => !slackCredentialKey(key)))
-  const keptVars = envVars.filter(key => !slackCredentialKey(key))
+  const keptEnv = Object.fromEntries(
+    Object.entries(env).filter(([key]) => !slackCredentialKey(key)),
+  )
+  const keptVars = envVars.filter((key) => !slackCredentialKey(key))
   if (Object.keys(keptEnv).length) clean.env = keptEnv
   else delete clean.env
   if (keptVars.length) clean.env_vars = keptVars
@@ -222,30 +243,45 @@ export const applyJiyuuPins = (
 
   for (const [name, pin] of Object.entries(pins)) {
     const original = servers[name]
-    if (name === "slack" && isRecord(original) && typeof original.command === "string" &&
-      !isLegacyJiyuuLaunch(original, pin)) {
+    if (
+      name === "slack" &&
+      isRecord(original) &&
+      typeof original.command === "string" &&
+      !isLegacyJiyuuLaunch(original, pin)
+    ) {
       warnings.push("slack: unrecognized Slack launch; preserved")
       continue
     }
     const server = name === "slack" ? redactSlackCredential(original) : original
     const useLocal = local.has(name)
-    const label = useLocal ? "local Jiyuu checkout"
+    const label = useLocal
+      ? "local Jiyuu checkout"
       : `${pin.package}@${pin.version}`
 
     // The encrypted Discord fallback pins the package in its launcher.
-    if (name === "discord-mcp" && isRecord(server) &&
-      typeof server.command === "string" && basename(server.command) === "mcp-discord-launch" &&
-      sameArgs(server.args, ["stdio"])) continue
+    if (
+      name === "discord-mcp" &&
+      isRecord(server) &&
+      typeof server.command === "string" &&
+      basename(server.command) === "mcp-discord-launch" &&
+      sameArgs(server.args, ["stdio"])
+    )
+      continue
 
     if (server === undefined) {
-      warnings.push(`${name}: not in the Codex config; add it with its env ` +
-        `to run ${label}`)
+      warnings.push(
+        `${name}: not in the Codex config; add it with its env ` +
+          `to run ${label}`,
+      )
       continue
     }
 
     // A shared server reached by url launches elsewhere; nothing to pin here.
-    if (isRecord(server) && server.command === undefined &&
-      typeof server.url === "string") {
+    if (
+      isRecord(server) &&
+      server.command === undefined &&
+      typeof server.url === "string"
+    ) {
       continue
     }
 
@@ -255,8 +291,10 @@ export const applyJiyuuPins = (
     }
 
     if (useLocal && !jiyuuDir) {
-      throw new Error(`${localEnvVar} selects ${name}, but REPO is unset, ` +
-        "so the Jiyuu checkout cannot be found")
+      throw new Error(
+        `${localEnvVar} selects ${name}, but REPO is unset, ` +
+          "so the Jiyuu checkout cannot be found",
+      )
     }
 
     const launch = useLocal ? localLaunch(pin, jiyuuDir!) : pinnedLaunch(pin)
@@ -264,14 +302,24 @@ export const applyJiyuuPins = (
     const stored = name === "telegram-mcp" && !useLocal
     const env = isRecord(server.env) ? server.env : {}
     const envVars = Array.isArray(server.env_vars) ? server.env_vars : []
-    const needsStoredEnv = stored && (
-      Object.entries(telegramRegistryEnv).some(([key, value]) => env[key] !== value) ||
-      Object.keys(env).some(key =>
-        telegramLegacyEnv(key) && !Object.hasOwn(telegramRegistryEnv, key)) ||
-      envVars.some(key => typeof key === "string" && telegramLegacyEnv(key))
-    )
-    if (server.command === launch.command &&
-      sameArgs(server.args, launch.args) && !needsStoredEnv && server === original) {
+    const needsStoredEnv =
+      stored &&
+      (Object.entries(telegramRegistryEnv).some(
+        ([key, value]) => env[key] !== value,
+      ) ||
+        Object.keys(env).some(
+          (key) =>
+            telegramLegacyEnv(key) && !Object.hasOwn(telegramRegistryEnv, key),
+        ) ||
+        envVars.some(
+          (key) => typeof key === "string" && telegramLegacyEnv(key),
+        ))
+    if (
+      server.command === launch.command &&
+      sameArgs(server.args, launch.args) &&
+      !needsStoredEnv &&
+      server === original
+    ) {
       continue
     }
 
@@ -280,12 +328,14 @@ export const applyJiyuuPins = (
     else delete updated.args
     if (needsStoredEnv) {
       updated.env = {
-        ...Object.fromEntries(Object.entries(env)
-          .filter(([key]) => !telegramLegacyEnv(key))),
+        ...Object.fromEntries(
+          Object.entries(env).filter(([key]) => !telegramLegacyEnv(key)),
+        ),
         ...telegramRegistryEnv,
       }
-      const kept = envVars.filter(key =>
-        typeof key !== "string" || !telegramLegacyEnv(key))
+      const kept = envVars.filter(
+        (key) => typeof key !== "string" || !telegramLegacyEnv(key),
+      )
       if (kept.length > 0) updated.env_vars = kept
       else delete updated.env_vars
     }

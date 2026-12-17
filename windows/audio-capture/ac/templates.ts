@@ -57,30 +57,41 @@ export const expandFolders = (
   })
 
 /** Splits a date format into runs of one pattern letter, or literals. */
-const runs = (format: string): string[] => format.match(/([yMdHhmsf])\1*|[^yMdHhmsf]+/g) ?? []
+const runs = (format: string): string[] =>
+  format.match(/([yMdHhmsf])\1*|[^yMdHhmsf]+/g) ?? []
 
 const pad = (value: number, width: number): string =>
   String(value).padStart(width, "0")
 
 /** Formats a date with the .NET custom format letters the app allows. */
 export const formatDate = (format: string, date: Date): string =>
-  runs(format).map((run) => {
-    const n = run.length
-    switch (run[0]) {
-      case "y":
-        return n <= 2
-          ? pad(date.getFullYear() % 100, n)
-          : pad(date.getFullYear(), n)
-      case "M": return pad(date.getMonth() + 1, n)
-      case "d": return pad(date.getDate(), n)
-      case "H": return pad(date.getHours(), n)
-      case "h": return pad(date.getHours() % 12 || 12, n)
-      case "m": return pad(date.getMinutes(), n)
-      case "s": return pad(date.getSeconds(), n)
-      case "f": return pad(date.getMilliseconds(), 3).padEnd(n, "0").slice(0, n)
-      default: return run
-    }
-  }).join("")
+  runs(format)
+    .map((run) => {
+      const n = run.length
+      switch (run[0]) {
+        case "y":
+          return n <= 2
+            ? pad(date.getFullYear() % 100, n)
+            : pad(date.getFullYear(), n)
+        case "M":
+          return pad(date.getMonth() + 1, n)
+        case "d":
+          return pad(date.getDate(), n)
+        case "H":
+          return pad(date.getHours(), n)
+        case "h":
+          return pad(date.getHours() % 12 || 12, n)
+        case "m":
+          return pad(date.getMinutes(), n)
+        case "s":
+          return pad(date.getSeconds(), n)
+        case "f":
+          return pad(date.getMilliseconds(), 3).padEnd(n, "0").slice(0, n)
+        default:
+          return run
+      }
+    })
+    .join("")
 
 /** Expands every date token in a template (folder tokens must be gone). */
 export const expandDates = (template: string, date: Date): string =>
@@ -160,16 +171,38 @@ export const parseNameTime = (name: string, template: string): Date | null => {
   fields.forEach((field, i) => {
     const value = Number(match[i + 1])
     switch (field.letter) {
-      case "y": parts.y = field.width <= 2 ? 2000 + value : value; break
-      case "M": parts.M = value; break
-      case "d": parts.d = value; break
-      case "H": case "h": parts.H = value; break
-      case "m": parts.m = value; break
-      case "s": parts.s = value; break
-      case "f": parts.f = Math.round(value * 10 ** (3 - field.width)); break
+      case "y":
+        parts.y = field.width <= 2 ? 2000 + value : value
+        break
+      case "M":
+        parts.M = value
+        break
+      case "d":
+        parts.d = value
+        break
+      case "H":
+      case "h":
+        parts.H = value
+        break
+      case "m":
+        parts.m = value
+        break
+      case "s":
+        parts.s = value
+        break
+      case "f":
+        parts.f = Math.round(value * 10 ** (3 - field.width))
+        break
     }
   })
-  const date = new Date(parts.y, parts.M - 1, parts.d, parts.H, parts.m,
-    parts.s, parts.f)
+  const date = new Date(
+    parts.y,
+    parts.M - 1,
+    parts.d,
+    parts.H,
+    parts.m,
+    parts.s,
+    parts.f,
+  )
   return Number.isNaN(date.getTime()) ? null : date
 }

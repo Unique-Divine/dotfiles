@@ -1,0 +1,1 @@
+../bash/bash-login.sh

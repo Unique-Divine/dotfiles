@@ -19,8 +19,10 @@ export const colorEnabled = (
   return isTTY === true && env.TERM !== "dumb"
 }
 
-export const painter = (enabled: boolean): Paint => (text, role) =>
-  enabled ? `\x1b[${CODES[role]}m${text}\x1b[39m` : text
+export const painter =
+  (enabled: boolean): Paint =>
+  (text, role) =>
+    enabled ? `\x1b[${CODES[role]}m${text}\x1b[39m` : text
 
 export const formatSize = (bytes: number): string => {
   if (bytes < 1024) return `${bytes} B`
@@ -49,8 +51,10 @@ const pad2 = (n: number): string => String(n).padStart(2, "0")
 /** Local "2026-11-18 11:37". */
 export const formatLocalTime = (iso: string): string => {
   const d = new Date(iso)
-  return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())} ` +
+  return (
+    `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())} ` +
     `${pad2(d.getHours())}:${pad2(d.getMinutes())}`
+  )
 }
 
 const plural = (n: number, word: string): string =>
@@ -58,9 +62,10 @@ const plural = (n: number, word: string): string =>
 
 /** One `ac ls` row: time, duration, size, mics/segments, name, note, tags. */
 export const formatRow = (r: Recording): string => {
-  const sources = r.segments === null
-    ? "no log"
-    : `${plural(r.mics.length, "mic")}, ${plural(r.segments, "seg")}`
+  const sources =
+    r.segments === null
+      ? "no log"
+      : `${plural(r.mics.length, "mic")}, ${plural(r.segments, "seg")}`
   const cells = [
     formatLocalTime(r.time),
     formatDuration(r.duration_s).padStart(7),
@@ -72,7 +77,9 @@ export const formatRow = (r: Recording): string => {
   const extra = [
     note.length > 60 ? `${note.slice(0, 59)}…` : note,
     r.tags.length > 0 ? `[${r.tags.join(", ")}]` : "",
-  ].filter((s) => s !== "").join(" ")
+  ]
+    .filter((s) => s !== "")
+    .join(" ")
   return cells.join("  ") + (extra ? `  ${extra}` : "")
 }
 
@@ -86,7 +93,10 @@ export const formatDetail = (detail: RecordingDetail): string => {
     ["path", r.path],
     ["windows", r.win_path],
     ["time", `${formatLocalTime(r.time)}, ${formatDuration(r.duration_s)}`],
-    ["size", `${formatSize(r.size_bytes)}, modified ${formatLocalTime(r.modified)}`],
+    [
+      "size",
+      `${formatSize(r.size_bytes)}, modified ${formatLocalTime(r.modified)}`,
+    ],
   ]
   if (facts) {
     lines.push(["session", facts.session])
@@ -95,9 +105,12 @@ export const formatDetail = (detail: RecordingDetail): string => {
     if (facts.mic_policy) lines.push(["mic policy", facts.mic_policy])
     lines.push(["mics", facts.mics.length > 0 ? facts.mics.join("; ") : "none"])
     facts.segments.forEach((segment, i) => {
-      lines.push([i === 0 ? "segments" : "", `${segment.kind} ` +
-        `${segment.device ?? "?"}: at ${seconds(segment.start)}, ` +
-        `${seconds(segment.media_seconds)} of audio`])
+      lines.push([
+        i === 0 ? "segments" : "",
+        `${segment.kind} ` +
+          `${segment.device ?? "?"}: at ${seconds(segment.start)}, ` +
+          `${seconds(segment.media_seconds)} of audio`,
+      ])
     })
   } else {
     lines.push(["log", "no entry"])
@@ -107,9 +120,13 @@ export const formatDetail = (detail: RecordingDetail): string => {
   if (sidecar) {
     if (sidecar.note) lines.push(["note", sidecar.note])
     if (sidecar.tags.length > 0) lines.push(["tags", sidecar.tags.join(", ")])
-    sidecar.links.forEach((link, i) => lines.push([i === 0 ? "links" : "", link]))
+    sidecar.links.forEach((link, i) =>
+      lines.push([i === 0 ? "links" : "", link]),
+    )
     lines.push(["updated", sidecar.updated])
   }
-  return [r.name, ...lines.map(([label, value]) =>
-    `  ${label.padEnd(13)}${value}`)].join("\n")
+  return [
+    r.name,
+    ...lines.map(([label, value]) => `  ${label.padEnd(13)}${value}`),
+  ].join("\n")
 }

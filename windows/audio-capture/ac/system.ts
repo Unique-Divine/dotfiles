@@ -33,15 +33,15 @@ export const spawnRun: Run = (argv, options = {}) => {
   }
   // cmd.exe warns about a UNC working folder (\\wsl$\...); start Windows
   // programs from the C: drive when it is mounted.
-  const cwd = program.endsWith(".exe") && existsSync("/mnt/c")
-    ? "/mnt/c"
-    : undefined
+  const cwd =
+    program.endsWith(".exe") && existsSync("/mnt/c") ? "/mnt/c" : undefined
   const result = Bun.spawnSync({
     cmd: [resolved, ...rest],
     cwd,
-    stdin: options.input === undefined
-      ? "ignore"
-      : new TextEncoder().encode(options.input),
+    stdin:
+      options.input === undefined
+        ? "ignore"
+        : new TextEncoder().encode(options.input),
     stdout: "pipe",
     stderr: options.interactive ? "inherit" : "pipe",
   })
@@ -58,7 +58,9 @@ export const quoteArg = (arg: string): string =>
 
 export const formatCommand = (argv: string[], input?: string): string => {
   const command = argv.map(quoteArg).join(" ")
-  return input === undefined ? command : `printf %s ${quoteArg(input)} | ${command}`
+  return input === undefined
+    ? command
+    : `printf %s ${quoteArg(input)} | ${command}`
 }
 
 /** A Windows path and the WSL path of the same folder. */
@@ -159,7 +161,8 @@ export const createSystem = (options: SystemOptions): WinSystem => {
 
   const wslpath = (flag: "-u" | "-w", path: string): string => {
     const out = firstLine(must(["wslpath", flag, path], `wslpath ${flag}`))
-    if (out === "") throw new Error(`wslpath ${flag} printed nothing for ${path}`)
+    if (out === "")
+      throw new Error(`wslpath ${flag} printed nothing for ${path}`)
     return out
   }
 
@@ -177,17 +180,27 @@ export const createSystem = (options: SystemOptions): WinSystem => {
     },
     knownFolders() {
       if (folders !== null) return folders
-      const names = Object.values(FOLDER_TOKENS).map((n) => `'${n}'`).join(",")
+      const names = Object.values(FOLDER_TOKENS)
+        .map((n) => `'${n}'`)
+        .join(",")
       const script =
         `$f=[ordered]@{}; foreach($n in ${names})` +
         `{ $f[$n]=[Environment]::GetFolderPath($n) }; $f | ConvertTo-Json -Compress`
       const out = must(
-        ["powershell.exe", "-NoLogo", "-NoProfile", "-NonInteractive",
-          "-Command", script],
+        [
+          "powershell.exe",
+          "-NoLogo",
+          "-NoProfile",
+          "-NonInteractive",
+          "-Command",
+          script,
+        ],
         "reading Windows known folders",
       )
-      const parsed = JSON.parse(out.replaceAll("\r", "").trim()) as
-        Record<string, string>
+      const parsed = JSON.parse(out.replaceAll("\r", "").trim()) as Record<
+        string,
+        string
+      >
       const byToken: Record<string, string> = {}
       for (const [token, name] of Object.entries(FOLDER_TOKENS)) {
         const value = parsed[name]

@@ -2,23 +2,34 @@ import { describe, expect, test } from "bun:test"
 import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
+
 import { shadowProblems, toolProblems, type MiseLs } from "./health"
 
 describe("toolProblems", () => {
   test("accepts installed tools at their pinned versions", () => {
     const ls: MiseLs = {
-      gh: [{ version: "2.103.3", requested_version: "2.103.3", installed: true }],
-      ripgrep: [{ version: "15.2.0", requested_version: "15.2.0", installed: true }],
+      gh: [
+        { version: "2.103.3", requested_version: "2.103.3", installed: true },
+      ],
+      ripgrep: [
+        { version: "15.2.0", requested_version: "15.2.0", installed: true },
+      ],
     }
     expect(toolProblems(ls)).toEqual([])
   })
 
   test("reports missing tools, version drift, and empty entries", () => {
     const ls: MiseLs = {
-      gh: [{ version: "2.103.3", requested_version: "2.103.3", installed: false }],
-      just: [{ version: "1.50.0", requested_version: "1.59.0", installed: true }],
+      gh: [
+        { version: "2.103.3", requested_version: "2.103.3", installed: false },
+      ],
+      just: [
+        { version: "1.50.0", requested_version: "1.59.0", installed: true },
+      ],
       jq: [],
-      zig: [{ version: "0.16.0", requested_version: "0.16.0", installed: false }],
+      zig: [
+        { version: "0.16.0", requested_version: "0.16.0", installed: false },
+      ],
     }
     expect(toolProblems(ls)).toEqual([
       "gh@2.103.3: not installed",
