@@ -53,6 +53,8 @@ jobs:
       LIBGHOSTTY_VT_OPTIMIZE: ReleaseFast
       LIBGHOSTTY_VT_SIMD: "true"
       HERDR_BUILD_COMMIT: ${{ inputs.source_sha }}
+      HERDR_CMAKE_VERSION: '4.4.3'
+      HERDR_NINJA_VERSION: '1.13.2'
     steps:
       - uses: actions/checkout@v7
         with:
@@ -70,26 +72,60 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y cmake ninja-build musl-tools
-      - name: macOS build tools
+      - name: Check pinned macOS build tools
+        id: macos-tools
         if: runner.os == 'macOS'
+        shell: bash
         run: |
           set -euo pipefail
-          missing=()
-          if ! command -v cmake >/dev/null; then
-            missing+=(cmake)
-          else
-            version="$(cmake --version | awk 'NR == 1 {print $3}')"
-            IFS=. read -r major minor _ <<< "$version"
-            if (( major < 3 || (major == 3 && minor < 19) )); then
-              missing+=(cmake)
-            fi
+          tools=
+          if ! version="$(cmake --version 2>/dev/null | awk 'NR == 1 {print $3}')" ||
+            [[ "$version" != "$HERDR_CMAKE_VERSION" ]]; then
+            tools="aqua:Kitware/CMake@$HERDR_CMAKE_VERSION"
           fi
-          command -v ninja >/dev/null || missing+=(ninja)
-          if (( ${#missing[@]} )); then
-            HOMEBREW_NO_AUTO_UPDATE=1 brew install "${missing[@]}"
+          if ! version="$(ninja --version 2>/dev/null)" ||
+            [[ "$version" != "$HERDR_NINJA_VERSION" ]]; then
+            tools="${tools:+$tools }aqua:ninja-build/ninja@$HERDR_NINJA_VERSION"
           fi
-          cmake --version
-          ninja --version
+          echo "install_args=$tools" >> "$GITHUB_OUTPUT"
+      - name: Install pinned macOS binaries
+        if: runner.os == 'macOS' && steps.macos-tools.outputs.install_args != ''
+        uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5
+        with:
+          version: '2026.11.5'
+          # CI pins are independent of the workstation mise lockfile.
+          working_directory: ${{ runner.temp }}
+          install_args: ${{ steps.macos-tools.outputs.install_args }}
+          cache: false
+          export_path: false
+      - name: Verify pinned macOS build tools
+        if: runner.os == 'macOS'
+        shell: bash
+        env:
+          INSTALL_ARGS: ${{ steps.macos-tools.outputs.install_args }}
+        run: |
+          set -euo pipefail
+          use_installed_tool() {
+            local tool="$1" spec="$2" executable dir
+            case " $INSTALL_ARGS " in
+              *" $spec "*)
+                executable="$(mise --cd "$RUNNER_TEMP" which "$tool" --tool "$spec")"
+                dir="$(dirname "$executable")"
+                export PATH="$dir:$PATH"
+                echo "$dir" >> "$GITHUB_PATH"
+                ;;
+            esac
+          }
+          use_installed_tool cmake "aqua:Kitware/CMake@$HERDR_CMAKE_VERSION"
+          use_installed_tool ninja "aqua:ninja-build/ninja@$HERDR_NINJA_VERSION"
+          cmake_version="$(cmake --version | awk 'NR == 1 {print $3}')"
+          ninja_version="$(ninja --version)"
+          echo "CMake $cmake_version; Ninja $ninja_version"
+          if [[ "$cmake_version" != "$HERDR_CMAKE_VERSION" ||
+            "$ninja_version" != "$HERDR_NINJA_VERSION" ]]; then
+            echo "::error::Expected CMake $HERDR_CMAKE_VERSION and Ninja $HERDR_NINJA_VERSION."
+            exit 1
+          fi
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: herdr

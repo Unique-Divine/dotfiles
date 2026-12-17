@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
+import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import picomatch from "picomatch"
@@ -471,29 +471,68 @@ test("tmux package and native Herdr artifacts stay separate in shared CI", async
   }
 })
 
-test("macOS build setup reuses installed CMake and Ninja", async () => {
+test("macOS build setup installs only missing or mismatched pinned tools", async () => {
   const native = Bun.YAML.parse(
     await Bun.file(".github/workflows/herdr-native-build.yml").text(),
   ) as any
-  const setup = native.jobs.build.steps.find(
-    (step: any) => step.name === "macOS build tools",
-  ).run
+  const steps = native.jobs.build.steps
+  const check = steps.find((step: any) => step.id === "macos-tools").run
+  const install = steps.find((step: any) => step.name === "Install pinned macOS binaries")
+  const verify = steps.find((step: any) => step.name === "Verify pinned macOS build tools").run
+  const envPins = native.jobs.build.env
+  const cmakeSpec = `aqua:Kitware/CMake@${envPins.HERDR_CMAKE_VERSION}`
+  const ninjaSpec = `aqua:ninja-build/ninja@${envPins.HERDR_NINJA_VERSION}`
+  expect(install.if).toContain("steps.macos-tools.outputs.install_args != ''")
+  expect(install.with.install_args).toBe("${{ steps.macos-tools.outputs.install_args }}")
+  expect(install.with.working_directory).toBe("${{ runner.temp }}")
+
   const bin = await mkdtemp(join(tmpdir(), "herdr-macos-build-tools-"))
+  const fallback = join(bin, "prebuilt")
+  const pathFile = join(bin, "github-path")
   try {
-    for (const [name, command] of [
-      ["cmake", 'printf "cmake version %s\\n" "$CMAKE_VERSION"'],
-      ["ninja", "echo 1.13.2"],
-      ["brew", 'printf "brew %s\\n" "$*" && exit 99'],
-    ]) {
-      await writeFile(join(bin, name!), `#!/bin/sh\n${command}\n`, { mode: 0o755 })
+    await mkdir(fallback)
+    for (const tool of ["bash", "awk", "dirname"]) {
+      await symlink(Bun.which(tool)!, join(bin, tool))
     }
-    const env = { PATH: `${bin}:${process.env.PATH}` }
-    const current = await runStep(setup, { ...env, CMAKE_VERSION: "4.4.3" })
-    expect(current.code, current.stderr).toBe(0)
-    expect(current.stdout).not.toContain("brew ")
-    const old = await runStep(setup, { ...env, CMAKE_VERSION: "3.18.0" })
-    expect(old.code).toBe(99)
-    expect(old.stdout).toContain("brew install cmake")
+    for (const [path, script] of [
+      [join(bin, "cmake"), 'printf "cmake version %s\\n" "$SYSTEM_CMAKE"'],
+      [join(bin, "ninja"), 'printf "%s\\n" "$SYSTEM_NINJA"'],
+      [join(fallback, "cmake"), 'printf "cmake version %s\\n" "$PREBUILT_CMAKE"'],
+      [join(bin, "mise"), 'test "${MISE_FAIL:-0}" = 0 || exit 99; shift 2; printf "%s/%s\\n" "$FALLBACK" "$2"'],
+    ] as const) {
+      await writeFile(path, `#!/bin/sh\n${script}\n`, { mode: 0o755 })
+    }
+    const env = {
+      PATH: bin,
+      RUNNER_TEMP: bin,
+      HERDR_CMAKE_VERSION: envPins.HERDR_CMAKE_VERSION,
+      HERDR_NINJA_VERSION: envPins.HERDR_NINJA_VERSION,
+      SYSTEM_CMAKE: envPins.HERDR_CMAKE_VERSION,
+      SYSTEM_NINJA: envPins.HERDR_NINJA_VERSION,
+      PREBUILT_CMAKE: envPins.HERDR_CMAKE_VERSION,
+      FALLBACK: fallback,
+      GITHUB_PATH: pathFile,
+    }
+    const exact = await runStep(check, env)
+    expect(exact.code, exact.stderr).toBe(0)
+    expect(exact.output).toBe("install_args=\n")
+    expect((await runStep(verify, { ...env, INSTALL_ARGS: "", MISE_FAIL: "1" })).code).toBe(0)
+
+    const mismatch = { ...env, SYSTEM_CMAKE: "3.19.0" }
+    const cmakeOnly = await runStep(check, mismatch)
+    expect(cmakeOnly.code, cmakeOnly.stderr).toBe(0)
+    expect(cmakeOnly.output).toBe(`install_args=${cmakeSpec}\n`)
+    await rm(join(bin, "ninja"))
+    expect((await runStep(check, env)).output).toBe(`install_args=${ninjaSpec}\n`)
+    expect((await runStep(check, mismatch)).output).toBe(`install_args=${cmakeSpec} ${ninjaSpec}\n`)
+    await writeFile(join(bin, "ninja"), '#!/bin/sh\nprintf "%s\\n" "$SYSTEM_NINJA"\n', { mode: 0o755 })
+
+    const selected = { ...mismatch, INSTALL_ARGS: cmakeSpec }
+    const verified = await runStep(verify, selected)
+    expect(verified.code, verified.stderr).toBe(0)
+    expect(await readFile(pathFile, "utf8")).toBe(`${fallback}\n`)
+    expect((await runStep(verify, { ...selected, MISE_FAIL: "1" })).code).toBe(99)
+    expect((await runStep(verify, { ...selected, PREBUILT_CMAKE: "4.5.1" })).code).toBe(1)
   } finally {
     await rm(bin, { recursive: true, force: true })
   }

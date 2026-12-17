@@ -17,10 +17,12 @@ runs:
         set -euo pipefail
         zig_version="$(zig version)"
         sdk=none
+        tools=
         if [[ "$RUNNER_OS" == macOS ]]; then
           sdk="$(xcrun --sdk macosx --show-sdk-build-version)"
+          tools="-cmake$HERDR_CMAKE_VERSION-ninja$HERDR_NINJA_VERSION"
         fi
-        archive_key="herdr-zig-archive-v1-$RUNNER_OS-$BUILD_TARGET-$zig_version-$sdk-${LIBGHOSTTY_VT_OPTIMIZE:-ReleaseFast}-${LIBGHOSTTY_VT_SIMD:-true}-$SOURCE_HASH"
+        archive_key="herdr-zig-archive-v1-$RUNNER_OS-$BUILD_TARGET-$zig_version-$sdk$tools-${LIBGHOSTTY_VT_OPTIMIZE:-ReleaseFast}-${LIBGHOSTTY_VT_SIMD:-true}-$SOURCE_HASH"
         {
           echo "zig=$zig_version"
           echo "archive_key=$archive_key"
