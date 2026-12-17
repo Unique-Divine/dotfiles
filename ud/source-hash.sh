@@ -9,7 +9,7 @@ files=(
   "$repo_root/Cargo.lock"
   "$repo_root/ud/Cargo.toml"
   "$repo_root/ud/migrate-fs.sh"
-  "$repo_root/zsh/ud/shell.sh"
+  "$repo_root/linux/zsh/ud/shell.sh"
 )
 while IFS= read -r -d '' source_file; do
   files+=("$source_file")

@@ -1,5 +1,4 @@
 import { mkdir } from "node:fs/promises"
-
 import { Command } from "commander"
 
 import { grokDirectory } from "./config.ts"

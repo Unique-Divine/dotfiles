@@ -114,8 +114,9 @@ const walk = async (dir: string): Promise<string[]> => {
  */
 const readLines = async (): Promise<LogLine[]> => {
   const files = (await walk(join(home, "runs"))).filter(
-    (f) => f.endsWith(".jsonl") && f.split("/").length ===
-      join(home, "runs", "d", "f").split("/").length,
+    (f) =>
+      f.endsWith(".jsonl") &&
+      f.split("/").length === join(home, "runs", "d", "f").split("/").length,
   )
   const lines: LogLine[] = []
   for (const file of files) {
@@ -163,8 +164,10 @@ const allStoredText = async (): Promise<string> => {
   return text
 }
 
-const randAlnum = (n: number, alphabet =
-  "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"): string => {
+const randAlnum = (
+  n: number,
+  alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789",
+): string => {
   const bytes = randomBytes(n)
   let s = ""
   for (let i = 0; i < n; i++) s += alphabet[bytes[i]! % alphabet.length]
@@ -295,21 +298,32 @@ runlog_end 0`)
 
 describe("linking", () => {
   test("parent and root link across nested bash processes", async () => {
-    const inner = await writeScript("inner.sh", `runlog_start inner
+    const inner = await writeScript(
+      "inner.sh",
+      `runlog_start inner
 echo "inner=$BOKU_RUN_ID root=$BOKU_ROOT_RUN_ID"
-runlog_end 0`)
-    const mid = await writeScript("mid.sh", `runlog_start mid
+runlog_end 0`,
+    )
+    const mid = await writeScript(
+      "mid.sh",
+      `runlog_start mid
 bash ${sq(inner)}
-runlog_end 0`)
-    const outer = await writeScript("outer.sh", `runlog_start outer
+runlog_end 0`,
+    )
+    const outer = await writeScript(
+      "outer.sh",
+      `runlog_start outer
 bash ${sq(mid)}
-runlog_end 0`)
+runlog_end 0`,
+    )
     const r = await runScript(outer)
     expect(r.stderr).toBe("")
     expect(r.code).toBe(0)
     const starts = (await events()).filter((e) => e.event === "start")
     const by = Object.fromEntries(starts.map((e) => [e.tool, e]))
-    const o = by.outer!, m = by.mid!, i = by.inner!
+    const o = by.outer!,
+      m = by.mid!,
+      i = by.inner!
     expect(o.parent_run_id).toBeNull()
     expect(o.root_run_id).toBe(o.run_id)
     expect(m.parent_run_id).toBe(o.run_id)
@@ -322,19 +336,25 @@ runlog_end 0`)
   })
 
   test("no BOKU_RUN_ID is exported before start or when off", async () => {
-    const r = await runBash(`echo "before=\${BOKU_RUN_ID:-none}"
+    const r = await runBash(
+      `echo "before=\${BOKU_RUN_ID:-none}"
 runlog_start offrun
 echo "after=\${BOKU_RUN_ID:-none}"
-runlog_end 0`, baseEnv({ BOKU_RUNLOG: "0", BOKU_RUN_ID: "x-inherited" }))
+runlog_end 0`,
+      baseEnv({ BOKU_RUNLOG: "0", BOKU_RUN_ID: "x-inherited" }),
+    )
     expect(r.stdout).toBe("before=x-inherited\nafter=none\n")
     expect(await walk(home)).toEqual([])
   })
 })
 
 test("50 concurrent processes append 50 valid index lines", async () => {
-  const path = await writeScript("one.sh", `runlog_start conc "$1"
+  const path = await writeScript(
+    "one.sh",
+    `runlog_start conc "$1"
 runlog_event warn code=busy msg="worker $1"
-runlog_end 0`)
+runlog_end 0`,
+  )
   const results = await Promise.all(
     Array.from({ length: 50 }, (_, i) => runScript(path, baseEnv(), [`${i}`])),
   )
@@ -405,9 +425,25 @@ exit 4`
   test("jq is missing from PATH", async () => {
     const bin = join(tmp, "bin")
     await mkdir(bin)
-    const tools = ["bash", "cat", "mkdir", "mktemp", "head", "tail", "mv",
-      "rm", "wc", "awk", "sha256sum", "chmod", "uname", "date", "git",
-      "dirname", "env"]
+    const tools = [
+      "bash",
+      "cat",
+      "mkdir",
+      "mktemp",
+      "head",
+      "tail",
+      "mv",
+      "rm",
+      "wc",
+      "awk",
+      "sha256sum",
+      "chmod",
+      "uname",
+      "date",
+      "git",
+      "dirname",
+      "env",
+    ]
     for (const t of tools) {
       const found = Bun.which(t)
       if (found) await symlink(found, join(bin, t))
@@ -442,8 +478,11 @@ runlog_end 0`)
     expect(r.stderr).toBe("")
     expect(r.stdout).toBe("rc=7\n")
     const steps = (await events()).filter((e) => e.event === "step")
-    expect(steps[0]).toMatchObject({ name: "fails", exit: 7,
-      cmd: ["bash", "-c", "exit 7"] })
+    expect(steps[0]).toMatchObject({
+      name: "fails",
+      exit: 7,
+      cmd: ["bash", "-c", "exit 7"],
+    })
     expect(steps[0]!.dur_ms).toEqual(expect.any(Number))
     expect(steps[1]).toMatchObject({ name: "sleeps", exit: 0 })
     expect(steps[1]!.dur_ms as number).toBeGreaterThanOrEqual(150)
@@ -461,8 +500,11 @@ echo unreachable`)
     expect(r.code).toBe(101)
     expect(r.stdout).toBe("")
     const evs = await events()
-    expect(evs.at(-1)).toMatchObject({ event: "end", exit: 101,
-      status: "failed" })
+    expect(evs.at(-1)).toMatchObject({
+      event: "end",
+      exit: 101,
+      status: "failed",
+    })
     expect(await indexLines()).toHaveLength(1)
   })
 
@@ -486,28 +528,50 @@ echo "rc=$rc"`)
 
 describe("runlog_end status", () => {
   const cases: [string, string, unknown][] = [
-    ["0", "ok", 0], ["1", "failed", 1], ["2", "stopped", 2],
-    ["3", "stopped", 3], ["4", "stopped", 4], ["5", "stopped", 5],
-    ["6", "failed", 6], ["101", "failed", 101], ["130", "failed", 130],
-    ["0 status=failed", "failed", 0], ["1 status=stopped", "stopped", 1],
-    ["5 status=ok", "ok", 5], ["bogus", "failed", null],
+    ["0", "ok", 0],
+    ["1", "failed", 1],
+    ["2", "stopped", 2],
+    ["3", "stopped", 3],
+    ["4", "stopped", 4],
+    ["5", "stopped", 5],
+    ["6", "failed", 6],
+    ["101", "failed", 101],
+    ["130", "failed", 130],
+    ["0 status=failed", "failed", 0],
+    ["1 status=stopped", "stopped", 1],
+    ["5 status=ok", "ok", 5],
+    ["bogus", "failed", null],
   ]
   test("maps exit codes, and an explicit status wins", async () => {
-    const path = await writeScript("end.sh", `runlog_start st
+    const path = await writeScript(
+      "end.sh",
+      `runlog_start st
 runlog_event warn code=a
 runlog_event error code=b
 runlog_event error code=c
-runlog_end $1`)
+runlog_end $1`,
+    )
     for (const [args, status, exit] of cases) {
       await rm(join(home, "runs"), { recursive: true, force: true })
       const r = await runScript(path, baseEnv(), [args])
       expect(r.code).toBe(0)
       const end = (await events()).at(-1)!
-      expect(end).toMatchObject({ event: "end", exit, status, warns: 1,
-        errors: 2 })
+      expect(end).toMatchObject({
+        event: "end",
+        exit,
+        status,
+        warns: 1,
+        errors: 2,
+      })
       const [idx] = await indexLines()
-      expect(idx).toMatchObject({ exit, status, warns: 1, errors: 2,
-        agent: null, run_id: end.run_id })
+      expect(idx).toMatchObject({
+        exit,
+        status,
+        warns: 1,
+        errors: 2,
+        agent: null,
+        run_id: end.run_id,
+      })
     }
   }, 30_000)
 
@@ -530,8 +594,11 @@ describe("end counts warnings in the run file", () => {
   const cliPath = join(import.meta.dir, "cli.ts")
 
   test("warns from a subshell and the tap process count", async () => {
-    const stream = JSON.stringify({ type: "system", subtype: "init",
-      session_id: "other-session" })
+    const stream = JSON.stringify({
+      type: "system",
+      subtype: "init",
+      session_id: "other-session",
+    })
     const r = await runBash(`runlog_start wc
 trap 'runlog_end $?' EXIT
 ( runlog_event warn code=from-subshell )
@@ -543,57 +610,67 @@ runlog_event step name=nested detail:='{"event":"warn"}'`)
     expect(r.code).toBe(0)
     const evs = await events()
     const warns = evs.filter((e) => e.event === "warn").map((e) => e.code)
-    expect(warns.sort()).toEqual(
-      ["from-main", "from-subshell", "session-mismatch"])
+    expect(warns.sort()).toEqual([
+      "from-main",
+      "from-subshell",
+      "session-mismatch",
+    ])
     const end = evs.at(-1)!
     expect(end).toMatchObject({ event: "end", warns: 3, errors: 1 })
     const [idx] = await indexLines()
     expect(idx).toMatchObject({ warns: 3, errors: 1 })
   }, 30_000)
 
-  test("falls back to this process's counters without the file",
-    async () => {
-      const r = await runBash(`runlog_start wc
+  test("falls back to this process's counters without the file", async () => {
+    const r = await runBash(`runlog_start wc
 ( runlog_event warn code=lost )
 runlog_event warn code=kept
 runlog_event error code=kept
 rm -f -- "$(runlog_file)"
 runlog_end 0`)
-      expect(r.code).toBe(0)
-      const evs = await events()
-      expect(evs).toHaveLength(1)
-      expect(evs[0]).toMatchObject({ event: "end", warns: 1, errors: 1 })
-    })
+    expect(r.code).toBe(0)
+    const evs = await events()
+    expect(evs).toHaveLength(1)
+    expect(evs[0]).toMatchObject({ event: "end", warns: 1, errors: 1 })
+  })
 })
 
 describe("runlog_trap_signals", () => {
   const cases: [NodeJS.Signals, number][] = [
-    ["SIGTERM", 143], ["SIGINT", 130], ["SIGHUP", 129],
+    ["SIGTERM", 143],
+    ["SIGINT", 130],
+    ["SIGHUP", 129],
   ]
   for (const [signal, exit] of cases) {
-    test(`${signal} ends the run with exit=${exit} status=failed`,
-      async () => {
-        const path = await writeScript(`sig-${signal}.sh`, `runlog_start sig
+    test(`${signal} ends the run with exit=${exit} status=failed`, async () => {
+      const path = await writeScript(
+        `sig-${signal}.sh`,
+        `runlog_start sig
 runlog_trap_signals
 trap 'runlog_end $?' EXIT
 runlog_event step name=ready
-while :; do sleep 0.05; done`)
-        const proc = Bun.spawn(["bash", path], {
-          cwd: tmp, env: baseEnv(), stdout: "ignore", stderr: "pipe",
-        })
-        const deadline = Date.now() + 10_000
-        while (!(await events().catch(() => [])).some(
-          (e) => e.event === "step")) {
-          if (Date.now() > deadline) throw new Error("script never started")
-          await Bun.sleep(20)
-        }
-        proc.kill(signal)
-        expect(await proc.exited).toBe(exit)
-        const end = (await events()).at(-1)!
-        expect(end).toMatchObject({ event: "end", exit, status: "failed" })
-        const [idx] = await indexLines()
-        expect(idx).toMatchObject({ exit, status: "failed" })
-      }, 15_000)
+while :; do sleep 0.05; done`,
+      )
+      const proc = Bun.spawn(["bash", path], {
+        cwd: tmp,
+        env: baseEnv(),
+        stdout: "ignore",
+        stderr: "pipe",
+      })
+      const deadline = Date.now() + 10_000
+      while (
+        !(await events().catch(() => [])).some((e) => e.event === "step")
+      ) {
+        if (Date.now() > deadline) throw new Error("script never started")
+        await Bun.sleep(20)
+      }
+      proc.kill(signal)
+      expect(await proc.exited).toBe(exit)
+      const end = (await events()).at(-1)!
+      expect(end).toMatchObject({ event: "end", exit, status: "failed" })
+      const [idx] = await indexLines()
+      expect(idx).toMatchObject({ exit, status: "failed" })
+    }, 15_000)
   }
 })
 
@@ -601,8 +678,10 @@ describe("redaction", () => {
   test("no planted token survives in events or artifacts", async () => {
     const planted = plantTokens()
     const joined = planted.map((p) => p.text).join(" ")
-    await writeFile(join(tmp, "leak.txt"),
-      planted.map((p) => `line with ${p.text} in it`).join("\n") + "\n")
+    await writeFile(
+      join(tmp, "leak.txt"),
+      planted.map((p) => `line with ${p.text} in it`).join("\n") + "\n",
+    )
     const argv = planted.map((p) => sq(p.text)).join(" ")
     const r = await runBash(`runlog_start red ${argv}
 runlog_event warn code=leak msg=${sq(joined)} extra=${sq(planted[0]!.text)}
@@ -622,15 +701,39 @@ runlog_end 0`)
     const kinds = [...stored.matchAll(/\[redacted:([a-z-]+)\]/g)].map(
       (m) => m[1],
     )
-    for (const k of ["github-token", "github-pat", "anthropic-key",
-      "api-key", "slack-token", "aws-key", "gitlab-token", "npm-token",
-      "jwt", "bearer", "token-value", "secret-value", "secret-key-value",
-      "password-value", "api-key-value", "token-json", "secret-json",
-      "password-json", "api-key-json", "private-key-value",
-      "access-key-value", "private-key-json", "access-key-json",
-      "password-yaml", "token-yaml", "secret-yaml", "api-key-yaml",
-      "private-key-yaml", "mnemonic-value", "mnemonic-json",
-      "mnemonic-yaml"]) {
+    for (const k of [
+      "github-token",
+      "github-pat",
+      "anthropic-key",
+      "api-key",
+      "slack-token",
+      "aws-key",
+      "gitlab-token",
+      "npm-token",
+      "jwt",
+      "bearer",
+      "token-value",
+      "secret-value",
+      "secret-key-value",
+      "password-value",
+      "api-key-value",
+      "token-json",
+      "secret-json",
+      "password-json",
+      "api-key-json",
+      "private-key-value",
+      "access-key-value",
+      "private-key-json",
+      "access-key-json",
+      "password-yaml",
+      "token-yaml",
+      "secret-yaml",
+      "api-key-yaml",
+      "private-key-yaml",
+      "mnemonic-value",
+      "mnemonic-json",
+      "mnemonic-yaml",
+    ]) {
       expect(kinds).toContain(k)
     }
   })
@@ -639,32 +742,45 @@ runlog_end 0`)
 describe("runlog_artifact", () => {
   test("copies under the kind's name, capped and redacted", async () => {
     const planted = plantTokens()
-    const body = Array.from({ length: 400 }, (_, i) =>
-      `row ${i} ${planted[i % planted.length]!.text}`).join("\n") + "\n"
+    const body =
+      Array.from(
+        { length: 400 },
+        (_, i) => `row ${i} ${planted[i % planted.length]!.text}`,
+      ).join("\n") + "\n"
     await writeFile(join(tmp, "big.diff"), body)
     await writeFile(join(tmp, "small"), `one ${planted[0]!.text}\n`)
     await writeFile(join(tmp, "p.md"), "# Prompt\n")
-    const r = await runBash(`runlog_start art
+    const r = await runBash(
+      `runlog_start art
 runlog_artifact remerge-diff big.diff
 runlog_artifact conflict-diff small
 runlog_artifact prompt p.md
-echo "$(runlog_dir)"`, baseEnv({ BOKU_RUNLOG_ARTIFACT_MAX: "4096" }))
+echo "$(runlog_dir)"`,
+      baseEnv({ BOKU_RUNLOG_ARTIFACT_MAX: "4096" }),
+    )
     expect(r.stderr).toBe("")
     const dir = r.stdout.trim()
     const arts = (await events()).filter((e) => e.event === "artifact")
-    expect(arts.map((a) => a.path)).toEqual(
-      ["remerge.diff", "conflict.diff", "prompt.md"])
+    expect(arts.map((a) => a.path)).toEqual([
+      "remerge.diff",
+      "conflict.diff",
+      "prompt.md",
+    ])
     const big = await readFile(join(dir, "remerge.diff"))
-    expect(arts[0]).toMatchObject({ kind: "remerge-diff", truncated: true,
-      bytes: big.length })
+    expect(arts[0]).toMatchObject({
+      kind: "remerge-diff",
+      truncated: true,
+      bytes: big.length,
+    })
     expect(big.length).toBeLessThanOrEqual(4096)
     expect(big.toString().endsWith("\n")).toBe(true)
-    expect(arts[0]!.sha256).toBe(
-      createHash("sha256").update(big).digest("hex"))
+    expect(arts[0]!.sha256).toBe(createHash("sha256").update(big).digest("hex"))
     const small = await readFile(join(dir, "conflict.diff"), "utf8")
     expect(small).toBe("one [redacted:github-token]\n")
-    expect(arts[1]).toMatchObject({ truncated: false,
-      bytes: Buffer.byteLength(small) })
+    expect(arts[1]).toMatchObject({
+      truncated: false,
+      bytes: Buffer.byteLength(small),
+    })
     expect(await readFile(join(dir, "prompt.md"), "utf8")).toBe("# Prompt\n")
     const stored = await allStoredText()
     for (const p of planted) expect(stored).not.toContain(p.secret)
@@ -707,7 +823,10 @@ runlog_end 0`,
     )
     const evs = await events()
     expect(evs.map((e) => e.event)).toEqual([
-      "start", "artifact", "step", "end",
+      "start",
+      "artifact",
+      "step",
+      "end",
     ])
     expect(await allStoredText()).not.toContain(planted.secret)
   })
@@ -752,13 +871,16 @@ runlog_dir || echo "ended-no-dir"`)
 
 describe("callers that never start", () => {
   test("--help writes nothing, even with an exit handler", async () => {
-    const path = await writeScript("tool.sh", `on_exit() {
+    const path = await writeScript(
+      "tool.sh",
+      `on_exit() {
   local -r code=$?
   runlog_end "$code"
 }
 trap on_exit EXIT
 if [[ "\${1:-}" == --help ]]; then echo "usage: tool"; exit 0; fi
-runlog_start tool "$@"`)
+runlog_start tool "$@"`,
+    )
     const r = await runScript(path, baseEnv(), ["--help"])
     expect(r).toEqual({ code: 0, stdout: "usage: tool\n", stderr: "" })
     expect(await walk(home)).toEqual([])
@@ -773,17 +895,25 @@ runlog_active || echo inactive`)
 
 describe("BOKU_RUNLOG_STDOUT", () => {
   test("prints events, even when off, but not for children", async () => {
-    const child = await writeScript("child.sh", `runlog_start child
+    const child = await writeScript(
+      "child.sh",
+      `runlog_start child
 echo "child-stdout=\${BOKU_RUNLOG_STDOUT:-unset}"
-runlog_end 0`)
+runlog_end 0`,
+    )
     for (const off of [false, true]) {
       await rm(join(home, "runs"), { recursive: true, force: true })
-      const env = baseEnv({ BOKU_RUNLOG_STDOUT: "1",
-        ...(off ? { BOKU_RUNLOG: "0" } : {}) })
-      const r = await runBash(`runlog_start parent
+      const env = baseEnv({
+        BOKU_RUNLOG_STDOUT: "1",
+        ...(off ? { BOKU_RUNLOG: "0" } : {}),
+      })
+      const r = await runBash(
+        `runlog_start parent
 bash ${sq(child)}
 runlog_event warn code=x
-runlog_end 0`, env)
+runlog_end 0`,
+        env,
+      )
       expect(r.stderr).toBe("")
       const out = r.stdout.trim().split("\n")
       expect(out[1]).toBe("child-stdout=unset")
@@ -804,10 +934,14 @@ const jqWrapper = async (when: string): Promise<string> => {
   const bin = join(tmp, "jq-bin")
   await mkdir(bin, { recursive: true })
   const real = Bun.which("jq")!
-  await writeFile(join(bin, "jq"), `#!/usr/bin/env bash
+  await writeFile(
+    join(bin, "jq"),
+    `#!/usr/bin/env bash
 case " $* " in ${when}) exit 5 ;; esac
 exec ${JSON.stringify(real)} "$@"
-`, { mode: 0o755 })
+`,
+    { mode: 0o755 },
+  )
   return `${bin}:${process.env.PATH ?? ""}`
 }
 
@@ -817,20 +951,32 @@ const today = (): string =>
 
 describe("stdout under BOKU_RUNLOG_STDOUT", () => {
   test("a closed reader stops printing, not the run", async () => {
-    const path = await writeScript("head.sh", `runlog_start mf
+    const path = await writeScript(
+      "head.sh",
+      `runlog_start mf
 for i in 1 2 3; do runlog_event probe "i=$i"; done
 runlog_step sleeps sleep 0.3
 for i in 4 5 6; do runlog_event probe "i=$i"; done
 sed -n 's/^SigIgn:[[:space:]]*/sigign=/p' /proc/self/status >&2 || true
 echo "survived" >&2
-runlog_end 0`)
-    const proc = Bun.spawn(["bash", "-c",
-      `bash ${sq(path)} | head -n 1; echo "rc=\${PIPESTATUS[0]}" >&2`], {
-      cwd: tmp, env: baseEnv({ BOKU_RUNLOG_STDOUT: "1" }),
-      stdout: "pipe", stderr: "pipe",
-    })
+runlog_end 0`,
+    )
+    const proc = Bun.spawn(
+      [
+        "bash",
+        "-c",
+        `bash ${sq(path)} | head -n 1; echo "rc=\${PIPESTATUS[0]}" >&2`,
+      ],
+      {
+        cwd: tmp,
+        env: baseEnv({ BOKU_RUNLOG_STDOUT: "1" }),
+        stdout: "pipe",
+        stderr: "pipe",
+      },
+    )
     const [stdout, stderr] = await Promise.all([
-      new Response(proc.stdout).text(), new Response(proc.stderr).text(),
+      new Response(proc.stdout).text(),
+      new Response(proc.stderr).text(),
     ])
     await proc.exited
     expect(stdout.trim().split("\n")).toHaveLength(1)
@@ -842,24 +988,38 @@ runlog_end 0`)
     if (sigign) expect(BigInt(`0x${sigign[1]}`) & 0x1000n).toBe(0n)
     const evs = await events()
     expect(evs.map((e) => e.event)).toEqual([
-      "start", "probe", "probe", "probe", "step", "probe", "probe", "probe",
+      "start",
+      "probe",
+      "probe",
+      "probe",
+      "step",
+      "probe",
+      "probe",
+      "probe",
       "end",
     ])
     expect(await indexLines()).toHaveLength(1)
   })
 
-  test("a step whose output goes to stderr still prints to stdout",
-    async () => {
-      const r = await runBash(`runlog_start mf
+  test("a step whose output goes to stderr still prints to stdout", async () => {
+    const r = await runBash(
+      `runlog_start mf
 runlog_step say bash -c 'echo said' >&2
-runlog_end 0`, baseEnv({ BOKU_RUNLOG_STDOUT: "1" }))
-      expect(r.stderr).toBe("said\n")
-      const printed = r.stdout.trim().split("\n").map((l) => JSON.parse(l))
-      expect(printed.map((e) => e.event)).toEqual(["start", "step", "end"])
-      expect(printed[1]).toMatchObject({ name: "say",
-        cmd: ["bash", "-c", "echo said"] })
-      expect(await events()).toEqual(printed)
+runlog_end 0`,
+      baseEnv({ BOKU_RUNLOG_STDOUT: "1" }),
+    )
+    expect(r.stderr).toBe("said\n")
+    const printed = r.stdout
+      .trim()
+      .split("\n")
+      .map((l) => JSON.parse(l))
+    expect(printed.map((e) => e.event)).toEqual(["start", "step", "end"])
+    expect(printed[1]).toMatchObject({
+      name: "say",
+      cmd: ["bash", "-c", "echo said"],
     })
+    expect(await events()).toEqual(printed)
+  })
 })
 
 describe("runlog_start", () => {
@@ -867,55 +1027,66 @@ describe("runlog_start", () => {
     const lib = join(tmp, "lib")
     await mkdir(lib)
     await writeFile(join(lib, "runlog.sh"), await readFile(writerPath))
-    const patterns = JSON.parse(await readFile(
-      join(import.meta.dir, "redact-patterns.json"), "utf8")) as unknown[]
+    const patterns = JSON.parse(
+      await readFile(join(import.meta.dir, "redact-patterns.json"), "utf8"),
+    ) as unknown[]
     patterns.splice(1, 0, { kind: "bad-lookbehind", regex: "(?<=a|bc)x" })
-    await writeFile(join(lib, "redact-patterns.json"),
-      JSON.stringify(patterns))
+    await writeFile(join(lib, "redact-patterns.json"), JSON.stringify(patterns))
     const planted = plantTokens()[0]!
     const path = join(tmp, "bad.sh")
-    await writeFile(path, `set -Eeuo pipefail
+    await writeFile(
+      path,
+      `set -Eeuo pipefail
 source ${sq(join(lib, "runlog.sh"))}
 runlog_start bad
 runlog_event probe ${sq(`s=${planted.text}`)}
 runlog_end 0
-`)
+`,
+    )
     const r = await runScript(path, baseEnv({ BOKU_RUNLOG_DEBUG: "1" }))
     expect(r.stderr).toBe("")
     const evs = await events()
     expect(evs.map((e) => e.event)).toEqual(["start", "warn", "probe", "end"])
-    expect(evs[1]).toMatchObject({ code: "redact-pattern-invalid",
-      kind: "bad-lookbehind" })
+    expect(evs[1]).toMatchObject({
+      code: "redact-pattern-invalid",
+      kind: "bad-lookbehind",
+    })
     expect(evs.at(-1)).toMatchObject({ warns: 1 })
     expect(await allStoredText()).not.toContain(planted.secret)
   })
 
   test("a start line that can't be built leaves no run file", async () => {
-    const r = await runBash(`runlog_start t
+    const r = await runBash(
+      `runlog_start t
 echo "id=\${BOKU_RUN_ID:-none}"
-runlog_end 0`, baseEnv({ PATH: await jqWrapper("*' -nr '*") }))
+runlog_end 0`,
+      baseEnv({ PATH: await jqWrapper("*' -nr '*") }),
+    )
     expect(r.stdout).toBe("id=none\n")
-    const files = (await walk(join(home, "runs")))
-      .filter((f) => f.endsWith(".jsonl"))
+    const files = (await walk(join(home, "runs"))).filter((f) =>
+      f.endsWith(".jsonl"),
+    )
     expect(files).toEqual([])
   })
 
-  test("RUNLOG_START_GIT adds git with repo, branch, and head only",
-    async () => {
-      const git = JSON.stringify({ repo: "/r", branch: "main", head: "abc",
-        remote: "https://u:p@example.com/x" })
-      await runBash(`RUNLOG_START_GIT=${sq(git)}
+  test("RUNLOG_START_GIT adds git with repo, branch, and head only", async () => {
+    const git = JSON.stringify({
+      repo: "/r",
+      branch: "main",
+      head: "abc",
+      remote: "https://u:p@example.com/x",
+    })
+    await runBash(`RUNLOG_START_GIT=${sq(git)}
 runlog_start one
 runlog_end 0
 RUNLOG_START_GIT='not json'
 runlog_start two
 runlog_end 0`)
-      const starts = (await events()).filter((e) => e.event === "start")
-      const byTool = Object.fromEntries(starts.map((e) => [e.tool, e]))
-      expect(byTool.one!.git).toEqual({ repo: "/r", branch: "main",
-        head: "abc" })
-      expect("git" in byTool.two!).toBe(false)
-    })
+    const starts = (await events()).filter((e) => e.event === "start")
+    const byTool = Object.fromEntries(starts.map((e) => [e.tool, e]))
+    expect(byTool.one!.git).toEqual({ repo: "/r", branch: "main", head: "abc" })
+    expect("git" in byTool.two!).toBe(false)
+  })
 })
 
 describe("symlinks under BOKU_HOME", () => {
@@ -927,7 +1098,8 @@ runlog_end 0`
 
   /** Runs `body` with debug on; returns stderr and what landed outside. */
   const plantAndRun = async (
-    plant: (outside: string) => Promise<void>, body = producer,
+    plant: (outside: string) => Promise<void>,
+    body = producer,
   ): Promise<{ stderr: string; outside: string[] }> => {
     const outside = join(tmp, "outside")
     await mkdir(outside, { recursive: true })
@@ -955,7 +1127,9 @@ runlog_end 0`
     for (const target of ["dir", "file"]) {
       await rm(join(home, "runs"), { recursive: true, force: true })
       await rm(join(tmp, "outside"), { recursive: true, force: true })
-      const r = await plantAndRun(async () => {}, `runlog_start sl
+      const r = await plantAndRun(
+        async () => {},
+        `runlog_start sl
 f="$(runlog_file)"
 if [[ ${target} == dir ]]; then
   ln -s "${join(tmp, "outside")}" "\${f%.jsonl}"
@@ -966,13 +1140,16 @@ fi
 printf 'x\\n' > art.txt
 runlog_artifact report art.txt
 runlog_event probe a=1
-runlog_end 0`)
+runlog_end 0`,
+      )
       expect(r.stderr).toContain("runlog: off:")
       if (target === "dir") {
         expect(r.outside).toEqual([])
       } else {
-        const moved = await readFile(join(tmp, "outside", "moved.jsonl"),
-          "utf8")
+        const moved = await readFile(
+          join(tmp, "outside", "moved.jsonl"),
+          "utf8",
+        )
         expect(moved.trim().split("\n")).toHaveLength(1)
       }
     }
@@ -980,14 +1157,14 @@ runlog_end 0`)
 
   test("a symlinked index is refused", async () => {
     const r = await plantAndRun(async (o) => {
-      await mkdir(join(home, "runs", today()), { recursive: true,
-        mode: 0o700 })
+      await mkdir(join(home, "runs", today()), { recursive: true, mode: 0o700 })
       await writeFile(join(o, "index.jsonl"), "")
-      await symlink(join(o, "index.jsonl"),
-        join(home, "runs", today(), "index.jsonl"))
+      await symlink(
+        join(o, "index.jsonl"),
+        join(home, "runs", today(), "index.jsonl"),
+      )
     })
-    expect(await readFile(join(tmp, "outside", "index.jsonl"), "utf8"))
-      .toBe("")
+    expect(await readFile(join(tmp, "outside", "index.jsonl"), "utf8")).toBe("")
     expect(r.stderr).toContain("runlog: off:")
   })
 })
@@ -996,43 +1173,55 @@ describe("the jq redaction fallback", () => {
   test("caps an artifact at 1 MiB and warns", async () => {
     const planted = plantTokens()[0]!
     const line = `+ ${"w".repeat(90)} ${planted.text}\n`
-    const big = line.repeat(Math.ceil(1.5 * 1024 * 1024 / line.length))
+    const big = line.repeat(Math.ceil((1.5 * 1024 * 1024) / line.length))
     await writeFile(join(tmp, "big.diff"), big)
-    await runBash(`runlog_start cap
+    await runBash(
+      `runlog_start cap
 runlog_artifact remerge-diff big.diff
-runlog_end 0`, baseEnv({ BOKU_RUNS_CLI: "/bin/false" }))
+runlog_end 0`,
+      baseEnv({ BOKU_RUNS_CLI: "/bin/false" }),
+    )
     const evs = await events()
     expect(evs.map((e) => [e.event, e.code ?? e.kind ?? null])).toEqual([
-      ["start", null], ["warn", "redact-fallback-capped"],
-      ["artifact", "remerge-diff"], ["end", null],
+      ["start", null],
+      ["warn", "redact-fallback-capped"],
+      ["artifact", "remerge-diff"],
+      ["end", null],
     ])
     const art = evs.find((e) => e.event === "artifact")!
     expect(art.truncated).toBe(true)
     expect(art.bytes as number).toBeLessThanOrEqual(1024 * 1024)
-    const runFile = (await walk(join(home, "runs")))
-      .find((f) => f.endsWith("remerge.diff"))!
+    const runFile = (await walk(join(home, "runs"))).find((f) =>
+      f.endsWith("remerge.diff"),
+    )!
     const kept = await readFile(runFile, "utf8")
     expect(kept.endsWith("\n")).toBe(true)
     expect(kept).not.toContain(planted.secret)
   }, 60_000)
 
-  test("a source in the run folder is deleted when redaction fails",
-    async () => {
-      const planted = plantTokens()[0]!
-      const r = await runBash(`runlog_start fail
+  test("a source in the run folder is deleted when redaction fails", async () => {
+    const planted = plantTokens()[0]!
+    const r = await runBash(
+      `runlog_start fail
 d="$(runlog_dir)"
 printf '%s\\n' ${sq(planted.text)} > "$d/report.md"
 runlog_artifact report "$d/report.md"
 ls -A "$d"
-runlog_end 0`, baseEnv({ BOKU_RUNS_CLI: "/bin/false",
-        PATH: await jqWrapper("*' -Rsj '*") }))
-      expect(r.stdout).toBe("")
-      const evs = await events()
-      expect(evs.map((e) => e.code ?? e.event)).toEqual([
-        "start", "artifact-failed", "end",
-      ])
-      expect(await allStoredText()).not.toContain(planted.secret)
-    })
+runlog_end 0`,
+      baseEnv({
+        BOKU_RUNS_CLI: "/bin/false",
+        PATH: await jqWrapper("*' -Rsj '*"),
+      }),
+    )
+    expect(r.stdout).toBe("")
+    const evs = await events()
+    expect(evs.map((e) => e.code ?? e.event)).toEqual([
+      "start",
+      "artifact-failed",
+      "end",
+    ])
+    expect(await allStoredText()).not.toContain(planted.secret)
+  })
 })
 
 describe("runlog_exec", () => {
@@ -1045,7 +1234,10 @@ runlog_event step name=after
 runlog_end 0`,
       baseEnv({ BOKU_RUNLOG_STDOUT: "1" }),
     )
-    const names = r.stdout.trim().split("\n").map((l) => JSON.parse(l))
+    const names = r.stdout
+      .trim()
+      .split("\n")
+      .map((l) => JSON.parse(l))
       .map((e) => e.name ?? e.event)
     expect(names).toEqual(["start", "inside", "wrapped", "after", "end"])
   })

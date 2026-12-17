@@ -38,7 +38,8 @@ export const changedKeyPaths = (
   const changes: KeyChange[] = []
 
   for (const key of keys.sort()) {
-    const path = prefix === "" ? pathSegment(key) : `${prefix}.${pathSegment(key)}`
+    const path =
+      prefix === "" ? pathSegment(key) : `${prefix}.${pathSegment(key)}`
     const inBefore = Object.hasOwn(before, key)
     const inAfter = Object.hasOwn(after, key)
 

@@ -116,9 +116,7 @@ describe("nvmrc lists and set decisions", () => {
 
     expect(result.exitCode).toBe(0)
     expect(result.stderr).toBe("")
-    expect(result.stdout).toBe(
-      `${join(root, "nibiru", ".nvmrc")}  lts/jod\n`,
-    )
+    expect(result.stdout).toBe(`${join(root, "nibiru", ".nvmrc")}  lts/jod\n`)
   })
 
   test("set without a version prints Usage and exits 1", async () => {

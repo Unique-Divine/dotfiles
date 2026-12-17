@@ -1,5 +1,12 @@
 import { afterEach, expect, test } from "bun:test"
-import { mkdtemp, mkdir, readFile, rm, symlink, writeFile } from "node:fs/promises"
+import {
+  mkdir,
+  mkdtemp,
+  readFile,
+  rm,
+  symlink,
+  writeFile,
+} from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 
@@ -7,7 +14,9 @@ const roots: string[] = []
 const script = join(import.meta.dir, "native.sh")
 
 afterEach(async () => {
-  await Promise.all(roots.splice(0).map((p) => rm(p, { recursive: true, force: true })))
+  await Promise.all(
+    roots.splice(0).map((p) => rm(p, { recursive: true, force: true })),
+  )
 })
 
 async function fixture() {
@@ -18,7 +27,9 @@ async function fixture() {
   await mkdir(bin, { recursive: true })
   await mkdir(versions, { recursive: true })
   const target = join(versions, "fixture")
-  await writeFile(target, "#!/bin/sh\nprintf '1.0.0 (Claude Code)\\n'\n", { mode: 0o755 })
+  await writeFile(target, "#!/bin/sh\nprintf '1.0.0 (Claude Code)\\n'\n", {
+    mode: 0o755,
+  })
   return { home, bin, target }
 }
 
@@ -35,10 +46,12 @@ async function run(
       PATH: `${bin}:/usr/bin:/bin`,
       ...extraEnv,
     },
-    stdout: "pipe", stderr: "pipe",
+    stdout: "pipe",
+    stderr: "pipe",
   })
   const [code, stderr] = await Promise.all([
-    proc.exited, new Response(proc.stderr).text(),
+    proc.exited,
+    new Response(proc.stderr).text(),
   ])
   return { code, stderr }
 }
@@ -97,6 +110,9 @@ test("--run installs a missing Claude with the native installer", async () => {
     ].join("\n"),
   )
   const env = { CLAUDE_INSTALL_URL: `file://${installer}` }
-  expect(await run(f.home, f.bin, "--run", env)).toEqual({ code: 0, stderr: "" })
+  expect(await run(f.home, f.bin, "--run", env)).toEqual({
+    code: 0,
+    stderr: "",
+  })
   expect(await run(f.home, f.bin)).toEqual({ code: 0, stderr: "" })
 })

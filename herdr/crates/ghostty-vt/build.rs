@@ -2,6 +2,7 @@ use std::env;
 use std::fs;
 use std::path::PathBuf;
 use std::process::Command;
+use std::time::Instant;
 
 fn zig_target(target: &str) -> &str {
     match target {
@@ -31,6 +32,11 @@ fn env_bool(name: &str) -> Option<bool> {
     }
 }
 
+fn link_archive(directory: &std::path::Path, library: &str) {
+    println!("cargo:rustc-link-search=native={}", directory.display());
+    println!("cargo:rustc-link-lib=static={library}");
+}
+
 fn main() {
     // The vendored source stays at the repository root, shared with its maintenance scripts.
     let manifest_dir = PathBuf::from(env::var("CARGO_MANIFEST_DIR").expect("CARGO_MANIFEST_DIR"));
@@ -53,12 +59,30 @@ fn main() {
     println!("cargo:rerun-if-env-changed=LIBGHOSTTY_VT_SIMD");
     println!("cargo:rerun-if-env-changed=LIBGHOSTTY_VT_ZIG_SYSTEM_DIR");
     println!("cargo:rerun-if-env-changed=ZIG");
+    println!("cargo:rerun-if-env-changed=HERDR_CI_ZIG_TIMINGS");
+    println!("cargo:rerun-if-env-changed=HERDR_CI_ZIG_ARCHIVE_DIR");
+    println!("cargo:rerun-if-env-changed=HERDR_CI_ZIG_ARCHIVE_KEY");
     println!("cargo:rerun-if-env-changed=LIBGHOSTTY_VT_WINDOWS_LIBC");
 
     let optimize = env::var("LIBGHOSTTY_VT_OPTIMIZE").unwrap_or_else(|_| "ReleaseFast".into());
     let simd = env_bool("LIBGHOSTTY_VT_SIMD").unwrap_or(true);
     let target = env::var("TARGET").expect("TARGET");
     let zig_target = zig_target(&target);
+    let (library, archive) = if target.ends_with("windows-msvc") {
+        ("ghostty-vt-static", "ghostty-vt-static.lib")
+    } else {
+        ("ghostty-vt", "libghostty-vt.a")
+    };
+    let archive_cache = env::var_os("HERDR_CI_ZIG_ARCHIVE_DIR").map(PathBuf::from);
+    // CI restores this directory only for an exact build-input key.
+    if let Some(cache) = archive_cache
+        .as_ref()
+        .filter(|dir| dir.join(archive).is_file())
+    {
+        println!("cargo:warning=libghostty-vt static archive cache hit");
+        link_archive(cache, library);
+        return;
+    }
     let version_string = fs::read_to_string(vendored_dir.join("VERSION"))
         .expect("failed to read vendored libghostty-vt VERSION")
         .trim()
@@ -94,6 +118,23 @@ fn main() {
         command.arg("--system").arg(system_dir);
     }
 
+    let timings = env_bool("HERDR_CI_ZIG_TIMINGS").unwrap_or(false);
+    if timings {
+        let start = Instant::now();
+        let status = Command::new(&zig)
+            .args(command.get_args())
+            .arg("--fetch=needed")
+            .current_dir(&vendored_dir)
+            .status()
+            .expect("failed to run Zig dependency fetch");
+        println!(
+            "cargo:warning=libghostty-vt Zig dependency fetch: {:.2}s",
+            start.elapsed().as_secs_f64()
+        );
+        assert!(status.success(), "Zig dependency fetch failed: {status}");
+    }
+
+    let start = Instant::now();
     let status = command
         .current_dir(&vendored_dir)
         .status()
@@ -108,6 +149,12 @@ fn main() {
             }
             panic!("failed to execute zig build for vendored libghostty-vt: {err}");
         });
+    if timings {
+        println!(
+            "cargo:warning=libghostty-vt Zig build: {:.2}s",
+            start.elapsed().as_secs_f64()
+        );
+    }
     assert!(
         status.success(),
         "zig build for vendored libghostty-vt failed: {status}. \
@@ -116,7 +163,12 @@ fn main() {
     );
 
     let mut lib_dir = zig_prefix.join("lib");
-    if target.contains("-apple-") {
+    if let Some(cache) = archive_cache {
+        fs::create_dir_all(&cache).expect("failed to create libghostty-vt archive cache");
+        fs::copy(lib_dir.join(archive), cache.join(archive))
+            .expect("failed to cache libghostty-vt static archive");
+        lib_dir = cache;
+    } else if target.contains("-apple-") {
         // Apple's linker prefers the sibling dylib for `-l`, so search a directory
         // holding only the static archive.
         let static_dir = out_dir.join("lib");
@@ -128,10 +180,5 @@ fn main() {
         .expect("failed to copy libghostty-vt static archive");
         lib_dir = static_dir;
     }
-    println!("cargo:rustc-link-search=native={}", lib_dir.display());
-    if target.contains("windows-msvc") {
-        println!("cargo:rustc-link-lib=static=ghostty-vt-static");
-    } else {
-        println!("cargo:rustc-link-lib=static=ghostty-vt");
-    }
+    link_archive(&lib_dir, library);
 }

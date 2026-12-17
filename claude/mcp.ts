@@ -3,13 +3,24 @@ import { dirname, resolve } from "node:path"
 import { Command } from "commander"
 
 import {
-  applyWithManagedState, describePlan, hasChanges, managedNames,
-  managedStatePath, planSync, readManagedState, type McpPlan,
+  applyWithManagedState,
+  describePlan,
+  hasChanges,
+  managedNames,
+  managedStatePath,
+  planSync,
+  readManagedState,
+  type McpPlan,
 } from "../mcp/plan.ts"
 import {
-  codexConfigPath, defaultLauncherContext, desiredEntries, heldByCodex,
+  codexConfigPath,
+  defaultLauncherContext,
+  desiredEntries,
+  heldByCodex,
   isRecord,
-  readCodexMcpServers, type LauncherContext, type McpServers,
+  readCodexMcpServers,
+  type LauncherContext,
+  type McpServers,
 } from "../mcp/servers.ts"
 import { readJsonObject, runtimeStatePath } from "./config.ts"
 
@@ -82,8 +93,10 @@ export const backupReplacedEntries = async (
   statePath: string,
 ): Promise<string | undefined> => {
   // An entry Codex already holds, such as one just ingested, loses nothing.
-  const replaced = plan.update.filter(({ name, replacesUnmanaged }) =>
-    replacesUnmanaged && !heldByCodex(current[name], codexServers[name]))
+  const replaced = plan.update.filter(
+    ({ name, replacesUnmanaged }) =>
+      replacesUnmanaged && !heldByCodex(current[name], codexServers[name]),
+  )
 
   if (replaced.length === 0) return undefined
 
@@ -112,15 +125,23 @@ export const applyClaudePlan = async (
   plan: McpPlan,
   current: Record<string, unknown>,
   claudeBin = "claude",
-  beforeWrite: (name: string, expected: unknown) => Promise<void> =
-    async () => {},
+  beforeWrite: (
+    name: string,
+    expected: unknown,
+  ) => Promise<void> = async () => {},
 ): Promise<void> => {
   const remove = (name: string) =>
     runClaude([claudeBin, "mcp", "remove", "--scope", "user", name])
-  const add = (name: string, entry: unknown) => runClaude([
-    claudeBin, "mcp", "add-json", "--scope", "user", name,
-    JSON.stringify(entry),
-  ])
+  const add = (name: string, entry: unknown) =>
+    runClaude([
+      claudeBin,
+      "mcp",
+      "add-json",
+      "--scope",
+      "user",
+      name,
+      JSON.stringify(entry),
+    ])
 
   for (const name of plan.remove) {
     await beforeWrite(name, current[name])
@@ -137,7 +158,8 @@ export const applyClaudePlan = async (
     } catch (error) {
       // Do not overwrite an external edit while attempting rollback.
       await beforeWrite(name, undefined)
-        .then(() => add(name, current[name])).catch(() => undefined)
+        .then(() => add(name, current[name]))
+        .catch(() => undefined)
       throw error
     }
   }
@@ -191,9 +213,7 @@ export const createProgram = (): Command => {
         return
       }
 
-      const ctx = defaultLauncherContext(
-        options.mcpSource ?? codexConfigPath(),
-      )
+      const ctx = defaultLauncherContext(options.mcpSource ?? codexConfigPath())
       const codexServers = await readCodexMcpServers(ctx.sourcePath)
       const desired = desiredEntries(codexServers, "claude", ctx)
 
@@ -202,11 +222,16 @@ export const createProgram = (): Command => {
         return
       }
 
-      if (options.run && options.claudeConfig &&
-        resolve(options.claudeConfig) !== resolve(claudeConfigPath())) {
+      if (
+        options.run &&
+        options.claudeConfig &&
+        resolve(options.claudeConfig) !== resolve(claudeConfigPath())
+      ) {
         // --run writes through the claude CLI, which uses its own config.
-        throw new Error("--claude-config with --run must be the file the " +
-          "claude CLI uses; set CLAUDE_CONFIG_DIR for another profile")
+        throw new Error(
+          "--claude-config with --run must be the file the " +
+            "claude CLI uses; set CLAUDE_CONFIG_DIR for another profile",
+        )
       }
 
       const targetPath = options.claudeConfig ?? claudeConfigPath()
@@ -219,9 +244,11 @@ export const createProgram = (): Command => {
       const plan = planSync(desired, claudeServers, managed)
 
       if (!options.quiet || !options.run) {
-        console.log(hasChanges(plan)
-          ? "Claude Code MCP servers differ from the Codex config:"
-          : "Claude Code MCP servers are already current")
+        console.log(
+          hasChanges(plan)
+            ? "Claude Code MCP servers differ from the Codex config:"
+            : "Claude Code MCP servers are already current",
+        )
 
         for (const line of describePlan(plan, "Claude")) console.log(line)
       }
@@ -239,7 +266,11 @@ export const createProgram = (): Command => {
           plan,
           apply: async () => {
             const backup = await backupReplacedEntries(
-              plan, claudeServers, codexServers, targetPath, statePath,
+              plan,
+              claudeServers,
+              codexServers,
+              targetPath,
+              statePath,
             )
 
             if (backup && !options.quiet) {

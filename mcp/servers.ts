@@ -151,8 +151,11 @@ export type Mapped =
  */
 const isHttpUrl = (url: unknown): boolean => {
   if (typeof url !== "string") return false
-  try { return ["http:", "https:"].includes(new URL(url).protocol) }
-  catch { return false }
+  try {
+    return ["http:", "https:"].includes(new URL(url).protocol)
+  } catch {
+    return false
+  }
 }
 
 export const codexUrlToJson = (
@@ -186,7 +189,13 @@ export const codexUrlToJson = (
 
 /** JSON entry fields that map to Codex without loss. */
 const jsonEntryFields = new Set([
-  "type", "command", "args", "env", "cwd", "url", "headers",
+  "type",
+  "command",
+  "args",
+  "env",
+  "cwd",
+  "url",
+  "headers",
 ])
 
 /**
@@ -208,8 +217,10 @@ export const isExported = (server: unknown, target: McpTarget): boolean => {
 export const jsonToCodex = (entry: unknown): Mapped => {
   if (!isRecord(entry)) return { ok: false, reason: "not an object" }
 
-  if (entry.type !== undefined &&
-    !["stdio", "http", "sse"].includes(String(entry.type))) {
+  if (
+    entry.type !== undefined &&
+    !["stdio", "http", "sse"].includes(String(entry.type))
+  ) {
     return { ok: false, reason: "unsupported transport type" }
   }
 
@@ -232,8 +243,10 @@ export const jsonToCodex = (entry: unknown): Mapped => {
   }
 
   const kind = classifyServer(entry)
-  if ((entry.type === "http" && kind !== "url") ||
-    (entry.type === "stdio" && kind !== "stdio")) {
+  if (
+    (entry.type === "http" && kind !== "url") ||
+    (entry.type === "stdio" && kind !== "stdio")
+  ) {
     return { ok: false, reason: "transport type disagrees with command or url" }
   }
 
@@ -335,21 +348,30 @@ export const desiredEntries = (
  * fields, such as timeouts, are Codex-only settings.
  */
 export const transportFields = [
-  "command", "args", "env", "env_vars", "cwd", "url", "http_headers",
-  "bearer_token_env_var", "env_http_headers",
+  "command",
+  "args",
+  "env",
+  "env_vars",
+  "cwd",
+  "url",
+  "http_headers",
+  "bearer_token_env_var",
+  "env_http_headers",
 ] as const
 
 export const transportView = (server: McpServer): McpServer =>
-  Object.fromEntries(transportFields
-    .filter((field) => server[field] !== undefined)
-    .map((field) => [field, server[field]]))
+  Object.fromEntries(
+    transportFields
+      .filter((field) => server[field] !== undefined)
+      .map((field) => [field, server[field]]),
+  )
 
 const canonical = (value: unknown): string =>
   JSON.stringify(value, (_key, inner: unknown) =>
     isRecord(inner)
       ? Object.fromEntries(
-        Object.entries(inner).sort(([a], [b]) => a.localeCompare(b)),
-      )
+          Object.entries(inner).sort(([a], [b]) => a.localeCompare(b)),
+        )
       : inner,
   )
 
@@ -362,6 +384,8 @@ export const heldByCodex = (entry: unknown, codexServer: unknown): boolean => {
 
   const mapped = jsonToCodex(entry)
 
-  return mapped.ok &&
+  return (
+    mapped.ok &&
     canonical(mapped.entry) === canonical(transportView(codexServer))
+  )
 }

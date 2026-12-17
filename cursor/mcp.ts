@@ -3,13 +3,24 @@ import { resolve } from "node:path"
 import { Command } from "commander"
 
 import {
-  applyWithManagedState, describePlan, hasChanges, managedNames,
-  managedStatePath, planSync, readManagedState, writePrivateFile,
+  applyWithManagedState,
+  describePlan,
+  hasChanges,
+  managedNames,
+  managedStatePath,
+  planSync,
+  readManagedState,
+  writePrivateFile,
   type McpPlan,
 } from "../mcp/plan.ts"
 import {
-  codexConfigPath, defaultLauncherContext, desiredEntries, heldByCodex,
-  isRecord, readCodexMcpServers, type McpServers,
+  codexConfigPath,
+  defaultLauncherContext,
+  desiredEntries,
+  heldByCodex,
+  isRecord,
+  readCodexMcpServers,
+  type McpServers,
 } from "../mcp/servers.ts"
 
 /**
@@ -98,8 +109,10 @@ export const entriesNeedingBackup = (
   codexServers: McpServers,
 ): string[] =>
   plan.update
-    .filter(({ name, replacesUnmanaged }) =>
-      replacesUnmanaged && !heldByCodex(servers[name], codexServers[name]))
+    .filter(
+      ({ name, replacesUnmanaged }) =>
+        replacesUnmanaged && !heldByCodex(servers[name], codexServers[name]),
+    )
     .map(({ name }) => name)
 
 export const writeCursorFile = async (
@@ -118,8 +131,11 @@ export const writeCursorFile = async (
 
   let backup: string | undefined
 
-  if (saveBackup && before.text &&
-    entriesNeedingBackup(plan, before.servers, codexServers).length > 0) {
+  if (
+    saveBackup &&
+    before.text &&
+    entriesNeedingBackup(plan, before.servers, codexServers).length > 0
+  ) {
     // The old file can hold tokens, so the backup is private too.
     backup = `${path}.before-dotfiles-${Date.now()}`
     await writeFile(backup, backupText, { mode: 0o600, flag: "wx" })
@@ -171,9 +187,7 @@ export const createProgram = (): Command => {
         return
       }
 
-      const ctx = defaultLauncherContext(
-        options.mcpSource ?? codexConfigPath(),
-      )
+      const ctx = defaultLauncherContext(options.mcpSource ?? codexConfigPath())
       const codexServers = await readCodexMcpServers(ctx.sourcePath)
       const desired = desiredEntries(codexServers, "cursor", ctx)
 
@@ -192,9 +206,11 @@ export const createProgram = (): Command => {
       const plan = planSync(desired, current.servers, managed)
 
       if (!options.quiet || !options.run) {
-        console.log(hasChanges(plan)
-          ? "Cursor CLI MCP servers differ from the Codex config:"
-          : "Cursor CLI MCP servers are already current")
+        console.log(
+          hasChanges(plan)
+            ? "Cursor CLI MCP servers differ from the Codex config:"
+            : "Cursor CLI MCP servers are already current",
+        )
 
         for (const line of describePlan(plan, "Cursor")) console.log(line)
       }
@@ -212,7 +228,10 @@ export const createProgram = (): Command => {
           plan,
           apply: async () => {
             const backup = await writeCursorFile(
-              targetPath, current, plan, codexServers,
+              targetPath,
+              current,
+              plan,
+              codexServers,
             )
 
             if (backup && !options.quiet) {

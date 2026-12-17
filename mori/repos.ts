@@ -16,9 +16,17 @@
  * missing checkouts) and applies it only with `--run`. Index afterwards with
  * `just mori-reindex`, which skips repos that aren't on this machine.
  */
+import { Database } from "bun:sqlite"
 import { spawnSync } from "node:child_process"
 import {
-  appendFileSync, copyFileSync, existsSync, mkdirSync, readFileSync,
+  appendFileSync,
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  statSync,
   writeFileSync,
 } from "node:fs"
 import { homedir } from "node:os"
@@ -38,7 +46,12 @@ export interface Manifest {
 }
 
 export type IgnoreState =
-  | "tracked" | "in-sync" | "differs" | "unsaved" | "not-restored" | "none"
+  | "tracked"
+  | "in-sync"
+  | "differs"
+  | "unsaved"
+  | "not-restored"
+  | "none"
 
 export interface RepoStatus {
   dir: string
@@ -58,9 +71,6 @@ export const savedIgnoreDir = join(import.meta.dir, "repos")
 
 export const savedIgnorePath = (dir: string, base = savedIgnoreDir): string =>
   join(base, `${dir}.cbmignore`)
-
-export const projectName = (home: string, dir: string): string =>
-  join(home, dir).replace(/^\//, "").replace(/[/.]/g, "-")
 
 export const parseManifest = (text: string): Manifest => {
   const raw = JSON.parse(text)
@@ -90,7 +100,9 @@ export const manifestDirs = (path = manifestPath): string[] =>
  * `tracked`: the repo commits its own, so there is nothing to save.
  */
 export const ignoreState = (o: {
-  tracked: boolean; local?: string; saved?: string
+  tracked: boolean
+  local?: string
+  saved?: string
 }): IgnoreState => {
   if (o.tracked) return "tracked"
   if (o.local === undefined) {
@@ -101,30 +113,51 @@ export const ignoreState = (o: {
 }
 
 /** What `--restore` does for one repo, given what is on disk. */
-export const planRepo = (e: RepoEntry, disk: {
-  present: boolean; isGit: boolean; ignore: IgnoreState; excluded: boolean
-}, clone = false): Action[] => {
+export const planRepo = (
+  e: RepoEntry,
+  disk: {
+    present: boolean
+    isGit: boolean
+    ignore: IgnoreState
+    excluded: boolean
+  },
+  clone = false,
+): Action[] => {
   if (!disk.present) {
-    if (!clone) return [{ kind: "skip", dir: e.dir, reason: "not on this machine" }]
+    if (!clone)
+      return [{ kind: "skip", dir: e.dir, reason: "not on this machine" }]
     if (!e.remote) {
-      return [{ kind: "skip", dir: e.dir, reason: "missing; no remote to clone" }]
+      return [
+        { kind: "skip", dir: e.dir, reason: "missing; no remote to clone" },
+      ]
     }
     // After the clone the repo has no .cbmignore and no exclude line yet.
     return [
       { kind: "clone", dir: e.dir, remote: e.remote },
-      ...planRepo(e, { present: true, isGit: true, excluded: false,
-        ignore: disk.ignore === "none" ? "none" : "not-restored" }),
+      ...planRepo(e, {
+        present: true,
+        isGit: true,
+        excluded: false,
+        ignore: disk.ignore === "none" ? "none" : "not-restored",
+      }),
     ]
   }
   const actions: Action[] = []
   if (disk.ignore === "not-restored") {
-    actions.push({ kind: "write-ignore", dir: e.dir,
-      from: savedIgnorePath(e.dir) })
+    actions.push({
+      kind: "write-ignore",
+      dir: e.dir,
+      from: savedIgnorePath(e.dir),
+    })
   }
   if (disk.ignore === "differs") {
-    actions.push({ kind: "skip", dir: e.dir,
-      reason: "local .cbmignore differs from the saved one; --capture keeps "
-        + "the local one, or delete it to restore" })
+    actions.push({
+      kind: "skip",
+      dir: e.dir,
+      reason:
+        "local .cbmignore differs from the saved one; --capture keeps " +
+        "the local one, or delete it to restore",
+    })
   }
   const hasIgnore = disk.ignore !== "none" && disk.ignore !== "tracked"
   if (disk.isGit && hasIgnore && !disk.excluded) {
@@ -142,22 +175,58 @@ const git = (cwd: string, args: string[]) =>
   spawnSync("git", ["-C", cwd, ...args], { encoding: "utf8" })
 
 const isGitRepo = (root: string): boolean =>
-  git(root, ["rev-parse", "--is-inside-work-tree"]).stdout.trim() === "true"
-    && git(root, ["rev-parse", "--show-toplevel"]).stdout.trim() === root
+  git(root, ["rev-parse", "--is-inside-work-tree"]).stdout.trim() === "true" &&
+  git(root, ["rev-parse", "--show-toplevel"]).stdout.trim() === root
 
 const isTracked = (root: string): boolean =>
   git(root, ["ls-files", "--error-unmatch", ".cbmignore"]).status === 0
 
 const excludeFile = (root: string): string =>
-  join(root, git(root, ["rev-parse", "--git-path", "info/exclude"])
-    .stdout.trim())
+  join(
+    root,
+    git(root, ["rev-parse", "--git-path", "info/exclude"]).stdout.trim(),
+  )
 
 const isExcluded = (root: string): boolean =>
   /^\/?\.cbmignore$/m.test(read(excludeFile(root)) ?? "")
 
-const cacheDir = (): string =>
-  process.env.MORI_CACHE_DIR || process.env.CBM_CACHE_DIR ||
-  join(homedir(), ".cache", "mori")
+/** Read the graph selected by the workstation's Mori setup. */
+export function moriCacheDir(home = homedir(), env = process.env): string {
+  const override = env.CBM_CACHE_DIR || env.MORI_CACHE_DIR
+  if (override) return override
+
+  const state = join(home, ".cache", "mori-0145")
+  const cache = join(state, "cache")
+  if (
+    existsSync(join(state, "accepted")) &&
+    statSync(cache, { throwIfNoEntry: false })?.isDirectory() &&
+    statSync(join(state, "runtime"), { throwIfNoEntry: false })?.isDirectory()
+  ) {
+    return cache
+  }
+  return join(env.XDG_CACHE_HOME || join(home, ".cache"), "codebase-memory-mcp")
+}
+
+export const listProjects = (dir = moriCacheDir()): Map<string, string> => {
+  const projects = new Map<string, string>()
+  if (!existsSync(dir)) return projects
+  for (const file of readdirSync(dir)) {
+    if (!/^[^_].*\.db$/.test(file) || file === "activity.db") continue
+    const db = new Database(join(dir, file), { readonly: true })
+    try {
+      const rows = db.query("SELECT name, root_path FROM projects").all() as {
+        name: string
+        root_path: string
+      }[]
+      for (const r of rows) projects.set(r.name, r.root_path)
+    } catch {
+      // Not a project store.
+    } finally {
+      db.close()
+    }
+  }
+  return projects
+}
 
 export const inspect = (e: RepoEntry, home = homedir()) => {
   const root = join(home, e.dir)
@@ -169,9 +238,11 @@ export const inspect = (e: RepoEntry, home = homedir()) => {
     saved: read(savedIgnorePath(e.dir)),
   })
   return {
-    root, present, isGit, ignore,
+    root,
+    present,
+    isGit,
+    ignore,
     excluded: isGit && isExcluded(root),
-    indexed: existsSync(join(cacheDir(), `${projectName(home, e.dir)}.db`)),
   }
 }
 
@@ -186,16 +257,23 @@ const apply = (a: Action, home: string): void => {
     const file = excludeFile(root)
     mkdirSync(dirname(file), { recursive: true })
     const text = read(file) ?? ""
-    appendFileSync(file, `${text && !text.endsWith("\n") ? "\n" : ""}/.cbmignore\n`)
+    appendFileSync(
+      file,
+      `${text && !text.endsWith("\n") ? "\n" : ""}/.cbmignore\n`,
+    )
   }
 }
 
 const describe = (a: Action): string => {
   switch (a.kind) {
-    case "clone": return `clone ${a.remote} -> ~/${a.dir}`
-    case "write-ignore": return `write ~/${a.dir}/.cbmignore`
-    case "exclude": return `add /.cbmignore to ~/${a.dir}/.git/info/exclude`
-    case "skip": return `skip ~/${a.dir}: ${a.reason}`
+    case "clone":
+      return `clone ${a.remote} -> ~/${a.dir}`
+    case "write-ignore":
+      return `write ~/${a.dir}/.cbmignore`
+    case "exclude":
+      return `add /.cbmignore to ~/${a.dir}/.git/info/exclude`
+    case "skip":
+      return `skip ~/${a.dir}: ${a.reason}`
   }
 }
 
@@ -204,10 +282,14 @@ const describe = (a: Action): string => {
 const printStatus = (m: Manifest): void => {
   const w = Math.max(...m.repos.map((r) => r.dir.length))
   console.log(`${"repo".padEnd(w)}  on disk  indexed  .cbmignore`)
+  const indexed = new Set(listProjects().values())
   for (const e of m.repos) {
     const s = inspect(e)
-    console.log(`${e.dir.padEnd(w)}  ${(s.present ? "yes" : "NO").padEnd(7)}`
-      + `  ${(s.indexed ? "yes" : "no").padEnd(7)}  ${s.ignore}`)
+    const isIndexed = s.present && indexed.has(realpathSync(s.root))
+    console.log(
+      `${e.dir.padEnd(w)}  ${(s.present ? "yes" : "NO").padEnd(7)}` +
+        `  ${(isIndexed ? "yes" : "no").padEnd(7)}  ${s.ignore}`,
+    )
   }
 }
 
@@ -260,12 +342,21 @@ if (import.meta.main) {
   const opts = new Program()
     .description("Manage the Mori repo manifest.")
     .option("--capture", "save each repo's local .cbmignore into dotfiles")
-    .option("--add <dir>", "add ~/<dir> to the manifest and save its .cbmignore")
+    .option(
+      "--add <dir>",
+      "add ~/<dir> to the manifest and save its .cbmignore",
+    )
     .option("--restore", "clone missing repos and restore .cbmignore files")
     .option("--clone", "with --restore, also clone missing checkouts")
     .option("--run", "apply --restore (default: print the plan)")
-    .parse().opts<{ capture?: boolean; add?: string; restore?: boolean
-      run?: boolean; clone?: boolean }>()
+    .parse()
+    .opts<{
+      capture?: boolean
+      add?: string
+      restore?: boolean
+      run?: boolean
+      clone?: boolean
+    }>()
   try {
     if (opts.add) add(opts.add)
     else if (opts.capture) capture(loadManifest())

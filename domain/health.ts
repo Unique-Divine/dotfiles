@@ -310,7 +310,11 @@ const DNS_QUERIES: Record<DnsQueryKey, { type: string; prefix: string }> = {
 }
 
 const DOH_TYPES: Record<string, number> = {
-  A: 1, NS: 2, MX: 15, TXT: 16, DS: 43,
+  A: 1,
+  NS: 2,
+  MX: 15,
+  TXT: 16,
+  DS: 43,
 }
 
 async function fetchJson<T>(url: string): Promise<T> {
@@ -352,10 +356,7 @@ async function queryDoh(name: string, type: string): Promise<string[]> {
     .map((answer) => answer.data)
 }
 
-async function lookupDns(
-  domain: string,
-  useDig: boolean,
-): Promise<DnsRecords> {
+async function lookupDns(domain: string, useDig: boolean): Promise<DnsRecords> {
   const query = useDig ? queryDig : queryDoh
   const keys = Object.keys(DNS_QUERIES) as DnsQueryKey[]
   const answers = await Promise.all(

@@ -92,28 +92,64 @@ interface Rule {
  * mcp-discord servers (https://github.com/Unique-Divine/jiyuu/issues/106).
  */
 export const RULES: Rule[] = [
-  { group: "TypeScript server (tsserver)", test: (p) => /tsserver\.js/.test(p.args) },
+  {
+    group: "TypeScript server (tsserver)",
+    test: (p) => /tsserver\.js/.test(p.args),
+  },
   {
     group: "Other language servers",
-    test: (p) => /language-server|-ls\b|lua-language|rust-analyzer|gopls|pyright/.test(p.args),
+    test: (p) =>
+      /language-server|-ls\b|lua-language|rust-analyzer|gopls|pyright/.test(
+        p.args,
+      ),
   },
   // Launchers first: claude/mcp-launch.ts takes the server name as an
   // argument, so a launcher for a server named mcp-discord would otherwise
   // count as a second Discord server beside its own child.
-  { group: "MCP launchers (mcp-launch.ts)", test: (p) => /mcp-launch\.ts\b/.test(p.args) },
-  { group: "Discord MCP (mcp-discord)", test: (p) => /mcp-discord\b/.test(p.args) },
+  {
+    group: "MCP launchers (mcp-launch.ts)",
+    test: (p) => /mcp-launch\.ts\b/.test(p.args),
+  },
+  {
+    group: "Discord MCP (mcp-discord)",
+    test: (p) => /mcp-discord\b/.test(p.args),
+  },
   { group: "Playwright MCP", test: (p) => /playwright-mcp/.test(p.args) },
-  { group: "Other MCP servers", test: (p) => /\bmcp[-_]|[-_]mcp\b|mcp-launch/.test(p.args) },
-  { group: "Codex sessions", test: (p) => p.comm === "codex" || /^codex\b/.test(p.args) },
-  { group: "Claude sessions", test: (p) => p.comm === "claude" || /^claude\b/.test(p.args) },
+  {
+    group: "Other MCP servers",
+    test: (p) => /\bmcp[-_]|[-_]mcp\b|mcp-launch/.test(p.args),
+  },
+  {
+    group: "Codex sessions",
+    test: (p) => p.comm === "codex" || /^codex\b/.test(p.args),
+  },
+  {
+    group: "Claude sessions",
+    test: (p) => p.comm === "claude" || /^claude\b/.test(p.args),
+  },
   {
     group: "Dev servers",
-    test: (p) => /\b(next|astro|vite|expo|webpack)\b.*\b(dev|start|serve)\b|firebase.*emulators/.test(p.args),
+    test: (p) =>
+      /\b(next|astro|vite|expo|webpack)\b.*\b(dev|start|serve)\b|firebase.*emulators/.test(
+        p.args,
+      ),
   },
-  { group: "Test runners", test: (p) => /\b(bun test|playwright test|vitest|jest)\b/.test(p.args) },
-  { group: "Browsers", test: (p) => /chrom(e|ium)|firefox|headless_shell/.test(p.args) },
-  { group: "Docker and containers", test: (p) => /dockerd|containerd|docker-proxy/.test(p.args) },
-  { group: "Databases", test: (p) => /postgres|redis-server|ollama/.test(p.args) },
+  {
+    group: "Test runners",
+    test: (p) => /\b(bun test|playwright test|vitest|jest)\b/.test(p.args),
+  },
+  {
+    group: "Browsers",
+    test: (p) => /chrom(e|ium)|firefox|headless_shell/.test(p.args),
+  },
+  {
+    group: "Docker and containers",
+    test: (p) => /dockerd|containerd|docker-proxy/.test(p.args),
+  },
+  {
+    group: "Databases",
+    test: (p) => /postgres|redis-server|ollama/.test(p.args),
+  },
 ]
 
 export function classify(p: Proc): string {
@@ -135,11 +171,14 @@ export function ownerOf(p: Proc, byPid: Map<number, Proc>): string {
 
 /** The ancestor app process that `ownerOf` names, with its PID. */
 export function ownerProc(
-  p: Proc, byPid: Map<number, Proc>,
+  p: Proc,
+  byPid: Map<number, Proc>,
 ): { name: string; proc: Proc } | undefined {
   let cur = byPid.get(p.ppid)
   for (let hops = 0; cur && hops < 32; hops++) {
-    const name = OWNER_COMMS.find((c) => cur!.comm === c || cur!.args.startsWith(`${c} `))
+    const name = OWNER_COMMS.find(
+      (c) => cur!.comm === c || cur!.args.startsWith(`${c} `),
+    )
     if (name) return { name, proc: cur }
     cur = byPid.get(cur.ppid)
   }
@@ -156,7 +195,15 @@ export function aggregate(procs: Proc[]): GroupRow[] {
     // Sessions are owners themselves; their parent is a shell or terminal.
     const owner = /sessions$/.test(group) ? "-" : ownerOf(p, byPid)
     const key = `${group}\u0000${owner}`
-    const row = rows.get(key) ?? { group, owner, count: 0, rssMb: 0, swapMb: 0, maxAgeHours: 0, pids: [] }
+    const row = rows.get(key) ?? {
+      group,
+      owner,
+      count: 0,
+      rssMb: 0,
+      swapMb: 0,
+      maxAgeHours: 0,
+      pids: [],
+    }
     row.count++
     row.rssMb += p.rssMb
     row.swapMb += p.swapMb
@@ -187,7 +234,11 @@ export function findings(procs: Proc[], mem: MemInfo): Finding[] {
     }
   }
   const dev = procs.filter((p) => classify(p) === "Dev servers")
-  if (dev.length) out.push({ level: "info", message: `${dev.length} dev server process(es): ${dev.map((p) => p.pid).join(", ")}` })
+  if (dev.length)
+    out.push({
+      level: "info",
+      message: `${dev.length} dev server process(es): ${dev.map((p) => p.pid).join(", ")}`,
+    })
   // Count per owning app process, not per parent: Claude starts each MCP
   // server through its own mcp-launch.ts wrapper, so duplicates under one
   // Claude session have different parents. Without an owner, fall back to
@@ -207,7 +258,10 @@ export function findings(procs: Proc[], mem: MemInfo): Finding[] {
     })
   }
   if (mem.totalMb && mem.availableMb / mem.totalMb < 0.15) {
-    out.push({ level: "warn", message: `Only ${mem.availableMb} MiB of ${mem.totalMb} MiB RAM available` })
+    out.push({
+      level: "warn",
+      message: `Only ${mem.availableMb} MiB of ${mem.totalMb} MiB RAM available`,
+    })
   }
   return out
 }
@@ -221,7 +275,10 @@ function readProcs(): Proc[] {
     try {
       const status = readFileSync(`/proc/${name}/status`, "utf8")
       const stat = parseStat(readFileSync(`/proc/${name}/stat`, "utf8"))
-      const args = readFileSync(`/proc/${name}/cmdline`, "utf8").split("\0").join(" ").trim()
+      const args = readFileSync(`/proc/${name}/cmdline`, "utf8")
+        .split("\0")
+        .join(" ")
+        .trim()
       const comm = status.match(/^Name:\s+(.+)$/m)?.[1] ?? ""
       procs.push({
         pid: Number(name),
@@ -280,7 +337,9 @@ function main(): void {
     `RAM: ${mem.totalMb - mem.availableMb} MiB used of ${mem.totalMb} MiB, ${mem.availableMb} MiB available. ` +
       `Swap: ${mem.swapUsedMb} of ${mem.swapTotalMb} MiB used.\n`,
   )
-  console.log(`${pad("Group", 30)} ${pad("Started by", 10)} ${pad("Count", 5)} ${pad("RAM MiB", 8)} ${pad("Swap MiB", 8)} Oldest`)
+  console.log(
+    `${pad("Group", 30)} ${pad("Started by", 10)} ${pad("Count", 5)} ${pad("RAM MiB", 8)} ${pad("Swap MiB", 8)} Oldest`,
+  )
   for (const r of rows) {
     console.log(
       `${pad(r.group, 30)} ${pad(r.owner, 10)} ${pad(String(r.count), 5)} ${pad(String(r.rssMb), 8)} ${pad(String(r.swapMb), 8)} ${Math.round(r.maxAgeHours)} h`,
@@ -288,7 +347,10 @@ function main(): void {
   }
   console.log("\nFindings:")
   if (!found.length) console.log("  none")
-  for (const f of found) console.log(`  ${f.level === "warn" ? "\x1b[33mwarn\x1b[0m" : "info"} ${f.message}`)
+  for (const f of found)
+    console.log(
+      `  ${f.level === "warn" ? "\x1b[33mwarn\x1b[0m" : "info"} ${f.message}`,
+    )
   console.log("\nListening TCP ports:")
   for (const p of ports) console.log(`  ${p}`)
   console.log("\nRead-only. Stop a process with: kill <PID>")

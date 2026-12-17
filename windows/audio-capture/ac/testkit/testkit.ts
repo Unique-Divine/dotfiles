@@ -5,14 +5,27 @@
  * Windows paths and binaries are never reachable: PATH holds only the stubs,
  * bun's folder, /usr/bin, and /bin.
  */
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs"
 import { tmpdir } from "node:os"
 import { dirname, join, resolve } from "node:path"
 
 export const CLI = resolve(import.meta.dir, "..", "cli.ts")
 const STUB = resolve(import.meta.dir, "stub-exe.ts")
 export const STUB_NAMES = [
-  "wslpath", "cmd.exe", "powershell.exe", "explorer.exe", "clip.exe", "fzf",
+  "wslpath",
+  "cmd.exe",
+  "powershell.exe",
+  "explorer.exe",
+  "clip.exe",
+  "fzf",
 ]
 
 export interface StubCall {
@@ -39,7 +52,11 @@ export interface FakeWindows {
   /** Appends events to the live log (or a rotated copy). */
   addLog: (events: object[], file?: string) => void
   calls: () => StubCall[]
-  run: (args: string[], env?: Record<string, string>, input?: string) => RunOutput
+  run: (
+    args: string[],
+    env?: Record<string, string>,
+    input?: string,
+  ) => RunOutput
   cleanup: () => void
 }
 
@@ -52,16 +69,24 @@ export const makeFakeWindows = (): FakeWindows => {
   const screenshots = join(profile, "Documents", "ShareX", "Screenshots")
   const stubDir = join(root, "stubs")
   const callLog = join(root, "calls.jsonl")
-  for (const dir of [logsDir, screenshots, stubDir]) mkdirSync(dir, { recursive: true })
+  for (const dir of [logsDir, screenshots, stubDir])
+    mkdirSync(dir, { recursive: true })
   for (const name of STUB_NAMES) {
     const path = join(stubDir, name)
-    writeFileSync(path,
-      `#!/bin/sh\nexec "${process.execPath}" "${STUB}" "${name}" "$@"\n`)
+    writeFileSync(
+      path,
+      `#!/bin/sh\nexec "${process.execPath}" "${STUB}" "${name}" "$@"\n`,
+    )
     chmodSync(path, 0o755)
   }
 
   const fake: FakeWindows = {
-    root, cDrive, profile, stateDir, logsDir, screenshots,
+    root,
+    cDrive,
+    profile,
+    stateDir,
+    logsDir,
+    screenshots,
     addRecording(month, name, bytes = 1000) {
       const path = join(screenshots, month, name)
       mkdirSync(dirname(path), { recursive: true })
@@ -71,11 +96,16 @@ export const makeFakeWindows = (): FakeWindows => {
     addLog(events, file = "audio-capture.jsonl") {
       const path = join(logsDir, file)
       const text = events.map((e) => JSON.stringify(e)).join("\n") + "\n"
-      writeFileSync(path, (existsSync(path) ? readFileSync(path, "utf8") : "") + text)
+      writeFileSync(
+        path,
+        (existsSync(path) ? readFileSync(path, "utf8") : "") + text,
+      )
     },
     calls() {
       if (!existsSync(callLog)) return []
-      return readFileSync(callLog, "utf8").trim().split("\n")
+      return readFileSync(callLog, "utf8")
+        .trim()
+        .split("\n")
         .filter((line) => line !== "")
         .map((line) => JSON.parse(line) as StubCall)
     },
@@ -84,7 +114,9 @@ export const makeFakeWindows = (): FakeWindows => {
         cmd: [process.execPath, CLI, ...args],
         cwd: root,
         env: {
-          PATH: [stubDir, dirname(process.execPath), "/usr/bin", "/bin"].join(":"),
+          PATH: [stubDir, dirname(process.execPath), "/usr/bin", "/bin"].join(
+            ":",
+          ),
           HOME: join(root, "home"),
           NO_COLOR: "1",
           // bun test runs in UTC; keep the CLI on the same clock.
@@ -122,30 +154,75 @@ export const sessionEvents = (opts: {
 }): object[] => {
   const base = { level: "info", session: opts.session }
   const events: object[] = [
-    { ...base, ts: iso(`${opts.started}.000`), event: "recording.start",
+    {
+      ...base,
+      ts: iso(`${opts.started}.000`),
+      event: "recording.start",
       msg: "recording started",
       dir: `C:\\Users\\test\\.audio-capture\\sessions\\${opts.session}`,
-      mic_policy: "follow Communications default", earlier_saves_running: 0 },
-    { ...base, ts: iso(`${opts.started}.050`), event: "segment.start",
-      kind: "system", segment: 1, device: "virtual-audio-capturer", at: 0.05 },
+      mic_policy: "follow Communications default",
+      earlier_saves_running: 0,
+    },
+    {
+      ...base,
+      ts: iso(`${opts.started}.050`),
+      event: "segment.start",
+      kind: "system",
+      segment: 1,
+      device: "virtual-audio-capturer",
+      at: 0.05,
+    },
   ]
-  opts.mics.forEach((device, i) => events.push({
-    ...base, ts: iso(`${opts.started}.400`), event: "segment.start",
-    kind: "mic", segment: i + 1, device, at: 0.4,
-  }))
-  events.push({ ...base, ts: iso(`${opts.started}.900`), event: "recording.stop",
-    msg: "recording stopped; saving", stop_at: opts.seconds + 0.4 })
-  events.push({ ...base, ts: iso(`${opts.started}.950`), event: "mix.segment",
-    kind: "system", file: "system-01.pcm", device: "virtual-audio-capturer",
-    start: 0.4, media_seconds: opts.seconds })
-  opts.mics.forEach((device, i) => events.push({
-    ...base, ts: iso(`${opts.started}.950`), event: "mix.segment", kind: "mic",
-    file: `mic-0${i + 1}.pcm`, device, start: 0.6, media_seconds: opts.seconds,
-  }))
-  events.push({ ...base, ts: iso(`${opts.started}.990`), event: "mix.done",
-    msg: `saved ${opts.output} (${opts.seconds.toFixed(1)} s, expected ` +
+  opts.mics.forEach((device, i) =>
+    events.push({
+      ...base,
+      ts: iso(`${opts.started}.400`),
+      event: "segment.start",
+      kind: "mic",
+      segment: i + 1,
+      device,
+      at: 0.4,
+    }),
+  )
+  events.push({
+    ...base,
+    ts: iso(`${opts.started}.900`),
+    event: "recording.stop",
+    msg: "recording stopped; saving",
+    stop_at: opts.seconds + 0.4,
+  })
+  events.push({
+    ...base,
+    ts: iso(`${opts.started}.950`),
+    event: "mix.segment",
+    kind: "system",
+    file: "system-01.pcm",
+    device: "virtual-audio-capturer",
+    start: 0.4,
+    media_seconds: opts.seconds,
+  })
+  opts.mics.forEach((device, i) =>
+    events.push({
+      ...base,
+      ts: iso(`${opts.started}.950`),
+      event: "mix.segment",
+      kind: "mic",
+      file: `mic-0${i + 1}.pcm`,
+      device,
+      start: 0.6,
+      media_seconds: opts.seconds,
+    }),
+  )
+  events.push({
+    ...base,
+    ts: iso(`${opts.started}.990`),
+    event: "mix.done",
+    msg:
+      `saved ${opts.output} (${opts.seconds.toFixed(1)} s, expected ` +
       `${opts.seconds.toFixed(1)} s, ${opts.mics.length + 1} segments, mixed in 0.3 s)`,
-    ok: true, output: opts.output })
+    ok: true,
+    output: opts.output,
+  })
   return events
 }
 
@@ -167,26 +244,37 @@ export const standardFixture = (fake: FakeWindows): void => {
   fake.addRecording("2026-11", "notes.txt")
   fake.addRecording("2026-11", "26-11-18__113708.png")
   fake.addRecording("misc", "26-11-01__000000-audio.mp3")
-  fake.addLog(sessionEvents({
-    session: "20261030-090000-001", started: "2026-10-30T09:00:00",
-    output: winRecording("2026-10", "26-10-30__090000-audio.mp3"),
-    seconds: 3725, mics: ["Yeti", "Laptop Mic"],
-  }), "audio-capture.1.jsonl")
+  fake.addLog(
+    sessionEvents({
+      session: "20261030-090000-001",
+      started: "2026-10-30T09:00:00",
+      output: winRecording("2026-10", "26-10-30__090000-audio.mp3"),
+      seconds: 3725,
+      mics: ["Yeti", "Laptop Mic"],
+    }),
+    "audio-capture.1.jsonl",
+  )
   fake.addLog([
     ...sessionEvents({
-      session: "20261118-113708-869", started: "2026-11-18T11:37:08",
+      session: "20261118-113708-869",
+      started: "2026-11-18T11:37:08",
       output: winRecording("2026-11", "26-11-18__113708-audio.mp3"),
-      seconds: 6.1, mics: ["Headset"],
+      seconds: 6.1,
+      mics: ["Headset"],
     }),
     ...sessionEvents({
-      session: "20261118-113755-100", started: "2026-11-18T11:37:55",
+      session: "20261118-113755-100",
+      started: "2026-11-18T11:37:55",
       output: winRecording("2026-11", "26-11-18__113755-audio.mp3"),
-      seconds: 2, mics: [],
+      seconds: 2,
+      mics: [],
     }),
     ...sessionEvents({
-      session: "20261118-215216-052", started: "2026-11-18T21:52:16",
+      session: "20261118-215216-052",
+      started: "2026-11-18T21:52:16",
       output: winRecording("2026-11", "26-11-18__215216-audio.mp3"),
-      seconds: 4.6, mics: ["Headset"],
+      seconds: 4.6,
+      mics: ["Headset"],
     }),
   ])
 }

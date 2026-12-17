@@ -6,6 +6,7 @@
  * writes it from scratch.
  */
 import { existsSync, readFileSync } from "node:fs"
+
 import type { RecordingDetail } from "./recordings"
 import { writeFileAtomic } from "./sidecar"
 
@@ -64,7 +65,10 @@ export interface IndexPlan {
  * rebuild; the counts say what changed. Unparsable old lines count as
  * removed.
  */
-export const planIndex = (existing: string | null, entries: IndexEntry[]): IndexPlan => {
+export const planIndex = (
+  existing: string | null,
+  entries: IndexEntry[],
+): IndexPlan => {
   const old = new Map<string, string>()
   let unreadable = 0
   for (const line of (existing ?? "").split("\n")) {
@@ -77,7 +81,13 @@ export const planIndex = (existing: string | null, entries: IndexEntry[]): Index
       unreadable++
     }
   }
-  const plan: IndexPlan = { text: "", added: 0, updated: 0, removed: unreadable, unchanged: 0 }
+  const plan: IndexPlan = {
+    text: "",
+    added: 0,
+    updated: 0,
+    removed: unreadable,
+    unchanged: 0,
+  }
   const lines: string[] = []
   for (const entry of entries) {
     const line = JSON.stringify(entry)
