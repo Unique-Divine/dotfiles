@@ -284,16 +284,10 @@ describe("reindex executable selection", () => {
     )
   }
 
-  test.each([
-    [["codebase-memory-mcp", "mori"], "mori"],
-    [["codebase-memory-mcp"], "codebase-memory-mcp"],
-  ] as const)(
-    "uses the expected executable with %j",
-    async (binaries, want) => {
-      const box = sandbox([...binaries])
-      await expectPlan(box, join(box.root, "bin", want))
-    },
-  )
+  test("uses Mori when both executables are present", async () => {
+    const box = sandbox(["codebase-memory-mcp", "mori"])
+    await expectPlan(box, join(box.root, "bin", "mori"))
+  })
 
   test.each([true, false])(
     "ignores an inactive shim with mise on PATH = %s",
@@ -301,15 +295,21 @@ describe("reindex executable selection", () => {
       const box = sandbox(["codebase-memory-mcp"])
       const path = join(box.root, "bin")
       const mise = join(miseOnPath ? path : box.root, "mise")
-      writeFileSync(mise, "#!/bin/sh\nexit 1\n")
-      chmodSync(mise, 0o755)
+      writeFileSync(mise, "#!/bin/sh\nexit 1\n", { mode: 0o755 })
       symlinkSync(mise, join(path, "mori"))
-      await expectPlan(box, join(path, "codebase-memory-mcp"))
+      const run = Bun.spawn([...box.argv, "--plan"], {
+        env: { ...box.env(0), PATH: path },
+        stdout: "pipe",
+      })
+      expect(await run.exited).toBe(0)
+      expect(await new Response(run.stdout).text()).toBe(
+        "Mori is not installed; skipping\n",
+      )
     },
   )
 
   test("keeps searching for Mori after rejecting an inactive shim", async () => {
-    const box = sandbox(["codebase-memory-mcp"])
+    const box = sandbox([])
     const shims = join(box.root, "shims")
     const bin = join(box.root, "bin")
     const mise = join(box.root, "mise")

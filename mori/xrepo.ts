@@ -1,28 +1,27 @@
 /**
- * Cross-repo map: collect the links between the Codebase Memory projects and
+ * Cross-repo map: collect the links between the Mori projects and
  * serve them as one page.
  *
- * Codebase Memory links repos only through service calls it can match
+ * Mori links repos only through service calls it can match
  * (CROSS_* edges), which misses most of how these repos depend on each
  * other. This adds the links each repo already declares:
  *
  * - code imports of another repo's Go module, npm package, or Rust crate;
- * - CROSS_* edges from the Codebase Memory graph;
+ * - CROSS_* edges from the Mori graph;
  * - Markdown references to another repo's files (`~/repo/...`, GitHub URLs).
  *
- * Usage: bun run cbm/xrepo.ts [--json] [--serve [port]]
+ * Usage: bun run mori/xrepo.ts [--json] [--serve [port]]
  *
- * Projects come from the Codebase Memory store
- * (`~/.cache/codebase-memory-mcp`). Every read is local and read-only.
+ * Projects come from the configured Mori store. Every read is local and read-only.
  */
 import { Database } from "bun:sqlite"
 import { spawnSync } from "node:child_process"
-import { existsSync, readdirSync, readFileSync } from "node:fs"
+import { existsSync, readFileSync } from "node:fs"
 import { homedir } from "node:os"
 import { basename, dirname, join, posix } from "node:path"
 import { Command as Program } from "commander"
 
-import { manifestDirs } from "./repos"
+import { listProjects, manifestDirs, moriCacheDir } from "./repos"
 
 export type LinkKind =
   | "go-import"
@@ -181,7 +180,7 @@ export const refCandidates = (link: Pick<Link, "toPath" | "via">): string[] => {
 }
 
 /**
- * Codebase Memory matches a full URL to a server by host alone and then
+ * Mori matches a full URL to a server by host alone and then
  * picks an arbitrary symbol (often a one-letter minified name) as the
  * target. A bare "/" or a channel with no route says nothing either. A
  * route path matched to a named handler is a real link.
@@ -195,7 +194,7 @@ export const isWeakCbmMatch = (
   targetFunction.length <= 1
 
 /**
- * Codebase Memory records a cross-repo call in both projects. Keep one per
+ * Mori records a cross-repo call in both projects. Keep one per
  * pair and URL, preferring the record whose source is the caller.
  */
 export const dedupeCbm = (rows: (Link & { caller: boolean })[]): Link[] => {
@@ -213,12 +212,6 @@ export const dedupeCbm = (rows: (Link & { caller: boolean })[]): Link[] => {
 }
 
 // --------------------------------------------------------------- discovery
-
-const cacheDir = (): string =>
-  join(
-    process.env.XDG_CACHE_HOME || join(homedir(), ".cache"),
-    "codebase-memory-mcp",
-  )
 
 const rg = (args: string[], cwd: string): string[] => {
   const r = spawnSync("rg", args, {
@@ -244,26 +237,6 @@ const indexedArgs = (repo: Repo): string[] => [
     : []),
   ...globArgs(repo.skipGlobs),
 ]
-
-export const listProjects = (dir = cacheDir()): Map<string, string> => {
-  const projects = new Map<string, string>()
-  for (const file of readdirSync(dir)) {
-    if (!/^[^_].*\.db$/.test(file) || file === "activity.db") continue
-    const db = new Database(join(dir, file), { readonly: true })
-    try {
-      const rows = db.query("SELECT name, root_path FROM projects").all() as {
-        name: string
-        root_path: string
-      }[]
-      for (const r of rows) projects.set(r.name, r.root_path)
-    } catch {
-      // Not a project store.
-    } finally {
-      db.close()
-    }
-  }
-  return projects
-}
 
 const submodulePaths = (root: string): string[] => {
   const path = join(root, ".gitmodules")
@@ -521,7 +494,7 @@ export const docLinks = (repos: Repo[]): Link[] => {
   )
 }
 
-export const cbmLinks = (repos: Repo[], dir = cacheDir()): Link[] => {
+export const cbmLinks = (repos: Repo[], dir = moriCacheDir()): Link[] => {
   const byProject = new Map(repos.map((r) => [r.project, r.name]))
   const rows: (Link & { caller: boolean })[] = []
   for (const repo of repos) {
@@ -569,21 +542,22 @@ export const cbmLinks = (repos: Repo[], dir = cacheDir()): Link[] => {
 }
 
 /**
- * Map the repos in the manifest (cbm/repos.json). Codebase Memory also
+ * Map the repos in the manifest (mori/repos.json). Mori also
  * indexes any folder a session starts in, such as worktrees; those are
  * copies of a manifest repo, not repos of their own.
  */
 export const buildMap = (): CrossRepoMap => {
   const home = homedir()
+  const cache = moriCacheDir(home)
   const wanted = new Set(manifestDirs().map((d) => join(home, d)))
   const projects = new Map(
-    [...listProjects()].filter(([, root]) => wanted.has(root)),
+    [...listProjects(cache)].filter(([, root]) => wanted.has(root)),
   )
   const repos = loadRepos(projects)
   return {
     generatedAt: new Date().toISOString(),
     repos: repos.map(({ skipGlobs: _, ...r }) => r),
-    links: [...importLinks(repos), ...cbmLinks(repos), ...docLinks(repos)],
+    links: [...importLinks(repos), ...cbmLinks(repos, cache), ...docLinks(repos)],
   }
 }
 
@@ -614,7 +588,7 @@ const serve = (port: number): void => {
 
 if (import.meta.main) {
   const program = new Program()
-    .description("Map links between Codebase Memory projects.")
+    .description("Map links between Mori projects.")
     .option("--json", "print the map as JSON")
     .option("--serve [port]", "serve the map page (default port 9750)")
     .parse()
