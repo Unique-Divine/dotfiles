@@ -48,10 +48,12 @@ herdr_native:
   - 'herdr/scripts/package_windows_conpty.ps1'
   - 'herdr/scripts/test_build_provenance.py'
   - '.github/workflows/herdr-native-build.yml'
+  - '.github/actions/herdr-zig-cache/**'
   - '.github/filters.yml'
   - '.github/workflows/ci.yml'
 herdr_test:
   - 'herdr/**'
+  - '.github/actions/herdr-zig-cache/**'
   - '.github/filters.yml'
   - '.github/workflows/ci.yml'
 herdr_tmux:
@@ -61,11 +63,6 @@ herdr_tmux:
   - 'herdr-tmux/.cargo/**'
   - 'herdr-tmux/{README.md,LICENSE,CHANGELOG.md,RELEASING.md,herdr-plugin.toml,justfile}'
   - '.github/workflows/herdr-tmux-{package,release}.yml'
-  - '.github/filters.yml'
-  - '.github/workflows/ci.yml'
-windows_setup:
-  - 'windows/known-folders/**'
-  - 'windows/terminal-profile/**'
   - '.github/filters.yml'
   - '.github/workflows/ci.yml'
 cross_hub:
