@@ -484,6 +484,7 @@ test("macOS build setup installs only missing or mismatched pinned tools", async
   const ninjaSpec = `aqua:ninja-build/ninja@${envPins.HERDR_NINJA_VERSION}`
   expect(install.if).toContain("steps.macos-tools.outputs.install_args != ''")
   expect(install.with.install_args).toBe("${{ steps.macos-tools.outputs.install_args }}")
+  expect(install.with.working_directory).toBe("${{ runner.temp }}")
 
   const bin = await mkdtemp(join(tmpdir(), "herdr-macos-build-tools-"))
   const fallback = join(bin, "prebuilt")
@@ -497,12 +498,13 @@ test("macOS build setup installs only missing or mismatched pinned tools", async
       [join(bin, "cmake"), 'printf "cmake version %s\\n" "$SYSTEM_CMAKE"'],
       [join(bin, "ninja"), 'printf "%s\\n" "$SYSTEM_NINJA"'],
       [join(fallback, "cmake"), 'printf "cmake version %s\\n" "$PREBUILT_CMAKE"'],
-      [join(bin, "mise"), 'test "${MISE_FAIL:-0}" = 0 || exit 99; printf "%s/%s\\n" "$FALLBACK" "$2"'],
+      [join(bin, "mise"), 'test "${MISE_FAIL:-0}" = 0 || exit 99; shift 2; printf "%s/%s\\n" "$FALLBACK" "$2"'],
     ] as const) {
       await writeFile(path, `#!/bin/sh\n${script}\n`, { mode: 0o755 })
     }
     const env = {
       PATH: bin,
+      RUNNER_TEMP: bin,
       HERDR_CMAKE_VERSION: envPins.HERDR_CMAKE_VERSION,
       HERDR_NINJA_VERSION: envPins.HERDR_NINJA_VERSION,
       SYSTEM_CMAKE: envPins.HERDR_CMAKE_VERSION,

@@ -93,6 +93,8 @@ jobs:
         uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5
         with:
           version: '2026.11.5'
+          # CI pins are independent of the workstation mise lockfile.
+          working_directory: ${{ runner.temp }}
           install_args: ${{ steps.macos-tools.outputs.install_args }}
           cache: false
           export_path: false
@@ -107,7 +109,7 @@ jobs:
             local tool="$1" spec="$2" executable dir
             case " $INSTALL_ARGS " in
               *" $spec "*)
-                executable="$(mise which "$tool" --tool "$spec")"
+                executable="$(mise --cd "$RUNNER_TEMP" which "$tool" --tool "$spec")"
                 dir="$(dirname "$executable")"
                 export PATH="$dir:$PATH"
                 echo "$dir" >> "$GITHUB_PATH"
