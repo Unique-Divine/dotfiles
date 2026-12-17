@@ -36,10 +36,10 @@ Zsh completion is present. `just sync` writes the completion function to
 ## Shell operations
 
 Rust owns argument parsing, validation, help, plugin discovery, and ordinary
-process execution. File `zsh/ud/shell.sh` retains operations that depend on the
+process execution. File `linux/zsh/ud/shell.sh` retains operations that depend on the
 personal shell setup or WSL:
 
-- personal shortcuts from `zsh/quick.sh`
+- personal shortcuts from `linux/zsh/quick.sh`
 - Docker Desktop and Docker Compose operations
 - local Nibiru mnemonic import, which reads the mnemonic on stdin
 - the published `nibiru` installer through Bun
