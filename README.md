@@ -290,15 +290,12 @@ does not write: it checks required commands, Mason packages, and Codex,
 Cursor CLI, or skills-sync drift with a nonzero exit status. Mason package
 installation remains an explicit action.
 
-`just sync` also starts `just cbm-reindex` in the background. It reindexes
-the [Mori](https://github.com/Unique-Divine/jiyuu/tree/main/mori) code
-graphs for Boku and the repos it links to, then reruns cross-repo linking,
-Boku last. The MCP server refreshes only the repo of the active session, and
-every refresh drops a project's cross-repo links. A run takes about 4.5
-minutes, holds a lock so only one runs at a time, and writes its log and
-result to `~/.cache/cbm-reindex/`. `just cbm-status` prints the last result;
-`just cbm-reindex` runs one in the foreground, and `--plan` prints the
-commands instead.
+`just sync` starts `just mori-reindex` in the background for an accepted
+[Mori](https://github.com/Unique-Divine/jiyuu/tree/main/mori) setup. Sync
+refreshes inactive repos using the clients' saved targets. For an explicit
+foreground reindex and cross-repo link pass, run `just mori-reindex`, or add
+`--plan` to preview it. Runs share a lock and keep their log and result in
+`~/.cache/cbm-reindex/`. Run `just mori-status` to see the last result.
 
 Global Bun CLI packages are declared in
 [`bun/global/package.json`](bun/global/package.json), with transitive versions

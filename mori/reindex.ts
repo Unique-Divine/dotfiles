@@ -8,7 +8,7 @@
  * `aborted_previous_preserved` when files change during the run; those runs
  * are retried.
  *
- * Usage: bun run cbm/reindex.ts [--run | --background | --status]
+ * Usage: bun run mori/reindex.ts [--run | --background | --status]
  *   [--repos a,b] [--no-link]
  *
  * Runs keep a lock, `status.json`, and (for --background) `last.log` in
@@ -33,7 +33,7 @@ import { Command as Program } from "commander"
 
 import { manifestDirs } from "./repos"
 
-/** Repos to index, from the manifest that `cbm/repos.ts` manages. */
+/** Repos to index, from the manifest that `mori/repos.ts` manages. */
 export const defaultRepos = manifestDirs()
 
 export interface Command {
@@ -209,7 +209,7 @@ export async function execute(
   return [...failed]
 }
 
-/** Where runs keep their lock, status, and log. */
+/** Keep the same lock across upgrades from the old recipe. */
 export function stateDir(env: Record<string, string | undefined>): string {
   return join(
     env.XDG_CACHE_HOME || join(env.HOME || homedir(), ".cache"),
@@ -293,11 +293,11 @@ export async function runPlan(
     })
     status.exitCode = failed.length > 0 ? 1 : 0
     if (failed.length > 0) {
-      opts.log(`cbm-reindex failed for: ${failed.join(", ")}`)
+      opts.log(`mori-reindex failed for: ${failed.join(", ")}`)
     }
   } catch (err) {
     status.exitCode = 1
-    opts.log(`cbm-reindex crashed: ${err}`)
+    opts.log(`mori-reindex crashed: ${err}`)
   } finally {
     status.ended = now()
     writeStatus(dir, status)
@@ -379,7 +379,7 @@ export function formatStatus(
   status: Status | undefined,
   running: boolean,
 ): string {
-  if (!status) return "cbm-reindex has not run yet"
+  if (!status) return "mori-reindex has not run yet"
   const state =
     status.ended === null
       ? running
@@ -387,7 +387,7 @@ export function formatStatus(
         : "interrupted"
       : `exit ${status.exitCode}`
   const lines = [
-    `cbm-reindex ${state}: started ${status.started}` +
+    `mori-reindex ${state}: started ${status.started}` +
       (status.ended ? `, ended ${status.ended}` : ""),
   ]
   for (const [repo, result] of Object.entries(status.repos)) {
@@ -440,7 +440,7 @@ function findGraphExecutable(name: string): string | null {
 
 export function createProgram(): Program {
   return new Program()
-    .name("cbm-reindex")
+    .name("mori-reindex")
     .description(
       "Reindex Mori code graph projects, then rerun cross-repo linking.",
     )
@@ -461,9 +461,7 @@ export function createProgram(): Program {
         console.log(formatStatus(readStatus(dir), isLocked(dir)))
         return
       }
-      const bin =
-        findGraphExecutable("mori") ??
-        findGraphExecutable("codebase-memory-mcp")
+      const bin = findGraphExecutable("mori")
       if (!bin) {
         console.log("Mori is not installed; skipping")
         return
@@ -500,7 +498,7 @@ export function createProgram(): Program {
         const code = await proc.exited
         if (code === busyCode) {
           const pid = readStatus(dir)?.pid ?? "unknown"
-          console.log(`cbm-reindex is already running (pid ${pid})`)
+          console.log(`mori-reindex is already running (pid ${pid})`)
           process.exitCode = 2
         } else {
           process.exitCode = code
@@ -519,9 +517,9 @@ export function createProgram(): Program {
         const launch = launchBackground(dir, argv)
         console.log(
           launch.started
-            ? `cbm-reindex started in the background (pid ${launch.pid}); ` +
-                `log ${launch.log}, result: just cbm-status`
-            : `cbm-reindex is already running (pid ${launch.pid})`,
+            ? `mori-reindex started in the background (pid ${launch.pid}); ` +
+                `log ${launch.log}, result: just mori-status`
+            : `mori-reindex is already running (pid ${launch.pid})`,
         )
         return
       }

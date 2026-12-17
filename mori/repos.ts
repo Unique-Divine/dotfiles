@@ -1,36 +1,40 @@
 /**
- * The Codebase Memory repo manifest: the minimum set of checkouts under ~
+ * The Mori repo manifest: the minimum set of checkouts under ~
  * to index on every machine where they are present, where each comes from,
- * and its personal `.cbmignore`. Codebase Memory's auto-index still adds any
+ * and its personal `.cbmignore`. Mori's auto-index still adds any
  * other folder a session starts in.
  *
  * `.cbmignore` files are local (each repo lists them in .git/info/exclude),
- * so a new machine has none. This keeps a copy of each in `cbm/repos/` and
+ * so a new machine has none. This keeps a copy of each in `mori/repos/` and
  * restores them, so a second machine indexes the same projects the same way.
  *
- * Usage: bun run cbm/repos.ts [--capture] [--add <dir>]
+ * Usage: bun run mori/repos.ts [--capture] [--add <dir>]
  *   [--restore [--clone] [--run]]
  *
  * With no flag it prints each repo's status. `--restore` prints the plan
  * (write `.cbmignore`, exclude it from Git; with `--clone`, also clone
  * missing checkouts) and applies it only with `--run`. Index afterwards with
- * `just cbm-reindex`, which skips repos that aren't on this machine.
+ * `just mori-reindex`, which skips repos that aren't on this machine.
  */
+import { Database } from "bun:sqlite"
 import { spawnSync } from "node:child_process"
 import {
   appendFileSync,
   copyFileSync,
   existsSync,
   mkdirSync,
+  readdirSync,
   readFileSync,
+  realpathSync,
+  statSync,
   writeFileSync,
 } from "node:fs"
 import { homedir } from "node:os"
-import { dirname, join } from "node:path"
+import { basename, dirname, join } from "node:path"
 import { Command as Program } from "commander"
 
 export interface RepoEntry {
-  /** Directory under ~. Also the Codebase Memory project's last segment. */
+  /** Directory under ~. Also the Mori project's last segment. */
   dir: string
   /** Clone URL; absent for folders that are not Git checkouts. */
   remote?: string
@@ -67,9 +71,6 @@ export const savedIgnoreDir = join(import.meta.dir, "repos")
 
 export const savedIgnorePath = (dir: string, base = savedIgnoreDir): string =>
   join(base, `${dir}.cbmignore`)
-
-export const projectName = (home: string, dir: string): string =>
-  join(home, dir).replace(/^\//, "").replace(/[/.]/g, "-")
 
 export const parseManifest = (text: string): Manifest => {
   const raw = JSON.parse(text)
@@ -189,11 +190,48 @@ const excludeFile = (root: string): string =>
 const isExcluded = (root: string): boolean =>
   /^\/?\.cbmignore$/m.test(read(excludeFile(root)) ?? "")
 
-const cacheDir = (): string =>
-  join(
-    process.env.XDG_CACHE_HOME || join(homedir(), ".cache"),
-    "codebase-memory-mcp",
-  )
+/** Read the graph selected by the workstation's Mori setup. */
+export function moriCacheDir(home = homedir(), env = process.env): string {
+  const override = env.CBM_CACHE_DIR || env.MORI_CACHE_DIR
+  if (override) return override
+
+  const mise = spawnSync("mise", ["which", "mori"], { encoding: "utf8", env })
+  const bin = mise.stdout?.trim()
+  if (mise.status === 0 && bin) {
+    const version = basename(dirname(bin)).replaceAll(".", "")
+    const state = join(home, ".cache", `mori-${version}`)
+    const cache = join(state, "cache")
+    if (
+      statSync(join(state, "accepted"), { throwIfNoEntry: false })?.isFile() &&
+      statSync(cache, { throwIfNoEntry: false })?.isDirectory() &&
+      statSync(join(state, "runtime"), { throwIfNoEntry: false })?.isDirectory()
+    ) {
+      return cache
+    }
+  }
+  return join(env.XDG_CACHE_HOME || join(home, ".cache"), "codebase-memory-mcp")
+}
+
+export const listProjects = (dir = moriCacheDir()): Map<string, string> => {
+  const projects = new Map<string, string>()
+  if (!existsSync(dir)) return projects
+  for (const file of readdirSync(dir)) {
+    if (!/^[^_].*\.db$/.test(file) || file === "activity.db") continue
+    const db = new Database(join(dir, file), { readonly: true })
+    try {
+      const rows = db.query("SELECT name, root_path FROM projects").all() as {
+        name: string
+        root_path: string
+      }[]
+      for (const r of rows) projects.set(r.name, r.root_path)
+    } catch {
+      // Not a project store.
+    } finally {
+      db.close()
+    }
+  }
+  return projects
+}
 
 export const inspect = (e: RepoEntry, home = homedir()) => {
   const root = join(home, e.dir)
@@ -210,7 +248,6 @@ export const inspect = (e: RepoEntry, home = homedir()) => {
     isGit,
     ignore,
     excluded: isGit && isExcluded(root),
-    indexed: existsSync(join(cacheDir(), `${projectName(home, e.dir)}.db`)),
   }
 }
 
@@ -250,11 +287,13 @@ const describe = (a: Action): string => {
 const printStatus = (m: Manifest): void => {
   const w = Math.max(...m.repos.map((r) => r.dir.length))
   console.log(`${"repo".padEnd(w)}  on disk  indexed  .cbmignore`)
+  const indexed = new Set(listProjects().values())
   for (const e of m.repos) {
     const s = inspect(e)
+    const isIndexed = s.present && indexed.has(realpathSync(s.root))
     console.log(
       `${e.dir.padEnd(w)}  ${(s.present ? "yes" : "NO").padEnd(7)}` +
-        `  ${(s.indexed ? "yes" : "no").padEnd(7)}  ${s.ignore}`,
+        `  ${(isIndexed ? "yes" : "no").padEnd(7)}  ${s.ignore}`,
     )
   }
 }
@@ -301,12 +340,12 @@ const restore = (m: Manifest, run: boolean, clone: boolean): void => {
     if (run) apply(a, home)
   }
   if (!run) console.log("\ndry run: pass --run to apply")
-  else console.log("\nnext: just cbm-reindex")
+  else console.log("\nnext: just mori-reindex")
 }
 
 if (import.meta.main) {
   const opts = new Program()
-    .description("Manage the Codebase Memory repo manifest.")
+    .description("Manage the Mori repo manifest.")
     .option("--capture", "save each repo's local .cbmignore into dotfiles")
     .option(
       "--add <dir>",
