@@ -335,7 +335,7 @@ test("native release checks prepare all five assets while only tag pushes publis
     await readFile(".github/workflows/herdr-native-build.yml", "utf8"),
   ) as any
   expect(workflow.on.pull_request).toBeNull()
-  expect(workflow.on.workflow_dispatch).toBeNull()
+  expect(workflow.on.workflow_dispatch.inputs.suite.default).toBe("full")
   expect(native.on.workflow_call.inputs.source_sha.required).toBe(true)
   expect(native.on.workflow_call.inputs.release_tag.required).toBe(true)
   expect(Object.keys(native.on)).toEqual(["workflow_call"])
@@ -359,9 +359,11 @@ test("native release checks prepare all five assets while only tag pushes publis
   expect(workflow.jobs.build.with).toEqual({
     source_sha: "${{ needs.validate.outputs.source_sha }}",
     release_tag: "${{ needs.validate.outputs.tag }}",
+    platforms: "${{ needs.changes.outputs.platforms }}",
   })
   expect(workflow.jobs.build.secrets).toBeUndefined()
-  expect(workflow.jobs.prepare.needs).toEqual(["validate", "build"])
+  expect(workflow.jobs.prepare.needs).toEqual(["changes", "validate", "build"])
+  expect(workflow.jobs.prepare.if).toBe("needs.changes.outputs.prepare == 'true'")
   expect(workflow.jobs.publish.needs).toEqual([
     "changes",
     "validate",
@@ -380,9 +382,14 @@ test("native release checks prepare all five assets while only tag pushes publis
   for (const step of publication) {
     expect(step.if).toBe("needs.changes.outputs.publish == 'true'")
   }
-  expect(
-    native.jobs.build.strategy.matrix.include.map((item: any) => item.asset),
-  ).toEqual(ASSETS)
+  const matrixOutput = join(await temp(), "matrix")
+  const selection = Bun.spawnSync(
+    ["bash", "-c", native.jobs.targets.steps[0].run],
+    { env: { ...process.env, PLATFORMS: "all", GITHUB_OUTPUT: matrixOutput } },
+  )
+  expect(selection.exitCode, selection.stderr.toString()).toBe(0)
+  const matrix = JSON.parse((await readFile(matrixOutput, "utf8")).slice("matrix=".length))
+  expect(matrix.include.map((item: { asset: string }) => item.asset)).toEqual(ASSETS)
   expect(workflow.permissions.contents).toBe("read")
   expect(workflow.jobs.publish.permissions.contents).toBe("write")
   for (const name of ["validate", "prepare"]) {

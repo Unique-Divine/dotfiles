@@ -2,6 +2,9 @@ name: Herdr native build
 on:
   workflow_call:
     inputs:
+      platforms:
+        type: string
+        default: all
       source_sha:
         required: true
         type: string
@@ -11,26 +14,37 @@ on:
 permissions:
   contents: read
 jobs:
+  targets:
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.select.outputs.matrix }}
+    steps:
+      - id: select
+        name: Select native targets
+        env:
+          PLATFORMS: ${{ inputs.platforms }}
+        run: |
+          set -euo pipefail
+          case "$PLATFORMS" in all|linux|non-linux) ;; *) exit 1 ;; esac
+          matrix="$(jq -c --arg scope "$PLATFORMS" '{
+            include: map(select($scope == "all" or
+              ((.target | contains("-linux-")) == ($scope == "linux"))))
+          }' <<'TARGETS'
+          [
+            {"target":"x86_64-unknown-linux-musl","runner":"ubuntu-24.04","asset":"herdr-linux-x86_64"},
+            {"target":"aarch64-unknown-linux-musl","runner":"ubuntu-24.04-arm","asset":"herdr-linux-aarch64"},
+            {"target":"x86_64-apple-darwin","runner":"macos-15-intel","asset":"herdr-macos-x86_64"},
+            {"target":"aarch64-apple-darwin","runner":"macos-latest","asset":"herdr-macos-aarch64"},
+            {"target":"x86_64-pc-windows-msvc","runner":"windows-2022","asset":"herdr-windows-x86_64.zip"}
+          ]
+          TARGETS
+          )"
+          echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
   build:
+    needs: targets
     strategy:
       fail-fast: false
-      matrix:
-        include:
-          - target: x86_64-unknown-linux-musl
-            runner: ubuntu-24.04
-            asset: herdr-linux-x86_64
-          - target: aarch64-unknown-linux-musl
-            runner: ubuntu-24.04-arm
-            asset: herdr-linux-aarch64
-          - target: x86_64-apple-darwin
-            runner: macos-15-intel
-            asset: herdr-macos-x86_64
-          - target: aarch64-apple-darwin
-            runner: macos-latest
-            asset: herdr-macos-aarch64
-          - target: x86_64-pc-windows-msvc
-            runner: windows-2022
-            asset: herdr-windows-x86_64.zip
+      matrix: ${{ fromJSON(needs.targets.outputs.matrix) }}
     runs-on: ${{ matrix.runner }}
     defaults:
       run:
@@ -58,19 +72,46 @@ jobs:
           sudo apt-get install -y cmake ninja-build musl-tools
       - name: macOS build tools
         if: runner.os == 'macOS'
-        run: HOMEBREW_NO_AUTO_UPDATE=1 brew install cmake ninja
+        run: |
+          set -euo pipefail
+          missing=()
+          if ! command -v cmake >/dev/null; then
+            missing+=(cmake)
+          else
+            version="$(cmake --version | awk 'NR == 1 {print $3}')"
+            IFS=. read -r major minor _ <<< "$version"
+            if (( major < 3 || (major == 3 && minor < 19) )); then
+              missing+=(cmake)
+            fi
+          fi
+          command -v ninja >/dev/null || missing+=(ninja)
+          if (( ${#missing[@]} )); then
+            HOMEBREW_NO_AUTO_UPDATE=1 brew install "${missing[@]}"
+          fi
+          cmake --version
+          ninja --version
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: herdr
           key: herdr-release-${{ matrix.target }}
+      - uses: ./.github/actions/herdr-zig-cache
+        with:
+          target: ${{ matrix.target }}
       - name: Verify source provenance behavior
         if: matrix.target == 'x86_64-unknown-linux-musl'
         run: python3 -m unittest scripts.test_build_provenance
       - name: Build locked Rust source
         env:
           BUILD_TARGET: ${{ matrix.target }}
-        run: cargo build --release --locked --target "$BUILD_TARGET"
+        run: cargo build --release --locked --timings --target "$BUILD_TARGET"
         shell: bash
+      - name: Upload Cargo timings
+        if: success() || failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: cargo-timings-${{ matrix.target }}
+          path: herdr/target/cargo-timings/cargo-timing.html
+          if-no-files-found: ignore
       - name: Verify generated API schema
         if: matrix.target == 'x86_64-unknown-linux-musl'
         env:

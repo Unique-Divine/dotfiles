@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { mkdtemp, readFile, rm } from "node:fs/promises"
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import picomatch from "picomatch"
@@ -72,12 +72,12 @@ const cases: [string, string[], string[]][] = [
   [
     "Windows Known Folders",
     ["windows/known-folders/sync.ps1"],
-    ["windows_setup"],
+    [],
   ],
   [
     "Windows PowerShell profile",
     ["windows/terminal-profile/interactive.ps1"],
-    ["windows_setup"],
+    [],
   ],
   [
     "hidden native config",
@@ -100,6 +100,11 @@ const cases: [string, string[], string[]][] = [
     "native workflow",
     [".github/workflows/herdr-native-build.yml"],
     ["herdr_native"],
+  ],
+  [
+    "Zig cache",
+    [".github/actions/herdr-zig-cache/action.yml"],
+    ["herdr_native", "herdr_test"],
   ],
   ["Rust shell helper", ["linux/bash/bashlib.sh", "linux/zsh/ud/shell.sh"], ["bun", "rust"]],
   ["legacy clipboard helper", ["bin/legacy-pbcopy"], ["bun", "rust"]],
@@ -164,11 +169,13 @@ async function decide(
   ref: string,
   domains: string[] = [],
   repository = "Unique-Divine/dotfiles",
+  manualSuite = "",
 ) {
   const env: Record<string, string> = {
     EVENT_NAME: event,
     REF: ref,
     REPOSITORY: repository,
+    MANUAL_SUITE: manualSuite,
   }
   for (const domain of Object.keys(filters)) {
     env[`PATHS_${domain.toUpperCase()}`] = String(domains.includes(domain))
@@ -185,12 +192,14 @@ async function decide(
 }
 
 const off = {
+  platforms: "linux",
+  prepare: "false",
   bun: "false",
   rust: "false",
   herdr_native: "false",
   herdr_test: "false",
   herdr_tmux: "false",
-  windows_setup: "false",
+  windows_verify: "false",
   cross_hub: "false",
   validate: "false",
   publish: "false",
@@ -214,7 +223,7 @@ test("PRs and main pushes use component decisions and cross-dependencies", async
       "refs/pull/186/merge",
       affected(["windows/known-folders/sync.ps1"]),
     ),
-  ).toEqual({ ...off, windows_setup: "true" })
+  ).toEqual(off)
   expect(
     await decide("pull_request", "refs/pull/65/merge", affected(["README.md"])),
   ).toEqual(off)
@@ -225,7 +234,7 @@ test("manual dispatch forces every component without publishing", async () => {
     Object.fromEntries(
       Object.keys(off).map((key) => [
         key,
-        key === "publish" ? "false" : "true",
+        key === "platforms" ? "all" : key === "publish" ? "false" : "true",
       ]),
     ),
   )
@@ -234,6 +243,8 @@ test("manual dispatch forces every component without publishing", async () => {
 test("tag pushes run only the release pipeline and restrict publication to this repo", async () => {
   const release = {
     ...off,
+    platforms: "all",
+    prepare: "true",
     herdr_native: "true",
     validate: "true",
     publish: "true",
@@ -249,6 +260,65 @@ test("tag pushes run only the release pipeline and restrict publication to this 
   ).toMatchObject({ publish: "false" })
 })
 
+test("shared CI inputs stay Linux-only on pull requests and main pushes", async () => {
+  for (const [event, ref] of [
+    ["pull_request", "refs/pull/335/merge"],
+    ["push", "refs/heads/main"],
+  ] as const) {
+    expect(await decide(event, ref, affected([".github/filters.yml"]))).toMatchObject({
+      platforms: "linux",
+      herdr_native: "true",
+      herdr_tmux: "true",
+      cross_hub: "true",
+      windows_verify: "false",
+          prepare: "false",
+    })
+  }
+})
+
+test("scheduled and manual weekly runs select macOS and Windows without publishing", async () => {
+  const weekly = {
+    ...off,
+    platforms: "non-linux",
+    cross_hub: "true",
+    herdr_native: "true",
+    herdr_tmux: "true",
+    validate: "true",
+    windows_verify: "true",
+  }
+  expect(await decide("schedule", "refs/heads/main")).toEqual(weekly)
+  expect(
+    await decide("workflow_dispatch", "refs/heads/main", [], "Unique-Divine/dotfiles", "weekly"),
+  ).toEqual(weekly)
+})
+
+for (const [file, linux, nonLinux] of [
+  ["herdr-native-build.yml", 2, 3],
+  ["herdr-tmux-package.yml", 2, 2],
+] as const) {
+  test(`${file} builds the selected targets and releases retain the full set`, async () => {
+    const reusable = Bun.YAML.parse(
+      await Bun.file(`.github/workflows/${file}`).text(),
+    ) as any
+    expect(reusable.on.workflow_call.inputs.platforms.default).toBe("all")
+    expect(reusable.jobs.build.strategy.matrix).toContain("needs.targets.outputs.matrix")
+    const select = reusable.jobs.targets.steps.find((step: any) => step.id === "select")
+    async function targets(platforms: string) {
+      const result = await runStep(select.run, { PLATFORMS: platforms })
+      expect(result.code).toBe(0)
+      const matrix = JSON.parse(result.output.trim().slice("matrix=".length))
+      return matrix.include.map((row: { target: string }) => row.target)
+    }
+    const routine = await targets("linux")
+    expect(routine).toHaveLength(linux)
+    expect(routine.every((target: string) => target.includes("-linux-"))).toBe(true)
+    const weekly = await targets("non-linux")
+    expect(weekly).toHaveLength(nonLinux)
+    expect(weekly.every((target: string) => !target.includes("-linux-"))).toBe(true)
+    expect((await targets("all")).sort()).toEqual([...routine, ...weekly].sort())
+  })
+}
+
 test("the legacy plugin branch selects only affected plugin checks", async () => {
   expect(
     await decide("push", "refs/heads/ud/herdr-tmux", Object.keys(filters)),
@@ -263,12 +333,12 @@ const selectors: Record<string, keyof typeof off> = {
   "herdr-test": "herdr_test",
   tmux: "herdr_tmux",
   "tmux-release-build": "herdr_tmux",
-  "windows-setup": "windows_setup",
+  "windows-setup": "windows_verify",
   "cross-hub-python": "cross_hub",
-  "cross-hub-desktop": "cross_hub",
+  "cross-hub-desktop": "windows_verify",
   validate: "validate",
   build: "herdr_native",
-  prepare: "herdr_native",
+  prepare: "prepare",
   publish: "publish",
 }
 function results(selected: Record<string, string>) {
@@ -291,9 +361,9 @@ function results(selected: Record<string, string>) {
 for (const selected of [
   off,
   { ...off, bun: "true", validate: "true" },
-  { ...off, windows_setup: "true" },
+  { ...off, windows_verify: "true" },
   { ...off, cross_hub: "true" },
-  Object.fromEntries(Object.keys(off).map((key) => [key, "true"])),
+  { ...Object.fromEntries(Object.keys(off).map((key) => [key, "true"])), platforms: "all" },
 ]) {
   test(`aggregate accepts successful selections ${JSON.stringify(selected)}`, async () => {
     const result = await runStep(gate.run, {
@@ -310,12 +380,12 @@ for (const [job, status, selected] of [
   ["bun", "failure", { ...off, bun: "true" }],
   ["tmux-release-build", "failure", { ...off, herdr_tmux: "true" }],
   ["tmux-release-build", "skipped", { ...off, herdr_tmux: "true" }],
-  ["windows-setup", "failure", { ...off, windows_setup: "true" }],
+  ["windows-setup", "failure", { ...off, windows_verify: "true" }],
   ["cross-hub-python", "failure", { ...off, cross_hub: "true" }],
-  ["cross-hub-desktop", "skipped", { ...off, cross_hub: "true" }],
-  ["windows-setup", "skipped", { ...off, windows_setup: "true" }],
+  ["cross-hub-desktop", "skipped", { ...off, windows_verify: "true" }],
+  ["windows-setup", "skipped", { ...off, windows_verify: "true" }],
   ["build", "cancelled", { ...off, herdr_native: "true" }],
-  ["prepare", "skipped", { ...off, herdr_native: "true" }],
+  ["prepare", "skipped", { ...off, prepare: "true" }],
   ["publish", "skipped", off],
   ["publish", "failure", { ...off, publish: "true" }],
 ] as const) {
@@ -342,7 +412,8 @@ test("one event entry point owns path detection and the complete dependency grap
   ).toBe(1)
   expect(workflow.on.push.branches).toEqual(["main", "ud/herdr-tmux"])
   expect(workflow.on.push.tags).toEqual(["herdr-ud/*"])
-  expect(workflow.on.workflow_dispatch).toBeNull()
+  expect(workflow.on.schedule).toEqual([{ cron: "23 2 * * 0" }])
+  expect(workflow.on.workflow_dispatch.inputs.suite.options).toEqual(["full", "weekly"])
   expect(workflow.concurrency["cancel-in-progress"]).toBe(
     "${{ github.event_name == 'pull_request' }}",
   )
@@ -371,8 +442,8 @@ test("one event entry point owns path detection and the complete dependency grap
     )
   }
   expect(workflow.jobs.build.needs).toEqual(["changes", "validate"])
-  expect(workflow.jobs.prepare.needs).toEqual(["validate", "build"])
-  expect(workflow.jobs.prepare.if).toBeUndefined()
+  expect(workflow.jobs.prepare.needs).toEqual(["changes", "validate", "build"])
+  expect(workflow.jobs.prepare.if).toBe("needs.changes.outputs.prepare == 'true'")
 })
 
 test("tmux package and native Herdr artifacts stay separate in shared CI", async () => {
@@ -387,6 +458,7 @@ test("tmux package and native Herdr artifacts stay separate in shared CI", async
   expect(release.jobs.package.uses).toBe(`./${packageFile}`)
   expect(release.on.push.tags).toEqual(["herdr-tmux/v*"])
   expect(packaging.permissions).toEqual({ contents: "read" })
+  expect(packaging.jobs.bundle.if).toBe("inputs.platforms == 'all'")
   const nativeDownload = workflow.jobs.prepare.steps.find(
     (step: any) => step.with?.pattern,
   )
@@ -396,6 +468,34 @@ test("tmux package and native Herdr artifacts stay separate in shared CI", async
       step.uses?.startsWith("actions/upload-artifact@"),
     )
     expect(nativeArtifact(upload.with.name)).toBe(false)
+  }
+})
+
+test("macOS build setup reuses installed CMake and Ninja", async () => {
+  const native = Bun.YAML.parse(
+    await Bun.file(".github/workflows/herdr-native-build.yml").text(),
+  ) as any
+  const setup = native.jobs.build.steps.find(
+    (step: any) => step.name === "macOS build tools",
+  ).run
+  const bin = await mkdtemp(join(tmpdir(), "herdr-macos-build-tools-"))
+  try {
+    for (const [name, command] of [
+      ["cmake", 'printf "cmake version %s\\n" "$CMAKE_VERSION"'],
+      ["ninja", "echo 1.13.2"],
+      ["brew", 'printf "brew %s\\n" "$*" && exit 99'],
+    ]) {
+      await writeFile(join(bin, name!), `#!/bin/sh\n${command}\n`, { mode: 0o755 })
+    }
+    const env = { PATH: `${bin}:${process.env.PATH}` }
+    const current = await runStep(setup, { ...env, CMAKE_VERSION: "4.4.3" })
+    expect(current.code, current.stderr).toBe(0)
+    expect(current.stdout).not.toContain("brew ")
+    const old = await runStep(setup, { ...env, CMAKE_VERSION: "3.18.0" })
+    expect(old.code).toBe(99)
+    expect(old.stdout).toContain("brew install cmake")
+  } finally {
+    await rm(bin, { recursive: true, force: true })
   }
 })
 
