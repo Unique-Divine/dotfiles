@@ -115,6 +115,33 @@ alias alert='notify-send --urgency=low -i "$([ $? = 0 ] && echo terminal || echo
 
 alias gst='git status'
 
+_dotfiles_trash_rm() {
+  if ! command -v trash >/dev/null; then
+    printf '%s\n' 'rm: trash is not installed. No files were removed.' >&2
+    return 127
+  fi
+  command trash -v "$@"
+}
+alias rm=_dotfiles_trash_rm
+
+# Keep SessionStart hooks associated with the Herdr pane that launches Codex.
+codex() {
+  local arg
+  for arg in "$@"; do
+    case "$arg" in
+      --no-daemon|--remote|--remote=*|agents)
+        FORCE_COLOR=1 command codex "$@"
+        return
+        ;;
+    esac
+  done
+  if [[ ${HERDR_ENV:-} == 1 ]]; then
+    FORCE_COLOR=1 command codex --no-daemon "$@"
+  else
+    FORCE_COLOR=1 command codex "$@"
+  fi
+}
+
 if [[ -r "$HOME/.bash_aliases" ]]; then
   . "$HOME/.bash_aliases"
 fi

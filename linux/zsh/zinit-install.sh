@@ -25,6 +25,7 @@ fi
 # these checkouts, so plugin loading during shell startup stays offline.
 DOTFILES="$dotfiles_root" ZINIT_HOME="$ZINIT_HOME" zsh -df <<'ZSH'
 source "$ZINIT_HOME/zinit.zsh"
+source "$DOTFILES/linux/bash/bashlib.sh"
 
 zinit ice depth"1"
 zinit light romkatv/powerlevel10k
@@ -37,8 +38,10 @@ zinit light zsh-users/zsh-syntax-highlighting
 # Prepare linked local snippets without sourcing them during `just sync`.
 zinit ice link as"null" nocompile
 zinit snippet "$DOTFILES/linux/zsh/goenv-init.zsh"
-zinit ice link as"null" nocompile
-zinit snippet "$DOTFILES/linux/zsh/docker-init.zsh"
+if ! is_omarchy && is_wsl >/dev/null; then
+  zinit ice link as"null" nocompile
+  zinit snippet "$DOTFILES/linux/zsh/docker-init.zsh"
+fi
 zinit ice link as"null" nocompile
 zinit snippet "$DOTFILES/linux/zsh/completions.zsh"
 ZSH

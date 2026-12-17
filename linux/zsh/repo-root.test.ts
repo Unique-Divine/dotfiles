@@ -10,7 +10,7 @@ test("fresh Bash resolves a relocated Boku checkout and honors REPO", () => {
   const workspace = join(scratch, "relocated workspace")
   const checkout = join(workspace, "boku", "dotfiles")
   const alternate = join(scratch, "explicit root")
-  const bashlib = fileURLToPath(new URL("./bashlib.sh", import.meta.url))
+  const bashlib = fileURLToPath(new URL("../bash/bashlib.sh", import.meta.url))
   try {
     mkdirSync(home)
     mkdirSync(checkout, { recursive: true })

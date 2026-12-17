@@ -7,7 +7,7 @@
 
 # The $REPO and $DOTFILES variables are exported from .zshenv.
 
-source $DOTFILES/linux/zsh/bashlib.sh
+source $DOTFILES/linux/bash/bashlib.sh
 # For a full list of active aliases, run `alias`.
 # Set $DOTFILES/linux/zsh/aliases.sh for custom ones.
 

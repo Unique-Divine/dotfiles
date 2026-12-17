@@ -85,6 +85,9 @@ _dotfiles_setup_bash_path() {
     bun_bin=$configured_bun
   fi
   [[ ! -d $bun_bin ]] || trailing+=("$bun_bin")
+  # Non-interactive shells get the Google Cloud SDK here; interactive ones
+  # list it in leading above, and the first occurrence wins.
+  [[ ! -d "$HOME/google-cloud-sdk/bin" ]] || trailing+=("$HOME/google-cloud-sdk/bin")
 
   # SSH sessions on WSL may have no Windows PATH in their inherited environment.
   if [[ -z ${WSL_DISTRO_NAME:-} && -r ${PROC_VERSION:-/proc/version} ]]; then

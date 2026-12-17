@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
-source linux/zsh/bashlib.sh
+source linux/bash/bashlib.sh
 
 failed=0
 
@@ -10,16 +10,21 @@ if [[ "$(uname -s)" == Linux ]]; then
     failed=1
   else
     login_shell="${login_account##*:}"
-    if [[ "$login_shell" != */zsh ]]; then
-      log_error "login shell is ${login_shell:-unset}; run: chsh -s \"\$(command -v zsh)\""
-      failed=1
-    fi
+    case "$login_shell" in
+      */bash|*/zsh) ;;
+      *)
+        log_error "unsupported login shell: ${login_shell:-unset}; choose Bash or Zsh"
+        failed=1
+        ;;
+    esac
   fi
 fi
 
 bash_files=(
   linux/zsh/zshenv
-  linux/zsh/bashlib.sh
+  linux/bash/bashlib.sh
+  linux/bash/bash_profile.sh
+  linux/bash/bashrc.sh
   linux/zsh/aliases.sh
   linux/zsh/quick.sh
   linux/zsh/health.sh

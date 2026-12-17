@@ -175,7 +175,7 @@ sync:
   set -Eeuo pipefail
   dotfiles_dir={{quote(justfile_directory())}}
   export DOTFILES="${DOTFILES:-$dotfiles_dir}"
-  source linux/zsh/bashlib.sh
+  source linux/bash/bashlib.sh
   export REPO="$(dotfiles_repo_root "$DOTFILES")"
   export BOKU="${BOKU:-${REPO%/}/boku}"
   export BUN_INSTALL="${BUN_INSTALL:-$HOME/.bun}"
@@ -539,7 +539,7 @@ bun-activate-mdtoc VERSION="0.1.0":
 claude-install:
   #!/usr/bin/env bash
   set -euo pipefail
-  source linux/zsh/bashlib.sh
+  source linux/bash/bashlib.sh
   if is_omarchy; then
     omarchy install ai cli --check claude || omarchy install ai cli claude
   else
@@ -562,7 +562,7 @@ cursor-health:
 codex-install:
   #!/usr/bin/env bash
   set -euo pipefail
-  source linux/zsh/bashlib.sh
+  source linux/bash/bashlib.sh
   if is_omarchy; then
     omarchy install ai cli --check codex || omarchy install ai cli codex
   else
@@ -755,7 +755,7 @@ i-bash:
   # without a password prompt (and over SSH without a terminal).
   apt_packages=(build-essential openssh-server ca-certificates gnupg \
     curl trash-cli clang-format sqlite3 pass unzip bubblewrap rsync zsh)
-  source linux/zsh/bashlib.sh
+  source linux/bash/bashlib.sh
   if is_omarchy; then
     omarchy pkg add base-devel openssh mosh ca-certificates gnupg curl trash-cli \
       clang sqlite pass unzip bubblewrap rsync zsh go kubectl ghostty tailscale

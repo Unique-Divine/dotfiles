@@ -8,7 +8,7 @@ script_file="$(readlink -f -- "${BASH_SOURCE[0]}")"
 script_dir="$(cd -- "$(dirname -- "$script_file")" && pwd -P)"
 out_root="${PBPASTE_IMG_DIR:-$HOME/.local/pbpaste-img}"
 script_path="$script_dir/pbpaste-img.ps1"
-bashlib_path="$script_dir/../linux/zsh/bashlib.sh"
+bashlib_path="$script_dir/../linux/bash/bashlib.sh"
 
 if ! command -v powershell.exe >/dev/null 2>&1; then
   echo "ERROR: powershell.exe is required for Windows clipboard access." >&2

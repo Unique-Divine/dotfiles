@@ -2,7 +2,7 @@
 # shellcheck disable=SC2155
 
 # ℹ️  -------- IMPORTS --------  ℹ️
-source "$DOTFILES/linux/zsh/bashlib.sh"
+source "$DOTFILES/linux/bash/bashlib.sh"
 
 # The $REPO and $DOTFILES variables are exported from .zshenv.
 

@@ -53,7 +53,7 @@ test("sync uses checkout paths from a shell without zshenv", async () => {
       "linux/zsh/zshenv",
       "linux/bash/shell-env.sh",
       "linux/bash/workspace-temp.sh",
-      "linux/zsh/bashlib.sh",
+      "linux/bash/bashlib.sh",
       "linux/zsh/aliases.sh",
       "linux/zsh/quick.sh",
       "linux/zsh/managed-links.jsonl",
@@ -220,8 +220,10 @@ test.skipIf(process.platform !== "linux")(
       await mkdir(zshDir, { recursive: true })
       const bashDir = join(zshDir, "../bash")
       await mkdir(bashDir, { recursive: true })
-      await copyFile(join(import.meta.dir, "../bash/shell-env.sh"), join(bashDir, "shell-env.sh"))
-      for (const file of ["bashlib.sh", "aliases.sh", "quick.sh"]) {
+      for (const file of ["shell-env.sh", "bashlib.sh"]) {
+        await copyFile(join(import.meta.dir, "../bash", file), join(bashDir, file))
+      }
+      for (const file of ["aliases.sh", "quick.sh"]) {
         await copyFile(join(import.meta.dir, file), join(zshDir, file))
       }
       const zshenv = await readFile(join(import.meta.dir, "zshenv"), "utf8")
@@ -357,9 +359,11 @@ test("a fresh noninteractive Zsh login resolves managed Bun commands", async () 
     await mkdir(zshDir, { recursive: true })
     const bashDir = join(zshDir, "../bash")
     await mkdir(bashDir, { recursive: true })
-    await copyFile(join(import.meta.dir, "../bash/shell-env.sh"), join(bashDir, "shell-env.sh"))
+    for (const file of ["shell-env.sh", "bashlib.sh"]) {
+      await copyFile(join(import.meta.dir, "../bash", file), join(bashDir, file))
+    }
     await mkdir(bunBin, { recursive: true })
-    for (const file of ["bashlib.sh", "aliases.sh", "quick.sh"]) {
+    for (const file of ["aliases.sh", "quick.sh"]) {
       await copyFile(join(import.meta.dir, file), join(zshDir, file))
     }
     await copyFile(join(import.meta.dir, "zshenv"), join(home, ".zshenv"))

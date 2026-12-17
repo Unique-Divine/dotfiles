@@ -65,10 +65,11 @@ error.
 module adds that directory to `fpath` before `compinit`, but Zsh autoloads the
 function only when completing an `ud` command.
 
-Docker itself is not started while completion setup loads. The Zinit
-`trigger-load'!docker'` wrapper runs `ud docker start` only when the first
-Docker command is entered, waits up to 30 seconds for `docker info`, and then
-replays that original command.
+On WSL, Zinit's `trigger-load'!docker'` wrapper calls `ud docker start` on
+the first Docker command. It waits up to 30 seconds for `docker info` and
+then replays the original command. On Omarchy, systemd starts Docker
+Engine when an authorized client connects to `docker.socket`. Run
+`sudo docker ps` or `sudo docker compose` from either shell.
 
 ## Background work
 

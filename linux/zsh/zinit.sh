@@ -32,10 +32,11 @@ zinit light agkozak/zsh-z
 zinit ice wait"0" lucid link nocompile trigger-load'!goenv'
 zinit snippet "$DOTFILES/linux/zsh/goenv-init.zsh"
 
-# Start Docker Desktop only when the first Docker command is used. The local
-# snippet waits for the daemon, then Zinit replays the original command.
-zinit ice lucid link nocompile trigger-load'!docker'
-zinit snippet "$DOTFILES/linux/zsh/docker-init.zsh"
+# Omarchy starts Docker Engine through docker.socket. WSL starts Desktop.
+if ! is_omarchy && is_wsl >/dev/null; then
+  zinit ice lucid link nocompile trigger-load'!docker'
+  zinit snippet "$DOTFILES/linux/zsh/docker-init.zsh"
+fi
 
 # Own compinit and all custom completion registration in one Turbo-loaded file.
 # The first-Tab fallback in zshrc handles a user who types before Turbo runs.

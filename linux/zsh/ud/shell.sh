@@ -12,7 +12,7 @@ ud_shell_quick() {
   fi
 
   # shellcheck disable=SC1090
-  source "$DOTFILES/linux/zsh/bashlib.sh"
+  source "$DOTFILES/linux/bash/bashlib.sh"
   # shellcheck disable=SC1090
   source "$DOTFILES/linux/zsh/quick.sh"
 
@@ -185,8 +185,22 @@ case "${1:-}" in
     ;;
   docker)
     case "${2:-}" in
-      start) ud_shell_docker_start ;;
-      stop) ud_shell_docker_stop ;;
+      start|stop)
+        source "${BASH_SOURCE[0]%/*}/../../bash/bashlib.sh"
+        if is_omarchy; then
+          if [[ "$2" == start ]]; then
+            echo "Omarchy starts Docker Engine on demand. Run: sudo docker ps" >&2
+          else
+            echo "To stop Docker Engine on Omarchy, run: sudo systemctl stop docker.socket docker.service" >&2
+          fi
+          exit 1
+        fi
+        if [[ "$2" == start ]]; then
+          ud_shell_docker_start
+        else
+          ud_shell_docker_stop
+        fi
+        ;;
       kill-all) ud_shell_docker_kill_all ;;
       *)
         printf 'Unknown ud docker shell operation: %s\n' "${2:-}" >&2

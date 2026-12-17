@@ -236,12 +236,11 @@ test.skipIf(!zsh)(
       await mkdir(checkoutZsh, { recursive: true })
       const checkoutBash = join(checkout, "linux", "bash")
       await mkdir(checkoutBash)
-      for (const file of ["shell-env.sh", "interactive-env.sh"]) {
+      for (const file of ["shell-env.sh", "interactive-env.sh", "bashlib.sh"]) {
         await symlink(join(import.meta.dir, "../bash", file), join(checkoutBash, file))
       }
       for (const file of [
         "aliases.sh",
-        "bashlib.sh",
         "quick.sh",
         "ssh-agent.zsh",
       ]) {
