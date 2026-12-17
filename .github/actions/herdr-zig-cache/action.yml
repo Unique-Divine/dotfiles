@@ -1,0 +1,44 @@
+name: Cache Herdr Zig Dependencies
+description: Restore Zig's package downloads and build cache for libghostty-vt
+inputs:
+  target:
+    description: Rust target triple
+    required: true
+runs:
+  using: composite
+  steps:
+    - id: paths
+      name: Set Zig cache paths
+      shell: bash
+      run: |
+        set -euo pipefail
+        sdk=none
+        if [[ "$RUNNER_OS" == macOS ]]; then
+          sdk="$(xcrun --sdk macosx --show-sdk-build-version)"
+        fi
+        {
+          echo "zig=$(zig version)"
+          echo "sdk=$sdk"
+        } >> "$GITHUB_OUTPUT"
+        {
+          echo "ZIG_GLOBAL_CACHE_DIR=$RUNNER_TEMP/herdr-zig-global"
+          echo "ZIG_LOCAL_CACHE_DIR=$RUNNER_TEMP/herdr-zig-local"
+          echo "HERDR_CI_ZIG_TIMINGS=1"
+        } >> "$GITHUB_ENV"
+    - name: Cache Zig downloads
+      uses: actions/cache@v5
+      with:
+        path: ${{ runner.temp }}/herdr-zig-global/p
+        key: herdr-zig-packages-v1-${{ runner.os }}-${{ inputs.target }}-${{ steps.paths.outputs.zig }}-${{ hashFiles('herdr/vendor/libghostty-vt/**/build.zig.zon') }}
+        restore-keys: herdr-zig-packages-v1-${{ runner.os }}-${{ inputs.target }}-${{ steps.paths.outputs.zig }}-
+    - name: Cache Zig compilation
+      uses: actions/cache@v5
+      with:
+        path: |
+          ${{ runner.temp }}/herdr-zig-global/h
+          ${{ runner.temp }}/herdr-zig-global/o
+          ${{ runner.temp }}/herdr-zig-global/z
+          ${{ runner.temp }}/herdr-zig-local/h
+          ${{ runner.temp }}/herdr-zig-local/o
+          ${{ runner.temp }}/herdr-zig-local/z
+        key: herdr-zig-build-v1-${{ runner.os }}-${{ inputs.target }}-${{ steps.paths.outputs.zig }}-${{ steps.paths.outputs.sdk }}-${{ env.LIBGHOSTTY_VT_OPTIMIZE || 'ReleaseFast' }}-${{ env.LIBGHOSTTY_VT_SIMD || 'true' }}-${{ hashFiles('herdr/vendor/libghostty-vt/**', 'herdr/vendor/libghostty-vt.vendor.json', 'herdr/crates/ghostty-vt/build.rs') }}

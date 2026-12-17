@@ -2,6 +2,7 @@ use std::env;
 use std::fs;
 use std::path::PathBuf;
 use std::process::Command;
+use std::time::Instant;
 
 fn zig_target(target: &str) -> &str {
     match target {
@@ -53,6 +54,7 @@ fn main() {
     println!("cargo:rerun-if-env-changed=LIBGHOSTTY_VT_SIMD");
     println!("cargo:rerun-if-env-changed=LIBGHOSTTY_VT_ZIG_SYSTEM_DIR");
     println!("cargo:rerun-if-env-changed=ZIG");
+    println!("cargo:rerun-if-env-changed=HERDR_CI_ZIG_TIMINGS");
     println!("cargo:rerun-if-env-changed=LIBGHOSTTY_VT_WINDOWS_LIBC");
 
     let optimize = env::var("LIBGHOSTTY_VT_OPTIMIZE").unwrap_or_else(|_| "ReleaseFast".into());
@@ -94,6 +96,23 @@ fn main() {
         command.arg("--system").arg(system_dir);
     }
 
+    let timings = env_bool("HERDR_CI_ZIG_TIMINGS").unwrap_or(false);
+    if timings {
+        let start = Instant::now();
+        let status = Command::new(&zig)
+            .args(command.get_args())
+            .arg("--fetch=needed")
+            .current_dir(&vendored_dir)
+            .status()
+            .expect("failed to run Zig dependency fetch");
+        println!(
+            "cargo:warning=libghostty-vt Zig dependency fetch: {:.2}s",
+            start.elapsed().as_secs_f64()
+        );
+        assert!(status.success(), "Zig dependency fetch failed: {status}");
+    }
+
+    let start = Instant::now();
     let status = command
         .current_dir(&vendored_dir)
         .status()
@@ -108,6 +127,12 @@ fn main() {
             }
             panic!("failed to execute zig build for vendored libghostty-vt: {err}");
         });
+    if timings {
+        println!(
+            "cargo:warning=libghostty-vt Zig build: {:.2}s",
+            start.elapsed().as_secs_f64()
+        );
+    }
     assert!(
         status.success(),
         "zig build for vendored libghostty-vt failed: {status}. \
