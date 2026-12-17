@@ -53,7 +53,12 @@ done
 
 ud_binary="$HOME/.local/bin/ud"
 ud_stamp="${XDG_STATE_HOME:-$HOME/.local/state}/ud/install.sha256"
-ud_completion="${XDG_DATA_HOME:-$HOME/.local/share}/zsh/site-functions/_ud"
+ud_data_dir="${XDG_DATA_HOME:-$HOME/.local/share}"
+if [[ ${login_shell:-} == */bash ]]; then
+  ud_completion="$ud_data_dir/bash-completion/completions/ud"
+else
+  ud_completion="$ud_data_dir/zsh/site-functions/_ud"
+fi
 if [[ ! -f "$ud_binary" || ! -x "$ud_binary" || -L "$ud_binary" ]]; then
   log_error "Rust ud binary is missing or is not a regular executable: $ud_binary (repair: just ud-install)"
   failed=1
@@ -73,7 +78,7 @@ else
 fi
 
 if [[ ! -r "$ud_completion" ]]; then
-  log_error "ud Zsh completion is missing: $ud_completion (repair: just ud-install)"
+  log_error "ud completion is missing: $ud_completion (repair: just ud-install)"
   failed=1
 fi
 

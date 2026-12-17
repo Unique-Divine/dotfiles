@@ -74,6 +74,8 @@ pub struct CompletionArgs {
 
 #[derive(Debug, Clone, Copy, ValueEnum)]
 pub enum CompletionShell {
+    /// Bash completion function.
+    Bash,
     /// Zsh completion function.
     Zsh,
 }

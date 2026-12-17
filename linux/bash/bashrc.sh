@@ -157,6 +157,13 @@ if ! shopt -oq posix && [[ ! ${BASH_COMPLETION_VERSINFO+x} ]]; then
   fi
 fi
 
+# Load the managed command even on hosts without the bash-completion loader.
+_dotfiles_ud_completion="${XDG_DATA_HOME:-$HOME/.local/share}/bash-completion/completions/ud"
+if [[ -r "$_dotfiles_ud_completion" ]]; then
+  . "$_dotfiles_ud_completion"
+fi
+unset _dotfiles_ud_completion
+
 set -o vi
 bind 'set bell-style none'
 bind 'set completion-ignore-case on'

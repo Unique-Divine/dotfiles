@@ -75,12 +75,24 @@ ud-install:
 
   cargo install --path ud --bin ud --locked --root "$HOME/.local" --force
   bash ud/migrate-fs.sh --apply
-  ud_completion_dir="${XDG_DATA_HOME:-$HOME/.local/share}/zsh/site-functions"
-  install -d -m 700 "$ud_completion_dir"
-  ud_completion_tmp="$(mktemp "$ud_completion_dir/.ud.XXXXXX")"
-  "$ud_bin" completions zsh > "$ud_completion_tmp"
-  chmod 600 "$ud_completion_tmp"
-  mv -f "$ud_completion_tmp" "$ud_completion_dir/_ud"
+  install_ud_completion() {
+    local shell="$1" destination="$2" directory temporary
+    directory="$(dirname -- "$destination")"
+    install -d -m 700 "$directory"
+    if [[ -d "$destination" ]]; then
+      printf 'Expected a completion file at %s\n' "$destination" >&2
+      return 1
+    fi
+    temporary="$(mktemp "$directory/.ud.XXXXXX")"
+    if ! "$ud_bin" completions "$shell" > "$temporary" ||
+      ! mv -f -- "$temporary" "$destination"; then
+      rm -f -- "$temporary"
+      return 1
+    fi
+  }
+  ud_data_dir="${XDG_DATA_HOME:-$HOME/.local/share}"
+  install_ud_completion zsh "$ud_data_dir/zsh/site-functions/_ud"
+  install_ud_completion bash "$ud_data_dir/bash-completion/completions/ud"
   ud_state_dir="${XDG_STATE_HOME:-$HOME/.local/state}/ud"
   install -d -m 700 "$ud_state_dir"
   ud_stamp_tmp="$(mktemp "$ud_state_dir/.install.XXXXXX")"

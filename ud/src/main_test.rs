@@ -89,6 +89,15 @@ fn root_help_works_for_empty_help_and_aliases() {
 
 /// Completions must follow Clap so aliases and nested flags stay discoverable.
 #[test]
+fn bash_completions_register_ud() {
+    let output = run(&["completions", "bash"]);
+    assert!(output.status.success());
+    let completion = String::from_utf8(output.stdout).unwrap();
+    assert!(completion.contains("-F _ud"));
+    assert!(completion.contains("completions"));
+}
+
+#[test]
 fn zsh_completions_cover_the_clap_command_tree() {
     let output = run(&["completions", "zsh"]);
     assert_success(&output);

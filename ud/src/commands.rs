@@ -188,6 +188,9 @@ pub fn run_completions(shell: CompletionShell) -> Result<i32> {
     let binary_name = command.get_name().to_owned();
     let mut stdout = io::stdout();
     match shell {
+        CompletionShell::Bash => {
+            generate(Shell::Bash, &mut command, binary_name, &mut stdout);
+        }
         CompletionShell::Zsh => {
             generate(Shell::Zsh, &mut command, binary_name, &mut stdout);
         }
