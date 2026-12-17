@@ -263,3 +263,20 @@ describe("isLegacyJiyuuLaunch", () => {
     ).toBe(false)
   })
 })
+
+test("migrates the old Slack checkout launch to the selected mode", () => {
+  const jiyuuDir = "/home/u/boku/jiyuu"
+  const servers = {
+    slack: { command: "bun", args: [`${jiyuuDir}/mcp/slack/src/cli.js`] },
+  }
+  expect(applyJiyuuPins(servers).servers.slack).toEqual({
+    command: "bunx",
+    args: ["@uniquedivine/mcp-slack@latest"],
+  })
+  expect(
+    applyJiyuuPins(servers, { local: new Set(["slack"]), jiyuuDir }).servers.slack,
+  ).toEqual({
+    command: "bun",
+    args: [`${jiyuuDir}/mcp/slack/src/cli.ts`],
+  })
+})
