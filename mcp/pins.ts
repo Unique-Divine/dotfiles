@@ -29,7 +29,7 @@ export const jiyuuMcpPins = {
     runner: "bunx",
     package: "@uniquedivine/mcp-slack",
     version: "latest",
-    local: { command: "bun", entry: "mcp/slack/src/cli.js" },
+    local: { command: "bun", entry: "mcp/slack/src/cli.ts" },
     legacy: {
       commands: ["slack-mcp", "slack-mcp-server"],
       component: "mcp/slack",

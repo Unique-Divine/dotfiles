@@ -126,7 +126,9 @@ JIYUU_MCP_LOCAL=all ud boku sync
 
 Selected servers run from `$REPO/boku/jiyuu`: Discord and Slack through `bun`
 on their source entry, and Telegram through `uv --directory mcp/telegram run
-main.py`. Install the component's dependencies first, for example
+main.py`. Local Slack requires an up-to-date Jiyuu checkout with
+`mcp/slack/src/cli.ts`. Use the default registry launch on older checkouts.
+Install the component's dependencies first, for example
 `just --justfile mcp/discord/justfile install` in Jiyuu. The setting lasts
 only while the variable is set: the next sync without it restores the pins,
 and `--check` without it reports the local entries as drift.
