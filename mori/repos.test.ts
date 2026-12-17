@@ -1,14 +1,14 @@
 import { describe, expect, test } from "bun:test"
-import { mkdtempSync, writeFileSync } from "node:fs"
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 
 import {
   ignoreState,
   manifestDirs,
+  moriCacheDir,
   parseManifest,
   planRepo,
-  projectName,
   savedIgnorePath,
   type RepoEntry,
 } from "./repos"
@@ -44,7 +44,7 @@ describe("manifest", () => {
   })
 
   test("manifestDirs keeps file order", () => {
-    const dir = mkdtempSync(join(tmpdir(), "cbm-repos-"))
+    const dir = mkdtempSync(join(tmpdir(), "mori-repos-"))
     const path = join(dir, "repos.json")
     writeFileSync(
       path,
@@ -59,10 +59,29 @@ describe("manifest", () => {
     expect(new Set(dirs).size).toBe(dirs.length)
   })
 
-  test("project names match Codebase Memory's", () => {
-    expect(projectName("/home/realu", "gh-io-ud")).toBe("home-realu-gh-io-ud")
+  test("saved .cbmignore paths use the repo directory name", () => {
     expect(savedIgnorePath("gh", "/d")).toBe("/d/gh.cbmignore")
   })
+})
+
+test("selects the accepted graph cache and honors the released Mori override", () => {
+  const home = mkdtempSync(join(tmpdir(), "mori-repos-"))
+  const bin = join(home, "bin")
+  mkdirSync(bin)
+  writeFileSync(join(bin, "mise"), "#!/bin/sh\nprintf '%s\\n' /tools/0.14.6/mori\n", {
+    mode: 0o755,
+  })
+  const env = { PATH: bin }
+  const state = join(home, ".cache", "mori-0146")
+  const cache = join(state, "cache")
+  mkdirSync(cache, { recursive: true })
+  writeFileSync(join(state, "accepted"), "")
+  expect(moriCacheDir(home, env)).toEqual(join(home, ".cache", "codebase-memory-mcp"))
+  mkdirSync(join(state, "runtime"))
+  expect(moriCacheDir(home, env)).toEqual(cache)
+  expect(
+    moriCacheDir(home, { CBM_CACHE_DIR: "/chosen", MORI_CACHE_DIR: "/other" }),
+  ).toEqual("/chosen")
 })
 
 describe("ignoreState", () => {
