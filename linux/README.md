@@ -21,7 +21,7 @@ padding and keybindings. Keep its theme include
 `config-file = ?"~/.local/state/omarchy/current/theme/ghostty.conf"` so
 the palette follows the desktop. Remove the local `font-family`,
 `font-style`, and `font-size` entries so the managed `config.ghostty`
-supplies GeistMono Nerd Font Mono at 10 pt. Add `command = /usr/bin/zsh`
+supplies GeistMono Nerd Font Mono at 10 pt. Add `command = /usr/bin/bash`
 to the local `config` for standalone windows. Run `ghostty +validate-config`,
 check the effective settings with `ghostty +show-config`, and apply them
 with `omarchy restart terminal`. Set the desktop default with
@@ -96,8 +96,9 @@ Run `hyprctl reload config-only` and check `hyprctl configerrors`.
 
 ### Omarchy Window Navigation
 
-The [navigation bindings](omarchy/hypr/navigation.lua) give **Super+H/J/K/L**
-the same window focus actions as **Super+Left/Down/Up/Right**. Both
+The [navigation bindings](omarchy/hypr/navigation.lua) let you use
+**Super+H/J/K/L** to focus the window left, down, up, or right, and
+**Super+Shift+H/J/K/L** to swap windows in those directions. Both
 **Super+?** and **Super+/** open the keybindings menu. This replaces the
 stock monitor scale-up and Passwords shortcuts on the slash key.
 

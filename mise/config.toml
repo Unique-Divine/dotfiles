@@ -37,6 +37,8 @@ eza = { version = "0.23.5", os = ["linux"] }
 # grok = "1.0.77"
 # uvx runs the Telegram MCP server (uniquedivine-telegram-mcp) from PyPI.
 uv = "0.13.7"
+helm = "4.3.0"
+foundry = "1.10.1"
 
 [tools."github:Unique-Divine/dotfiles"]
 version = "0.3.1"
