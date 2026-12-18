@@ -38,11 +38,11 @@ Template for the live previewer `markdown-preview`
 GitHub look, but shows YAML frontmatter as a metadata table under the first
 h1 instead of rendering it as a heading.
 
-Agent skill `ud` has `scripts/md-preview.ts`, which wraps both previews
-(see its `workflows/md-preview.md`):
+Agent skill `md-view` uses both (see its `SKILL.md`):
 
 ```bash
-~/boku/priv-skills/ud/scripts/md-preview.ts FILE.md          # self-contained HTML, opened
-~/boku/priv-skills/ud/scripts/md-preview.ts FILE.md --live   # live reload with this template
-~/boku/priv-skills/ud/scripts/md-preview.ts [DIR] --browse    # browse a tree: links, breadcrumbs
+V=~/boku/priv-skills/md-view/scripts
+$V/md-view.ts PATH                 # open PATH on the shared browse server
+$V/md-preview.ts FILE.md           # self-contained HTML, opened
+$V/md-preview.ts FILE.md --live    # live reload with this template
 ```

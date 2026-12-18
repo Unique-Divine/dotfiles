@@ -15,8 +15,8 @@ accept input.
 ## Decision
 
 Keep synchronous shell startup local. Put environment variables and baseline
-PATH setup in file `zsh/zshenv`. Put interactive behavior in file
-`zsh/zshrc.zsh`. Install and update tools via explicit commands such as
+PATH setup in file `linux/zsh/zshenv`. Put interactive behavior in file
+`linux/zsh/zshrc.zsh`. Install and update tools via explicit commands such as
 `just sync`. Remove unused startup work and defer interactive work when early
 input does not depend on it.
 

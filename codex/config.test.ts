@@ -1,10 +1,19 @@
+/**
+ * Assert on parsed config when testing settings.
+ * Assert on raw text only when testing formatting or output.
+ */
 import { describe, expect, test } from "bun:test"
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { parse, stringify, type TomlTable } from "smol-toml"
 
-import { applyConfig, dotfileConfig, mergeRuntimeConfig } from "./config.ts"
+import {
+  applyConfig,
+  dotfileConfig,
+  mergeRuntimeConfig,
+  serialize,
+} from "./config.ts"
 
 const scriptPath = join(import.meta.dir, "config.ts")
 
@@ -33,6 +42,7 @@ describe("codex config", () => {
       personality: "other",
       model: "other-model",
       model_reasoning_effort: "high",
+      features: { memories: false, shell_snapshot: true },
       tui: {
         vim_mode_default: false,
         model_availability_nux: { "gpt-5.6-sol": 4 },
@@ -46,6 +56,7 @@ describe("codex config", () => {
       model: "other-model",
       model_reasoning_effort: "high",
     })
+    expect(merged.features).toEqual({ memories: true, shell_snapshot: true })
     expect(merged.tui).toEqual({
       vim_mode_default: true,
       alternate_screen: "never",
@@ -90,23 +101,21 @@ describe("codex config", () => {
 
     try {
       const runtimePath = join(root, ".codex/config.toml")
+      const localConfig = {
+        projects: { "/tmp/project": { trust_level: "trusted" } },
+        mcp_servers: { private: { command: "private-command" } },
+        tui: {
+          vim_mode_default: false,
+          model_availability_nux: { "gpt-5.6-sol": 4 },
+        },
+      }
       await mkdir(join(root, ".codex"), { recursive: true })
-      await writeFile(
-        runtimePath,
-        '[projects."/tmp/project"]\ntrust_level = "trusted"\n\n' +
-          '[mcp_servers.private]\ncommand = "private-command"\n\n' +
-          "[tui]\nvim_mode_default = false\n\n" +
-          '[tui.model_availability_nux]\n"gpt-5.6-sol" = 4\n',
-      )
+      await writeFile(runtimePath, stringify(localConfig))
 
       await applyConfig({ runtimePath, quiet: true })
       const config = parse(await Bun.file(runtimePath).text()) as TomlTable
-      expect(config.projects).toEqual({
-        "/tmp/project": { trust_level: "trusted" },
-      })
-      expect(config.mcp_servers).toEqual({
-        private: { command: "private-command" },
-      })
+      expect(config.projects).toEqual(localConfig.projects)
+      expect(config.mcp_servers).toEqual(localConfig.mcp_servers)
       expect(config.tui).toEqual({
         vim_mode_default: true,
         alternate_screen: "never",
@@ -130,21 +139,7 @@ describe("codex config", () => {
 
     try {
       const runtimePath = join(root, ".codex/config.toml")
-      const text = `# Portable preferences\n${[
-        'personality = "pragmatic"',
-        'approvals_reviewer = "user"',
-        'model = "gpt-6.2-sol"',
-        'model_reasoning_effort = "medium"',
-        'approval_policy = "never"',
-        'sandbox_mode = "danger-full-access"',
-        "",
-        "[tui]",
-        "vim_mode_default = true",
-        'alternate_screen = "never"',
-        "raw_output_mode = false",
-        'status_line = ["current-dir", "model-with-reasoning", "git-branch", "context-used"]',
-        "status_line_use_colors = true",
-      ].join("\n")}\n`
+      const text = `# Portable preferences\n\n${stringify(dotfileConfig)}`
       await mkdir(join(root, ".codex"), { recursive: true })
       await writeFile(runtimePath, text)
 
@@ -237,24 +232,19 @@ describe("codex config", () => {
       const initial = await runConfig(root, ["--run", "--quiet"])
       expect(initial).toEqual({ exitCode: 0, stdout: "", stderr: "" })
 
-      const text = await Bun.file(runtimePath).text()
-      await writeFile(
-        runtimePath,
-        text
-          .replace('model = "gpt-6.2-sol"', 'model = "other-model"')
-          .replace(
-            'model_reasoning_effort = "medium"',
-            'model_reasoning_effort = "high"',
-          ),
-      )
+      const preferences = {
+        model: "other-model",
+        model_reasoning_effort: "high",
+      }
+      const config = parse(await Bun.file(runtimePath).text())
+      await writeFile(runtimePath, serialize({ ...config, ...preferences }))
 
       expect(await runConfig(root, ["--check"])).toMatchObject({
         exitCode: 0,
         stderr: "",
       })
-      expect(await Bun.file(runtimePath).text()).toContain(
-        'model = "other-model"',
-      )
+      const checkedConfig = parse(await Bun.file(runtimePath).text())
+      expect(checkedConfig).toMatchObject(preferences)
     } finally {
       await rm(root, { recursive: true, force: true })
     }

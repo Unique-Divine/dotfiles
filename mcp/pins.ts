@@ -8,9 +8,10 @@ import { isRecord, type McpServer, type McpServers } from "./servers.ts"
  *
  * This table is the single source of truth. `just mcp-sync`, and so
  * `just sync`, rewrites `command` and `args` of each named Codex
- * `[mcp_servers.<name>]` entry to run the pinned release. The Telegram
- * registry pin also selects its encrypted profile. Claude Code and Cursor
- * CLI launchers read the Codex definition.
+ * `[mcp_servers.<name>]` entry to run the pinned release. Telegram clients
+ * run the package's `telegram-mcp-bridge`, which reaches the shared
+ * `telegram-mcp.service` that holds the account (systemd/telegram-mcp.service).
+ * Claude Code and Cursor CLI launchers read the Codex definition.
  *
  * Each server runs `@latest`, so a new release reaches every machine the
  * next time the server starts. Set an exact `version` only to hold a server
@@ -39,6 +40,9 @@ export const jiyuuMcpPins = {
     package: "uniquedivine-telegram-mcp",
     version: "latest",
     local: { command: "uv", directory: "mcp/telegram", entry: "main.py" },
+    // A saved Telegram login allows one connection at a time, so every client
+    // runs the bridge to the shared service instead of its own server.
+    bin: "telegram-mcp-bridge",
     legacy: { commands: ["telegram-mcp-bridge"], component: "mcp/telegram" },
   },
 } as const satisfies Record<string, JiyuuMcpPin>
@@ -49,6 +53,8 @@ export interface JiyuuMcpPin {
   runner: "bunx" | "uvx"
   package: string
   version: string
+  /** Package executable to run instead of the default, via `--from`. */
+  bin?: string
   /** How to run the server from a Jiyuu checkout, relative to its root. */
   local:
     | { command: "bun"; entry: string }
@@ -104,7 +110,9 @@ export interface Launch {
 /** The registry launch for one pin, such as `bunx pkg@latest`. */
 export const pinnedLaunch = (pin: JiyuuMcpPin): Launch => ({
   command: pin.runner,
-  args: [`${pin.package}@${pin.version}`],
+  args: pin.bin
+    ? ["--from", `${pin.package}@${pin.version}`, pin.bin]
+    : [`${pin.package}@${pin.version}`],
 })
 
 /** The development launch for one pin from a Jiyuu checkout. */
@@ -148,7 +156,7 @@ export const parseLocalNames = (
   return new Set(names)
 }
 
-/** Jiyuu checkout at `$REPO/boku/jiyuu`, as `zsh/sync-jiyuu.sh` uses. */
+/** Jiyuu checkout at `$REPO/boku/jiyuu`, as `linux/zsh/sync-jiyuu.sh` uses. */
 export const jiyuuCheckoutDir = (
   env: Record<string, string | undefined>,
 ): string | undefined =>
@@ -173,17 +181,16 @@ const sameArgs = (a: unknown, b: string[]): boolean =>
   a.length === b.length &&
   a.every((value, i) => value === b[i])
 
+// The bridge needs no Telegram settings; the shared service holds them.
 const telegramRegistryEnv = {
-  TELEGRAM_STORED_ACCOUNTS: "default",
-  TELEGRAM_REQUIRE_STORED_ACCOUNTS: "1",
-  // Override any shared-service flags inherited from the client process.
-  TELEGRAM_BROKER: "0",
-  TELEGRAM_MCP_SHARED: "0",
+  // Telethon fails to start on Python 3.14; uvx fetches a managed 3.13.
+  UV_PYTHON: "3.13",
 }
 
-// A registry pin opens the stored profile directly over stdio.
+// Credentials and the per-client stdio settings that the shared service
+// replaced. Sync strips them from Telegram client entries.
 const telegramLegacyEnv = (key: string): boolean =>
-  /^TELEGRAM_(API_ID|API_HASH|PASSWORD|BOT_TOKEN|BROKER|MCP_SHARED|SESSION_(NAME|STRING))($|_)/.test(
+  /^TELEGRAM_(API_ID|API_HASH|PASSWORD|BOT_TOKEN|BROKER|MCP_SHARED|STORED_ACCOUNTS|REQUIRE_STORED_ACCOUNTS|SESSION_(NAME|STRING))($|_)/.test(
     key,
   )
 

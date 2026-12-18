@@ -63,7 +63,7 @@ bash grok/native.sh --check
 ```
 
 `just sync` runs the installer and then `grok/config.ts --run`. `just health`
-runs both checks. `zsh/managed-links.jsonl` links `AGENTS.md` to
+runs both checks. `linux/zsh/managed-links.jsonl` links `AGENTS.md` to
 `$HOME/.grok/AGENTS.md`. That file is only the unslop instruction. Grok already
 loads `$HOME/.claude/CLAUDE.md`, so those rules are not copied here.
 

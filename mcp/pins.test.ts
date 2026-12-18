@@ -39,6 +39,18 @@ describe("pinned and local launches", () => {
     })
   })
 
+  test("a pin with bin runs that package executable", () => {
+    expect(pinnedLaunch({ ...uvPin, bin: "py-bridge" })).toEqual({
+      command: "uvx",
+      args: ["--from", "py-server@2.0.1", "py-bridge"],
+    })
+    expect(pinnedLaunch(jiyuuMcpPins["telegram-mcp"]).args).toEqual([
+      "--from",
+      "uniquedivine-telegram-mcp@latest",
+      "telegram-mcp-bridge",
+    ])
+  })
+
   test("local launches run sources from the Jiyuu checkout", () => {
     expect(localLaunch(bunPin, "/j")).toEqual({
       command: "bun",
@@ -161,7 +173,7 @@ describe("applyJiyuuPins", () => {
   })
 })
 
-test("applies encrypted settings to an already pinned Telegram entry", () => {
+test("applies bridge settings to an already pinned Telegram entry", () => {
   const name = "telegram-mcp"
   const launch = pinnedLaunch(jiyuuMcpPins[name])
   const input = {
@@ -176,10 +188,7 @@ test("applies encrypted settings to an already pinned Telegram entry", () => {
     ...launch,
     env: {
       TELEGRAM_EXPOSED_TOOLS: "read-only",
-      TELEGRAM_STORED_ACCOUNTS: "default",
-      TELEGRAM_REQUIRE_STORED_ACCOUNTS: "1",
-      TELEGRAM_BROKER: "0",
-      TELEGRAM_MCP_SHARED: "0",
+      UV_PYTHON: "3.13",
     },
     env_vars: ["PATH"],
   })

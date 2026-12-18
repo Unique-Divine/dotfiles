@@ -33,11 +33,14 @@ test("sync uses checkout paths from a shell without zshenv", async () => {
     const repo = join(root, "repos")
     const dotfiles = join(repo, "boku", "dotfiles")
     const source = join(import.meta.dir, "../..")
+    const clockPlugin = "linux/omarchy/plugins/ud.clock"
     for (const file of [
       "bin/pbcopy",
       "bin/pbpaste",
       "justfile",
       "linux/ghostty/config.ghostty",
+      "linux/omarchy/sync-clock.sh",
+      `${clockPlugin}/manifest.json`,
       "runlog/runlog.sh",
       "systemd/codex-update.service",
       "systemd/codex-update.timer",
@@ -157,6 +160,16 @@ esac
       join(repoOverride, "boku"),
       "present",
     ])
+
+    if (process.platform === "linux") {
+      const clockLink = join(home, ".config/omarchy/plugins/ud.clock")
+      await expect(readlink(clockLink)).rejects.toMatchObject({ code: "ENOENT" })
+      await writeFile(release, "ID=omarchy\n")
+      expect(sync()).toContain(
+        "Omarchy clock linked. Sync again from the desktop to activate it.",
+      )
+      expect(await readlink(clockLink)).toBe(join(dotfiles, clockPlugin))
+    }
 
     const zsh = Bun.spawnSync(
       [

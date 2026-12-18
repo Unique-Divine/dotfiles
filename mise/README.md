@@ -7,7 +7,7 @@ platform. `just sync` links this directory to
 
 `just mise-install` installs a pinned mise to `~/.local/bin/mise` if it is
 missing, then runs `mise install --locked`. Tools run through
-`~/.local/share/mise/shims`, which `zsh/zshenv` puts first on PATH, so
+`~/.local/share/mise/shims`, which `linux/zsh/zshenv` puts first on PATH, so
 agents and non-interactive shells see the same binaries as an interactive
 shell. bash and sh never read `zshenv`, and long-running agents keep the PATH
 they started with, so `bun mise/links.ts --run` also links each active shim into

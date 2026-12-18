@@ -14,12 +14,140 @@ such as `.~1~`. The `just health` command checks the link on the same hosts.
 
 Press Ctrl+Shift+, in Ghostty to reload the config.
 
+### Omarchy on Userbox
+
+Ghostty also reads `~/.config/ghostty/config`, which Omarchy uses for
+padding and keybindings. Keep its theme include
+`config-file = ?"~/.local/state/omarchy/current/theme/ghostty.conf"` so
+the palette follows the desktop. Remove the local `font-family`,
+`font-style`, and `font-size` entries so the managed `config.ghostty`
+supplies GeistMono Nerd Font Mono at 10 pt. Add `command = /usr/bin/bash`
+to the local `config` for standalone windows. Run `ghostty +validate-config`,
+check the effective settings with `ghostty +show-config`, and apply them
+with `omarchy restart terminal`. Set the desktop default with
+`omarchy default terminal ghostty`.
+
+Omarchy loads `~/.config/hypr/autostart.lua` at login. Add this block once
+to load the [userbox Herdr launcher](omarchy/hypr/herdr-autostart.lua)
+when the workspace is available.
+
+```lua
+-- Load the userbox launcher when the workspace is mounted.
+local herdr_autostart = os.getenv("HOME") .. "/boku/dotfiles/linux/omarchy/hypr/herdr-autostart.lua"
+local herdr_autostart_file = io.open(herdr_autostart, "r")
+if herdr_autostart_file then
+  herdr_autostart_file:close()
+  dofile(herdr_autostart)
+end
+```
+
+Run `hyprctl reload config-only` and check `hyprctl configerrors`. The
+launcher opens maximized Ghostty in `~/boku` with Herdr at the next
+desktop login. For an immediate switch from Foot, run the following from
+the desktop or a standalone terminal. Confirm Ghostty shows the live
+Herdr panes before detaching the Foot client with `prefix+d`.
+
+```sh
+uwsm-app -- /usr/bin/ghostty --maximize=true --working-directory="$HOME/boku" -e "$HOME/.local/bin/herdr"
+```
+
+### Omarchy Agent Console in Boku
+
+Omarchy's `omarchy-agent` starts the Super+` console in `~/Work` and runs
+`codex --approve-for-me`. With Codex as the default agent, the
+[wrapper](omarchy/bin/omarchy-agent) opens the console's Ghostty in `~/boku`
+and starts interactive Bash to load the linked `~/.bashrc` before it runs
+`codex --no-daemon`. The `--inline` launch runs Codex in the calling
+terminal. Other launches, such as `--agent` or `--session`, run the stock
+script from `~/boku`.
+
+Omarchy puts its own `bin` first on the `PATH` that Hyprland gives
+keybindings, so a wrapper in `~/.local/bin` never runs. The
+[bin overrides](omarchy/hypr/bin-overrides.lua) put `omarchy/bin` ahead of
+it. Add this block once to `~/.config/hypr/autostart.lua`, then run
+`hyprctl reload config-only`. Quit the agent in an open console so the next
+Super+` starts a new one.
+
+```lua
+local bin_overrides = os.getenv("HOME") .. "/boku/dotfiles/linux/omarchy/hypr/bin-overrides.lua"
+local bin_overrides_file = io.open(bin_overrides, "r")
+if bin_overrides_file then
+  bin_overrides_file:close()
+  dofile(bin_overrides)
+end
+```
+
+### Omarchy Screenshot Shortcut
+
+The [screenshot binding](omarchy/hypr/screenshot.lua) moves Omarchy's
+interactive screenshot picker from **Print** to **Ctrl+Home**. Add this
+block once to `~/.config/hypr/bindings.lua` to load it when `/w` is mounted.
+
+```lua
+local screenshot_bindings = os.getenv("HOME") .. "/boku/dotfiles/linux/omarchy/hypr/screenshot.lua"
+local screenshot_file = io.open(screenshot_bindings, "r")
+if screenshot_file then
+  screenshot_file:close()
+  dofile(screenshot_bindings)
+end
+```
+
+Run `hyprctl reload config-only` and check `hyprctl configerrors`.
+
+### Omarchy Window Navigation
+
+The [navigation bindings](omarchy/hypr/navigation.lua) let you use
+**Super+H/J/K/L** to focus the window left, down, up, or right, and
+**Super+Shift+H/J/K/L** to swap windows in those directions. Both
+**Super+?** and **Super+/** open the keybindings menu. This replaces the
+stock monitor scale-up and Passwords shortcuts on the slash key.
+
+Add this block to `~/.config/hypr/bindings.lua` to load the override when
+`/w` is mounted.
+
+```lua
+local navigation_bindings = os.getenv("HOME") .. "/boku/dotfiles/linux/omarchy/hypr/navigation.lua"
+local navigation_file = io.open(navigation_bindings, "r")
+if navigation_file then
+  navigation_file:close()
+  dofile(navigation_bindings)
+end
+```
+
+### Omarchy Trackpad Scrolling
+
+The [input override](omarchy/hypr/input.lua) enables natural scrolling for
+the trackpad. Add this block once to `~/.config/hypr/input.lua` to load it
+when `/w` is mounted.
+
+```lua
+local input_overrides = os.getenv("HOME") .. "/boku/dotfiles/linux/omarchy/hypr/input.lua"
+local input_file = io.open(input_overrides, "r")
+if input_file then
+  input_file:close()
+  dofile(input_overrides)
+end
+```
+
+Run `hyprctl reload config-only` and check `hyprctl configerrors`. Swipe
+up with two fingers to reveal more of the page below.
+
+### Omarchy Bar Clock
+
+On Omarchy, `just sync` links the [clock plugin](omarchy/plugins/ud.clock/)
+and selects it in the running desktop shell. The clock shows the local date,
+kanji weekday, 24-hour time, and UTC offset, as in
+`26-12-16 (水) 08:36 (UTC+7)`. The symlink points to the whole plugin
+directory so Omarchy loads regular files inside it. If the shell is offline
+during sync, run `just sync` again from the desktop to select the clock.
+Edit the repo copy of `BarWidget.qml` to change the label.
+
 ## Labwc and Ubuntu GNOME
 
 Labwc starts Ghostty and Herdr at login. The launcher under
 `ubuntu/autostart/` does the same in userbox's Ubuntu GNOME session. Both
-launchers use `/home/ud/boku` and `/home/ud/.local/bin/herdr`. Adjust those
-paths on another machine. Apply these snapshots manually.
+launchers use `~/boku` and `~/.local/bin/herdr`. Apply these
+snapshots manually.
 
 ### Refresh the Snapshots
 
@@ -61,3 +189,25 @@ install -D -m 0644 --backup=numbered linux/ubuntu/autostart/herdr-ghostty.deskto
 
 Restore the autostart files before the next login to launch the terminal in
 that session.
+
+## Hyprland
+
+Install Ubuntu's Hyprland and Rofi packages. Hyprland adds its own session to
+the GDM login screen.
+
+```sh
+sudo apt install hyprland rofi
+config_dir="${XDG_CONFIG_HOME:-$HOME/.config}"
+mkdir -p "$config_dir/hypr"
+ln -s "$PWD/linux/hypr/hyprland.conf" "$config_dir/hypr/hyprland.conf"
+```
+
+Choose **Hyprland** in GDM. Ghostty starts with Herdr in `~/boku`. Tap
+**Super** to search installed apps. Press **Alt+Tab** and type to find an
+open window, or use **Super+Arrow** to focus an adjacent window. Rofi
+accepts with **Enter** and dismisses with **Ctrl+G** or **Esc**.
+**Super+Q** closes the focused window. Run `hyprctl dispatch exit` to sign out.
+
+Edit [the Hyprland config](hypr/hyprland.conf) to change the bindings.
+Ubuntu's Hyprland 0.53 package reads this `.conf` format. Omarchy's newer
+Hyprland setup uses Lua.

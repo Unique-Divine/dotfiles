@@ -56,7 +56,7 @@ installed binary to apply their fixes, even when both servers use protocol 22.
 Existing Codex processes retain their original daemon and display settings.
 After their work finishes, exit each Codex process and resume its conversation
 with `codex resume <conversation-id>`. Fresh Zsh shells already load the
-wrapper; use `source "$DOTFILES/zsh/aliases.sh"` in an older shell first.
+wrapper; use `source "$DOTFILES/linux/zsh/aliases.sh"` in an older shell first.
 Earlier output from an alternate screen cannot be recovered as host scrollback.
 
 ## Harness integrations

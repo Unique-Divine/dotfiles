@@ -20,6 +20,9 @@ export const dotfileConfig = {
   model_reasoning_effort: "medium",
   approval_policy: "never",
   sandbox_mode: "danger-full-access",
+  features: {
+    memories: true,
+  },
   tui: {
     vim_mode_default: true,
     // Use the normal terminal screen so Herdr copy mode can scroll chat output.
