@@ -39,6 +39,8 @@ eza = { version = "0.23.5", os = ["linux"] }
 uv = "0.13.7"
 helm = "4.3.0"
 foundry = "1.10.1"
+yamlfmt = "0.21.0"
+taplo = "0.10.0"
 
 [tools."github:Unique-Divine/dotfiles"]
 version = "0.3.1"
