@@ -231,6 +231,7 @@ sync:
   if is_omarchy "${DOTFILES_OS_RELEASE:-/etc/os-release}" &&
     ! is_wsl >/dev/null; then
     runlog_step omarchy-clock bash "$DOTFILES/linux/omarchy/sync-clock.sh"
+    runlog_step omarchy-input bash "$DOTFILES/linux/omarchy/sync-input.sh"
   fi
   runlog_step mise-install just mise-install
   # Jiyuu provides gh-rev and the public skills that later steps install.

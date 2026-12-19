@@ -290,6 +290,11 @@ does not write: it checks required commands, Mason packages, and Codex,
 Cursor CLI, or skills-sync drift with a nonzero exit status. Mason package
 installation remains an explicit action.
 
+On Omarchy, `just sync` enables Japanese input with Mozc while preserving
+existing input methods. `just health` checks that Mozc is installed and
+enabled. Use **Super + I** to switch between English and Japanese. If sync
+runs outside the desktop session, it defers input setup until the next sync.
+
 `just sync` starts `just mori-reindex` in the background for an accepted
 [Mori](https://github.com/Unique-Divine/jiyuu/tree/main/mori) setup. Sync
 refreshes inactive repos using the clients' saved targets. For an explicit

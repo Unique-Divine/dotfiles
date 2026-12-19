@@ -134,6 +134,9 @@ if ! bash claude/native.sh --check; then
 fi
 
 if is_omarchy; then
+  if ! is_wsl >/dev/null && ! bash linux/omarchy/sync-input.sh --check; then
+    failed=1
+  fi
   if ! omarchy install ai cli --check codex || ! codex --version >/dev/null; then
     log_error "Codex check failed; run: just codex-install"
     failed=1
