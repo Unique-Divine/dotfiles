@@ -40,6 +40,7 @@ test("sync uses checkout paths from a shell without zshenv", async () => {
       "justfile",
       "linux/ghostty/config.ghostty",
       "linux/omarchy/sync-clock.sh",
+      "linux/omarchy/sync-input.sh",
       `${clockPlugin}/manifest.json`,
       "runlog/runlog.sh",
       "systemd/codex-update.service",
@@ -165,8 +166,12 @@ esac
       const clockLink = join(home, ".config/omarchy/plugins/ud.clock")
       await expect(readlink(clockLink)).rejects.toMatchObject({ code: "ENOENT" })
       await writeFile(release, "ID=omarchy\n")
-      expect(sync()).toContain(
+      const omarchySync = sync()
+      expect(omarchySync).toContain(
         "Omarchy clock linked. Sync again from the desktop to activate it.",
+      )
+      expect(omarchySync).toContain(
+        "Japanese input setup deferred. Sync again from the desktop.",
       )
       expect(await readlink(clockLink)).toBe(join(dotfiles, clockPlugin))
     }
@@ -197,6 +202,32 @@ esac
     ])
   } finally {
     await rm(root, { recursive: true, force: true })
+  }
+})
+
+test("Japanese input health detects missing configuration", async () => {
+  const home = await mkdtemp(join(tmpdir(), "mozc-health-"))
+  try {
+    const script = join(import.meta.dir, "../omarchy/sync-input.sh")
+    const check = (args: string[]) => Bun.spawnSync(["bash", script, ...args], {
+      env: { HOME: home, PATH: process.env.PATH, XDG_CONFIG_HOME: home },
+    })
+    expect(check(["--check"]).exitCode).toBe(1)
+
+    const pacman = Bun.which("pacman")
+    if (pacman && Bun.spawnSync([pacman, "-Q", "fcitx5-mozc"]).exitCode === 0) {
+      const profile = join(home, "fcitx5/profile")
+      await mkdir(dirname(profile), { recursive: true })
+      const content = "[Groups/0/Items/0]\nName=keyboard-us\n" +
+        "[Groups/0/Items/1]\nName=mozc\n"
+      await writeFile(profile, content)
+      expect(check(["--check"]).exitCode).toBe(0)
+      expect(check([]).exitCode).toBe(0)
+      expect(check([]).exitCode).toBe(0)
+      expect(await readFile(profile, "utf8")).toBe(content)
+    }
+  } finally {
+    await rm(home, { recursive: true, force: true })
   }
 })
 
