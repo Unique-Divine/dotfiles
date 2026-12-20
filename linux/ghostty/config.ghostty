@@ -19,8 +19,21 @@ palette = 12=#3b8eea
 palette = 13=#d670d6
 palette = 14=#29b8db
 palette = 15=#e5e5e5
-keybind = ctrl+v=paste_from_clipboard
-# Send Ctrl+Enter to the app (Claude, Codex) instead of Ghostty's default
-# fullscreen toggle. Omarchy's Super+F handles fullscreen.
-keybind = ctrl+enter=csi:13;5u
 gtk-titlebar-hide-when-maximized = true
+
+# Leave shortcuts to Omarchy, Herdr and the foreground application.
+keybind = clear
+
+# Omarchy sends these chords for Super+C and Super+V in terminals.
+keybind = ctrl+shift+c=copy_to_clipboard
+keybind = ctrl+shift+v=paste_from_clipboard
+keybind = ctrl+==increase_font_size:1
+keybind = ctrl++=increase_font_size:1
+keybind = ctrl+-=decrease_font_size:1
+keybind = ctrl+0=reset_font_size
+
+# Preserve modifiers when a terminal application reads Enter.
+keybind = shift+enter=csi:13;2u
+keybind = alt+shift+enter=csi:13;4u
+keybind = ctrl+enter=csi:13;5u
+keybind = ctrl+shift+enter=csi:13;6u

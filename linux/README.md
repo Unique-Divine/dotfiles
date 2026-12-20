@@ -7,17 +7,33 @@ for config tied to the Ubuntu session or distro.
 ## Ghostty
 
 Edit [`ghostty/config.ghostty`](ghostty/config.ghostty) to change Ghostty
-settings, including Ctrl+V for clipboard paste. On native Linux, `just sync`
+settings. On native Linux, `just sync`
 links it at `${XDG_CONFIG_HOME:-$HOME/.config}/ghostty/config.ghostty`. It
 saves any file or link it replaces beside the new link with a numbered suffix
 such as `.~1~`. The `just health` command checks the link on the same hosts.
 
-Press Ctrl+Shift+, in Ghostty to reload the config.
+Ghostty clears its default shortcuts and earlier bindings. It handles font
+zoom and reset, plus Ctrl+Shift+C/V for Omarchy's Super+C/V. Ctrl+V reaches
+the application for image paste. Modified Enter keys use CSI-u so apps can
+distinguish them. Check the active bindings with `ghostty +list-keybinds`.
 
 ### Omarchy on Userbox
 
+Load the [clipboard binding](omarchy/hypr/clipboard.lua) from
+`~/.config/hypr/bindings.lua` to send Ctrl+V for images. For text,
+Super+V uses Omarchy's universal paste action.
+
+```lua
+local clipboard_bindings = os.getenv("HOME") .. "/boku/dotfiles/linux/omarchy/hypr/clipboard.lua"
+local clipboard_file = io.open(clipboard_bindings, "r")
+if clipboard_file then
+  clipboard_file:close()
+  dofile(clipboard_bindings)
+end
+```
+
 Ghostty also reads `~/.config/ghostty/config`, which Omarchy uses for
-padding and keybindings. Keep its theme include
+padding. Keep its theme include
 `config-file = ?"~/.local/state/omarchy/current/theme/ghostty.conf"` so
 the palette follows the desktop. Remove the local `font-family`,
 `font-style`, and `font-size` entries so the managed `config.ghostty`
