@@ -234,6 +234,10 @@ sync:
     runlog_step omarchy-input bash "$DOTFILES/linux/omarchy/sync-input.sh"
   fi
   runlog_step mise-install just mise-install
+  runlog_step rust-install just rust-install
+  if ! command -v cargo >/dev/null; then
+    export PATH="$HOME/.cargo/bin:$PATH"
+  fi
   # Jiyuu provides gh-rev and the public skills that later steps install.
   runlog_step i-jiyuu just i-jiyuu
   runlog_step bun-sync just bun-sync
@@ -506,7 +510,23 @@ runs *ARGS:
 
 # Check required tools and drift without changing dotfile-managed state.
 health:
-  bash linux/zsh/health.sh
+  @command -v bun >/dev/null || { echo 'Bun is missing; run just bun-bootstrap' >&2; exit 1; }
+  bun --no-install linux/zsh/health.ts
+
+# Install Rustup and the active toolchain's required development components.
+rust-install:
+  #!/usr/bin/env bash
+  set -Eeuo pipefail
+  if ! command -v rustup >/dev/null; then
+    export PATH="$HOME/.cargo/bin:$PATH"
+  fi
+  if ! command -v rustup >/dev/null; then
+    curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y
+  fi
+  if ! rustup show active-toolchain >/dev/null 2>&1; then
+    rustup default stable
+  fi
+  rustup component add cargo rustc rustfmt clippy rust-analyzer rust-src
 
 # Check domain registration (RDAP) and DNS; exit 1 on any FAIL finding.
 domain-health *ARGS:

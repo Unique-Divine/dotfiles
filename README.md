@@ -129,8 +129,8 @@ mise install --locked
 # Install the remaining Ubuntu packages and Bun.
 just i-bash
 
-# Install Rust for the dotfiles' own crates and activate Cargo in Bash.
-curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y
+# Install Rust, Cargo, and the required development components.
+just rust-install
 . "$HOME/.cargo/env"
 
 # Install Homebrew and the formulas in Brewfile, including Go for Mason.
@@ -281,12 +281,15 @@ See [Linux desktop config](linux/README.md) for Ghostty and the session files.
 ### Sync and health checks
 
 `just sync` runs the established shell bootstrap, applies portable Codex
-and Cursor CLI defaults, and synchronizes managed AI skills. It also links
+and Cursor CLI defaults, synchronizes managed AI skills, and runs
+`just rust-install` before building Rust tools. It also links
 [`linux/zsh/cargo-config.toml`](linux/zsh/cargo-config.toml) to `~/.cargo/config.toml`,
 which builds Rust dev and test profiles with `debug = "line-tables-only"`:
 backtraces keep file and line numbers, but debugger variable info is
 dropped to keep `target/` small. `just health`
-does not write: it checks required commands, Mason packages, and Codex,
+does not write: it checks executable versions for workstation tools,
+including Rust, Go, Bun, Python, Kubectl, and the C/C++ build tools,
+as well as Rust Analyzer, Clippy, Rustfmt, `rust-src`, Mason packages, and Codex,
 Cursor CLI, or skills-sync drift with a nonzero exit status. Mason package
 installation remains an explicit action.
 
