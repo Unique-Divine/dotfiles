@@ -1,0 +1,14 @@
+{
+  "title": "Subscription usage",
+  "refresh": "Refresh",
+  "stale": "Last known",
+  "missing": "Unavailable",
+  "pending": "Awaiting refresh",
+  "left": "%1% left",
+  "used": "%1% used",
+  "resets": "Resets %1",
+  "unknown": "Reset unknown",
+  "credits": "Reset credits  %1",
+  "expires": "Expires %1",
+  "pace": "White mark = elapsed share of the week"
+}
