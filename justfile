@@ -787,7 +787,8 @@ i-bash:
   source linux/bash/bashlib.sh
   if is_omarchy; then
     omarchy pkg add base-devel openssh mosh ca-certificates gnupg curl trash-cli \
-      clang sqlite pass unzip bubblewrap rsync zsh go kubectl ghostty tailscale
+      clang sqlite pass unzip bubblewrap rsync zsh go kubectl ghostty tailscale \
+      telegram-desktop
     just bun-bootstrap
     exit 0
   fi
