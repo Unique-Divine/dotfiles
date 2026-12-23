@@ -789,6 +789,7 @@ i-bash:
     omarchy pkg add base-devel openssh mosh ca-certificates gnupg curl trash-cli \
       clang sqlite pass unzip bubblewrap rsync zsh go kubectl ghostty tailscale \
       telegram-desktop
+    bash linux/omarchy/sync-telegram.sh
     just bun-bootstrap
     exit 0
   fi
