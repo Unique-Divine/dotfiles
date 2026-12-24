@@ -1,3 +1,4 @@
+#!/usr/bin/env bash
 # Keep the previous distinct directories in most-recent-first order.
 cd() {
   local previous=$PWD index

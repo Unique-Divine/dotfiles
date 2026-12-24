@@ -131,6 +131,14 @@ esac
       join(repo, "boku"),
       "absent",
     ])
+    // The fixture interrupts sync at mise-install, after links are installed.
+    const pending = join(home, ".local/state/dotfiles/bash-first-install")
+    expect(await readFile(pending, "utf8")).toBe("")
+    sync()
+    expect(await readFile(pending, "utf8")).toBe("")
+    await rm(pending)
+    sync()
+    expect(await Bun.file(pending).exists()).toBe(false)
     expect(await readlink(join(home, ".zshenv"))).toBe(
       join(dotfiles, "linux/zsh/zshenv"),
     )

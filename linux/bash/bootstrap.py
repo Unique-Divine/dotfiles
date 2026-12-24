@@ -63,9 +63,17 @@ def install_editor(data):
 
 def completions(data):
     directory = data / "dotfiles/completions"
-    write_changed(directory / "bun", output("bun", "completions", "bash"))
+    # Bun selects the output language from SHELL even with a positional argument.
+    script = subprocess.check_output(
+        ["bun", "completions", "bash"], env={**os.environ, "SHELL": "/bin/bash"},
+        text=True,
+    )
+    if "complete -F _bun_completions bun" not in script:
+        raise SystemExit("Expected Bash completions from Bun")
+    write_changed(directory / "bun", script)
     if shutil.which("go") and not shutil.which("gocomplete"):
-        commands = re.findall(r"^\t([a-z]+) +", output("go", "help").split(
+        help_text = output("go", "help").partition("The commands are:")[2]
+        commands = re.findall(r"^\s+([a-z]+)\s+", help_text.split(
             "Additional help topics")[0], re.M)
         if "build" in commands:
             write_changed(directory / "go", f"complete -o default -W '{' '.join(commands)}' go\n")
@@ -88,12 +96,14 @@ def defaults(home, state, config):
     if home.resolve() != Path(account.pw_dir).resolve():
         return
     marker = state / "dotfiles/bash-defaults"
+    pending = state / "dotfiles/bash-first-install"
     if not marker.exists():
         ghostty_default(config)
-        if "fresh" in sys.argv and Path(account.pw_shell).name == "zsh":
+        if pending.exists() and Path(account.pw_shell).name == "zsh":
             subprocess.run(["sudo", "usermod", "--shell", "/bin/bash", account.pw_name],
                            check=True)
         write_changed(marker, "1\n")
+    pending.unlink(missing_ok=True)
     if Path("/run/systemd/system").is_dir() and shutil.which("systemctl"):
         if subprocess.run(["systemctl", "--user", "show-environment"],
                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0:
@@ -114,7 +124,7 @@ def main():
         for name in required:
             if not (data / "dotfiles" / name).is_file():
                 raise SystemExit(f"Missing {name}. Run just sync")
-        if not (state / "dotfiles/bash-defaults").exists() and home.resolve() == Path(pwd.getpwuid(os.getuid()).pw_dir).resolve():
+        if (state / "dotfiles/bash-first-install").exists():
             raise SystemExit("Bash defaults pending. Run just sync")
         if not Path("/usr/share/bash-completion/bash_completion").exists():
             raise SystemExit("Missing bash-completion. Run just i-bash")

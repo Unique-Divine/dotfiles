@@ -224,8 +224,13 @@ sync:
   runlog_step bun-install bun install
   # Functions and sourced files run unwrapped: wrapping them in runlog_step
   # would turn off set -e inside them and change variable scope.
-  bash_install=upgrade
-  [[ -L "$HOME/.config/dotfiles/bash-login.sh" ]] || bash_install=fresh
+  # Remember a fresh installation across interrupted syncs and sudo failures.
+  bash_state="${XDG_STATE_HOME:-$HOME/.local/state}/dotfiles"
+  if [[ "$OSTYPE" == linux* && ! -L "$HOME/.config/dotfiles/bash-login.sh" &&
+        ! -f "$bash_state/bash-defaults" ]]; then
+    mkdir -p "$bash_state"
+    touch "$bash_state/bash-first-install"
+  fi
   main_bash_setup
   runlog_event step name=main-bash-setup msg=done
   bun --no-install "$DOTFILES/linux/zsh/symlinks.ts" apply
@@ -236,7 +241,7 @@ sync:
     runlog_step omarchy-input bash "$DOTFILES/linux/omarchy/sync-input.sh"
   fi
   runlog_step mise-install just mise-install
-  runlog_step bash-bootstrap python3 linux/bash/bootstrap.py "$bash_install"
+  runlog_step bash-bootstrap python3 linux/bash/bootstrap.py
   runlog_step rust-install just rust-install
   if ! command -v cargo >/dev/null; then
     export PATH="$HOME/.cargo/bin:$PATH"
