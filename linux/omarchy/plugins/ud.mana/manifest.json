@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "id": "ud.mana",
+  "name": "Mana",
+  "version": "0.1.0",
+  "author": "Unique Divine",
+  "description": "Remaining AI allowances, pacing and local reset times from Omarchy Agents.",
+  "kinds": ["bar-widget"],
+  "entryPoints": { "barWidget": "Mana.qml" },
+  "barWidget": {
+    "displayName": "Mana",
+    "category": "AI",
+    "description": "Claude, ChatGPT and Grok subscription meters",
+    "allowMultiple": false,
+    "defaultSection": "right"
+  }
+}

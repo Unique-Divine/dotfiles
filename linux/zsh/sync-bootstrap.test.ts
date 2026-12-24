@@ -34,6 +34,7 @@ test("sync uses checkout paths from a shell without zshenv", async () => {
     const dotfiles = join(repo, "boku", "dotfiles")
     const source = join(import.meta.dir, "../..")
     const clockPlugin = "linux/omarchy/plugins/ud.clock"
+    const manaPlugin = "linux/omarchy/plugins/ud.mana"
     for (const file of [
       "bin/pbcopy",
       "bin/pbpaste",
@@ -42,6 +43,7 @@ test("sync uses checkout paths from a shell without zshenv", async () => {
       "linux/omarchy/sync-clock.sh",
       "linux/omarchy/sync-input.sh",
       `${clockPlugin}/manifest.json`,
+      `${manaPlugin}/manifest.json`,
       "runlog/runlog.sh",
       "systemd/codex-update.service",
       "systemd/codex-update.timer",
@@ -164,6 +166,7 @@ esac
 
     if (process.platform === "linux") {
       const clockLink = join(home, ".config/omarchy/plugins/ud.clock")
+      const manaLink = join(home, ".config/omarchy/plugins/ud.mana")
       await expect(readlink(clockLink)).rejects.toMatchObject({ code: "ENOENT" })
       await writeFile(release, "ID=omarchy\n")
       const omarchySync = sync()
@@ -174,6 +177,7 @@ esac
         "Japanese input setup deferred. Sync again from the desktop.",
       )
       expect(await readlink(clockLink)).toBe(join(dotfiles, clockPlugin))
+      expect(await readlink(manaLink)).toBe(join(dotfiles, manaPlugin))
     }
 
     const zsh = Bun.spawnSync(

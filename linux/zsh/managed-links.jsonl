@@ -14,6 +14,7 @@
 {"src":"herdr-cfg/config.toml","dst":".config/herdr/config.toml"}
 {"src":"linux/ghostty/config.ghostty","dst":"$XDG_CONFIG_HOME/ghostty/config.ghostty","os":"linux/base"}
 {"src":"linux/omarchy/plugins/ud.clock","dst":".config/omarchy/plugins/ud.clock","os":"linux/omarchy"}
+{"src":"linux/omarchy/plugins/ud.mana","dst":".config/omarchy/plugins/ud.mana","os":"linux/omarchy"}
 {"src":"systemd/ssh-agent.service","dst":".config/systemd/user/ssh-agent.service"}
 {"src":"systemd/mcp-discord.service","dst":".config/systemd/user/mcp-discord.service"}
 {"src":"systemd/codex-update.service","dst":"$XDG_CONFIG_HOME/systemd/user/codex-update.service","os":"linux/base"}
