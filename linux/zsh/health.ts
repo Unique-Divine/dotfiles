@@ -92,6 +92,7 @@ function main(): number {
   check(checkTools() === 0)
   let loginShell = ""
   if (process.platform === "linux") {
+    run(["python3", "linux/bash/bootstrap.py", "--check"])
     const account = output(["getent", "passwd", String(process.getuid!())])
     loginShell = account?.split(":").at(-1) ?? ""
     check(account !== undefined, "could not look up the login shell")

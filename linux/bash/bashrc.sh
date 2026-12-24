@@ -12,7 +12,10 @@ if [[ -n "${DOTFILES:-}" ]]; then
   . "$DOTFILES/linux/bash/interactive-env.sh"
 fi
 
-_dotfiles_blesh="${XDG_DATA_HOME:-$HOME/.local/share}/blesh"
+_dotfiles_blesh="${XDG_DATA_HOME:-$HOME/.local/share}/dotfiles/blesh"
+if [[ ! -r "$_dotfiles_blesh/ble.sh" ]]; then
+  _dotfiles_blesh="${XDG_DATA_HOME:-$HOME/.local/share}/blesh"
+fi
 if [[ -z ${BLE_VERSION:-} && -t 0 && -t 1 && -t 2 && ${TERM:-dumb} != dumb &&
   -r "$_dotfiles_blesh/ble.sh" ]] && command -v starship >/dev/null; then
   source "$_dotfiles_blesh/ble.sh" --attach=none
