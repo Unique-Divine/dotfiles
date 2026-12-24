@@ -44,8 +44,6 @@ Panel {
     id: source
     required property string key
     required property string name
-    property string company: ""
-    property string product: name
     property string usageUrl: ""
     required property color tint
     required property url logo
@@ -63,7 +61,6 @@ Panel {
     id: claude
     key: "claude"
     name: "Claude"
-    company: "Anthropic"
     usageUrl: "https://claude.ai/settings/usage"
     tint: "#D97757"
     logo: root.assets + "claude.svg"
@@ -71,9 +68,7 @@ Panel {
   Provider {
     id: codex
     key: "codex"
-    name: "OpenAI"
-    company: name
-    product: "ChatGPT"
+    name: "ChatGPT"
     usageUrl: "https://chatgpt.com/settings/usage?tab=overview"
     tint: "#88C0D0"
     logo: "file://" + root.home + "/.local/share/icons/hicolor/scalable/apps/chatgpt.svg"
@@ -84,6 +79,18 @@ Panel {
     name: "Grok"
     tint: "#D8DEE9"
     logo: root.assets + "grok.svg"
+  }
+
+  component ProviderLogo: Image {
+    required property Provider provider
+    source: provider.logo
+    sourceSize.width: 64
+    height: width
+    fillMode: Image.PreserveAspectFit
+    onStatusChanged: {
+      if (status === Image.Error && provider === codex && source === provider.logo)
+        source = root.assets + "codex.svg"
+    }
   }
 
   component Meter: Rectangle {
@@ -147,19 +154,16 @@ Panel {
         Row {
           anchors.centerIn: parent
           spacing: Commons.Style.space(5)
-          Image {
-            source: slot.modelData.logo
+          ProviderLogo {
+            provider: slot.modelData
             width: Commons.Style.space(15)
-            height: width
-            sourceSize.width: 64
-            fillMode: Image.PreserveAspectFit
           }
           Meter {
             anchors.verticalCenter: parent.verticalCenter
             width: Commons.Style.space(48)
             height: Commons.Style.space(5)
             tint: slot.modelData.tint
-            opacity: slot.stats.stale ? 0.5 : 1
+            opacity: !slot.allowance || slot.allowance.expired || slot.stats.stale ? 0.5 : 1
             fraction: slot.allowance ? slot.allowance.remainingFraction : 0
           }
         }
@@ -222,20 +226,12 @@ Panel {
             Divider {}
             Row {
               spacing: Commons.Style.space(8)
-              Image {
+              ProviderLogo {
                 width: Commons.Style.space(18)
-                height: width
-                sourceSize.width: 64
-                source: section.modelData.logo
-                fillMode: Image.PreserveAspectFit
+                provider: section.modelData
               }
               Label {
-                visible: section.modelData.company !== ""
-                text: section.modelData.company + " ·"
-                color: section.modelData.tint
-              }
-              Label {
-                text: section.modelData.product
+                text: section.modelData.name
                 font.underline: section.modelData.usageUrl !== ""
                 font.bold: true
                 color: section.modelData.tint

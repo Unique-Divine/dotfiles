@@ -25,6 +25,14 @@ layout, widget settings, enabled plugins and idle timers in seconds. Review
 `git diff -- linux/omarchy/shell.json` before pushing changes to this public
 repository. Plugin installations and authentication data live separately.
 
+On Omarchy, `just sync` links the [Mana widget](omarchy/plugins/ud.mana).
+Add it with `omarchy bar put ud.mana --before omarchy.agents`. Click a meter
+to check remaining usage and reset times. For Super+U, load
+[the Mana binding](omarchy/hypr/mana.lua) from `~/.config/hypr/bindings.lua`.
+
+To include Grok in the bar when it reports a weekly or monthly allowance, run
+`omarchy bar set ud.mana showGrokInBar true --json`. The default is `false`.
+
 Load the [clipboard binding](omarchy/hypr/clipboard.lua) from
 `~/.config/hypr/bindings.lua` to send Ctrl+V for images. For text,
 Super+V uses Omarchy's universal paste action.
