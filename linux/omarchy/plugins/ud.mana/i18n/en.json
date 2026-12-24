@@ -10,5 +10,5 @@
   "unknown": "Reset unknown",
   "credits": "Reset credits  %1",
   "expires": "Expires %1",
-  "pace": "White mark = elapsed share of the week"
+  "pace": "Target pace to use the tokens before automatic reset"
 }

@@ -44,6 +44,9 @@ Panel {
     id: source
     required property string key
     required property string name
+    property string company: ""
+    property string product: name
+    property string usageUrl: ""
     required property color tint
     required property url logo
     property var record: ({})
@@ -60,6 +63,8 @@ Panel {
     id: claude
     key: "claude"
     name: "Claude"
+    company: "Anthropic"
+    usageUrl: "https://claude.ai/settings/usage"
     tint: "#D97757"
     logo: root.assets + "claude.svg"
   }
@@ -67,6 +72,9 @@ Panel {
     id: codex
     key: "codex"
     name: "OpenAI"
+    company: name
+    product: "ChatGPT"
+    usageUrl: "https://chatgpt.com/settings/usage?tab=overview"
     tint: "#88C0D0"
     logo: "file://" + root.home + "/.local/share/icons/hicolor/scalable/apps/chatgpt.svg"
   }
@@ -99,6 +107,12 @@ Panel {
       height: track.height + Commons.Style.space(6)
       color: "white"
     }
+  }
+
+  component Divider: Rectangle {
+    width: parent.width
+    height: 1
+    color: Qt.alpha(Commons.Color.popups.text, 0.15)
   }
 
   component Label: Text {
@@ -146,8 +160,7 @@ Panel {
             height: Commons.Style.space(5)
             tint: slot.modelData.tint
             opacity: slot.stats.stale ? 0.5 : 1
-            fraction: slot.allowance && !slot.allowance.expired
-              ? 1 - slot.allowance.fraction : 0
+            fraction: slot.allowance ? slot.allowance.remainingFraction : 0
           }
         }
       }
@@ -206,7 +219,7 @@ Panel {
             readonly property var stats: modelData.stats
             width: body.width
             spacing: Commons.Style.space(12)
-            Rectangle { width: section.width; height: 1; color: Qt.alpha(Commons.Color.popups.text, 0.15) }
+            Divider {}
             Row {
               spacing: Commons.Style.space(8)
               Image {
@@ -217,9 +230,21 @@ Panel {
                 fillMode: Image.PreserveAspectFit
               }
               Label {
-                text: section.modelData.name
+                visible: section.modelData.company !== ""
+                text: section.modelData.company + " ·"
+                color: section.modelData.tint
+              }
+              Label {
+                text: section.modelData.product
+                font.underline: section.modelData.usageUrl !== ""
                 font.bold: true
                 color: section.modelData.tint
+                MouseArea {
+                  anchors.fill: parent
+                  enabled: section.modelData.usageUrl !== ""
+                  cursorShape: Qt.PointingHandCursor
+                  onClicked: Qt.openUrlExternally(section.modelData.usageUrl)
+                }
               }
               Label {
                 opacity: 0.72
@@ -254,7 +279,7 @@ Panel {
                   width: line.width
                   height: Commons.Style.space(8)
                   tint: section.modelData.tint
-                  fraction: line.modelData.fraction
+                  fraction: line.modelData.remainingFraction
                   pace: line.modelData.pace
                   opacity: line.modelData.expired || section.stats.stale ? 0.5 : 1
                 }
@@ -284,9 +309,18 @@ Panel {
             }
           }
         }
-        Label {
-          opacity: 0.72
-          text: "│ " + strings.t("pace")
+        Column {
+          width: body.width
+          spacing: Commons.Style.space(12)
+          Divider {}
+          Label {
+            opacity: 0.72
+            width: body.width
+            wrapMode: Text.WordWrap
+            elide: Text.ElideNone
+            font.pixelSize: Commons.Style.space(11)
+            text: "│ " + strings.t("pace")
+          }
         }
       }
     }
