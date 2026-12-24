@@ -85,9 +85,17 @@ export interface UnionPlan {
 // Upgrade only the mise launch and the old per-release folders. Explicit
 // comparison homes and unrelated environment settings belong to the client.
 function moriLaunch(entry: McpServer): McpServer {
-  const { command, env } = entry
+  const { command, env, args } = entry
   if (typeof command !== "string" || !/(^|\/)mori$/.test(command)) return entry
+  if (Array.isArray(args) && args.some((arg) => /^--home(?:=|$)/.test(arg)))
+    return entry
   if (env !== undefined && !isStringRecord(env)) return entry
+  if (env && "MORI_CACHE_DIR" in env) return entry
+  if (env && ("CBM_CACHE_DIR" in env || "CBM_RUNTIME_DIR" in env)) {
+    const base = env.CBM_CACHE_DIR?.match(/^(.*\/\.cache\/mori-\d+)\/cache\/?$/)?.[1]
+    if (!base || env.CBM_RUNTIME_DIR?.replace(/\/$/, "") !== `${base}/runtime`)
+      return entry
+  }
   const path = /\/github-unique-divine-jiyuu\/(?:\d+\.\d+\.\d+|latest)\/mori$/
 
   const next: McpServer = {
@@ -96,10 +104,8 @@ function moriLaunch(entry: McpServer): McpServer {
   }
   if (!env) return next
   const rest = { ...env }
-  if (/\/\.cache\/mori-\d+\/cache\/?$/.test(rest.CBM_CACHE_DIR ?? ""))
-    delete rest.CBM_CACHE_DIR
-  if (/\/\.cache\/mori-\d+\/runtime\/?$/.test(rest.CBM_RUNTIME_DIR ?? ""))
-    delete rest.CBM_RUNTIME_DIR
+  delete rest.CBM_CACHE_DIR
+  delete rest.CBM_RUNTIME_DIR
   if (Object.keys(rest).length) next.env = rest
   else delete next.env
   return next

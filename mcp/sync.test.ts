@@ -66,6 +66,32 @@ describe("MCP union", () => {
       .toEqual(custom)
   })
 
+  const cache = "/home/test/.cache/mori-0151/cache"
+  const runtime = "/home/test/.cache/mori-0151/runtime"
+  for (const [label, options] of Object.entries({
+    alias: { env: { MORI_CACHE_DIR: "/cmp" } },
+    custom: { env: { CBM_CACHE_DIR: "/cmp" } },
+    home: { args: ["--home", "/cmp"] },
+    inline: { args: ["--home=/cmp"] },
+    partial: { env: { CBM_RUNTIME_DIR: runtime } },
+    mixed: { env: { CBM_CACHE_DIR: "/cmp", CBM_RUNTIME_DIR: runtime } },
+    mismatched: {
+      env: { CBM_CACHE_DIR: cache, CBM_RUNTIME_DIR: runtime.replace("0151", "0148") },
+    },
+  })) {
+    test(`preserves pinned Mori command and settings for ${label}`, async () => {
+      const entry = {
+        command: "/tools/github-unique-divine-jiyuu/0.15.1/mori",
+        ...options,
+      }
+      const raw = inventory()
+      raw.claude["mori-graph"] = entry
+      const result = await plan(raw)
+      expect(result.codex["mori-graph"]).toEqual(entry)
+      expect(result.targets.claude.update).toEqual([])
+    })
+  }
+
   test("combines disjoint sets across every platform and is idempotent", async () => {
     const raw = {
       codex: { a: url("a") },
