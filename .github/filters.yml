@@ -10,6 +10,7 @@ bun:
   - '.nvmrc'
   - 'linux/{bash,zsh}/**'
   - 'bin/**'
+  - 'mise/*.py'
   - 'codex/**'
   - 'cursor/**'
   - 'claude/**'
