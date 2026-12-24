@@ -82,6 +82,35 @@ export interface UnionPlan {
   warnings: string[]
 }
 
+// Upgrade only the mise launch and the old per-release folders. Explicit
+// comparison homes and unrelated environment settings belong to the client.
+function moriLaunch(entry: McpServer): McpServer {
+  const { command, env, args } = entry
+  if (typeof command !== "string" || !/(^|\/)mori$/.test(command)) return entry
+  if (Array.isArray(args) && args.some((arg) => /^--home(?:=|$)/.test(arg)))
+    return entry
+  if (env !== undefined && !isStringRecord(env)) return entry
+  if (env && "MORI_CACHE_DIR" in env) return entry
+  if (env && ("CBM_CACHE_DIR" in env || "CBM_RUNTIME_DIR" in env)) {
+    const base = env.CBM_CACHE_DIR?.match(/^(.*\/\.cache\/mori-\d+)\/cache\/?$/)?.[1]
+    if (!base || env.CBM_RUNTIME_DIR?.replace(/\/$/, "") !== `${base}/runtime`)
+      return entry
+  }
+  const path = /\/github-unique-divine-jiyuu\/(?:\d+\.\d+\.\d+|latest)\/mori$/
+
+  const next: McpServer = {
+    ...entry,
+    command: command.replace(path, "/github-unique-divine-jiyuu/latest/mori"),
+  }
+  if (!env) return next
+  const rest = { ...env }
+  delete rest.CBM_CACHE_DIR
+  delete rest.CBM_RUNTIME_DIR
+  if (Object.keys(rest).length) next.env = rest
+  else delete next.env
+  return next
+}
+
 // Inputs are normalized definitions. Launchers are resolved by the reader.
 export const planUnion = (
   raw: Inventory,
@@ -107,12 +136,12 @@ export const planUnion = (
     }
     const authority = from && available.includes(from) ? from : available[0]
     if (!authority) continue
-    const chosen = definitions[authority][name] as McpServer
+    const source = definitions[authority][name] as McpServer
     const different = available.filter(
       (p) =>
         !sameEntry(
           transportView(definitions[p][name] as McpServer),
-          transportView(chosen),
+          transportView(source),
         ),
     )
     if (different.length) {
@@ -127,7 +156,7 @@ export const planUnion = (
           (p) =>
             !sameEntry(
               { value: (definitions[p][name] as McpServer)[key] },
-              { value: chosen[key] },
+              { value: source[key] },
             ),
         ),
       )
@@ -136,6 +165,7 @@ export const planUnion = (
           `(fields: ${fields.join(", ")}); ${from ? `source ${from} selected where present` : "existing definitions preserved"}`,
       )
     }
+    const chosen = name === "mori-graph" ? moriLaunch(source) : source
     const directional = from !== undefined && available.includes(from)
     if (
       raw.codex[name] === undefined ||
@@ -151,9 +181,22 @@ export const planUnion = (
         ...transportView(chosen),
       }
     }
+    if (name === "mori-graph" && codex[name])
+      codex[name] = moriLaunch(codex[name])
     for (const target of ["claude", "cursor"] as const) {
       const existing = raw[target][name]
-      if (existing !== undefined && !directional) continue
+      if (existing !== undefined && !directional) {
+        if (
+          name === "mori-graph" &&
+          definitions[target][name] &&
+          isRecord(existing)
+        ) {
+          const entry = moriLaunch(existing)
+          if (!sameEntry(existing, entry))
+            targets[target].update.push({ name, entry, replacesUnmanaged: true })
+        }
+        continue
+      }
       if (existing !== undefined && definitions[target][name] === undefined) {
         warnings.push(
           `${target}/${name}: cannot safely reconcile unsupported entry`,
