@@ -30,6 +30,36 @@ async function plan(raw: Inventory, from?: Platform) {
 }
 
 describe("MCP union", () => {
+  test("Mori sync cannot restore per-release folders from a stale client", async () => {
+    const root = "/home/test/.local/share/mise/installs/github-unique-divine-jiyuu"
+    const old = {
+      command: `${root}/0.15.1/mori`,
+      env: {
+        CBM_CACHE_DIR: "/home/test/.cache/mori-0151/cache",
+        CBM_RUNTIME_DIR: "/home/test/.cache/mori-0151/runtime",
+        KEEP: "yes",
+      },
+    }
+    const current = { command: `${root}/latest/mori`, env: { KEEP: "yes" } }
+    const name = "mori-graph"
+    const raw = {
+      codex: { [name]: current },
+      claude: { [name]: old },
+      cursor: {},
+    }
+    const result = await plan(raw)
+    expect(result.codex[name]).toEqual(current)
+    expect(result.targets.claude.update[0]?.entry).toEqual(current)
+    expect((await plan(raw, "claude")).codex[name]).toEqual(current)
+    expect((await plan({ ...raw, codex: {} })).codex[name]).toEqual(current)
+    const switched = { codex: { [name]: old }, claude: { [name]: current }, cursor: {} }
+    expect((await plan(switched)).codex[name]).toEqual(current)
+    expect((await plan(switched, "codex")).targets.claude.update).toEqual([])
+    const custom = { ...current, env: { CBM_CACHE_DIR: "/comparison" } }
+    expect((await plan({ ...raw, codex: { [name]: custom } })).codex[name])
+      .toEqual(custom)
+  })
+
   test("combines disjoint sets across every platform and is idempotent", async () => {
     const raw = {
       codex: { a: url("a") },

@@ -73,60 +73,36 @@ Herdr launches the executable recorded in its plugin manifest. Run recipe
 
 ## Mori
 
-Jiyuu publishes the `mori` CLI in releases tagged `mori/v*`. Keep the MCP
-server key `mori-graph` in Codex and Claude. From a trusted directory, run
-`mise which mori` and use the printed path in each MCP registration and
-Claude hook. A mise shim can fail to start in a project with an untrusted
-`mise.toml`.
+With Mori 0.15.2 or later, the CLI, MCP clients, and background reindex
+share `~/.cache/mori`. For a separate graph, run `mori --home DIR ...`.
 
-Mori 0.15.1 uses `~/.cache/mori-0151/cache` and
-`~/.cache/mori-0151/runtime`. Set `CBM_CACHE_DIR` and `CBM_RUNTIME_DIR`
-to those paths for CLI queries against the same graph. After checking MCP,
-hooks, and watcher links, create `~/.cache/mori-0151/accepted` to enable
-scheduled indexing against those directories. Reindexing uses each client's
-saved targets. If `index_status` reports `stale`, rerun the link command
-with the client's saved targets.
-
-For future upgrades, bump the version, refresh the four platform locks for
-Mori, and run `just mise-install`. Update the absolute executable path in
-the MCP registrations and hooks.
+Use the absolute path to
+`~/.local/share/mise/installs/github-unique-divine-jiyuu/latest/mori`
+for the MCP server `mori-graph` and for each hook. Expand `~` before saving
+the path. Append `hook-augment` to the hook command. Remove `CBM_CACHE_DIR`
+and `CBM_RUNTIME_DIR` from both. The `latest` link follows upgrades and
+works in projects where mise refuses to run shims.
 
 ### Recover an Existing Mori Setup
 
-From the dotfiles checkout, with its mise configuration linked, install the
-locked prebuilt Mori release and reconcile existing MCP registrations.
+From the dotfiles checkout with its mise configuration linked, run
 
 ```bash
 mise install --locked github:Unique-Divine/jiyuu
-mori_bin="$(mise which mori)"
-"$mori_bin" --version
+mori --version
 just mcp-sync --run
+mori cli list_projects --format json
 ```
 
-Repeating these commands reuses the installed release. The MCP sync fills
-missing client entries from an existing registration and preserves differences
-between configured clients. It leaves existing hook commands, hook trust, and
-the graph cache in place. To check projects from an older registration, use
-its executable, cache, and runtime together. For a client on 0.15.1,
-use the installed binary and the cache and runtime paths below.
+MCP sync updates versioned mise launches and removes the old per-release
+folder settings. On a fresh machine, register the server in one client
+first. Configure and approve hooks separately. Reindex missing projects
+and recreate their cross-repo links. If the old daemon blocks migration,
+run `mori daemon stop` and retry.
 
-```bash
-CBM_CACHE_DIR="$HOME/.cache/mori-0151/cache" \
-  CBM_RUNTIME_DIR="$HOME/.cache/mori-0151/runtime" \
-  "$mori_bin" cli list_projects --format json
-```
-
-On a fresh machine, register `mori-graph` in one client before running MCP sync.
-Add hooks and approve them in each client that requires trust. Create the
-first project indexes and any cross-repository links against the selected
-cache.
-
-Run `just mori-recovery-smoke` to check the interruption point after the
-release installs and before registering a client. The probe downloads the
-locked archive into a temporary home, reruns recovery before registration,
-then checks two runs with an existing graph, hooks, and trust entries.
-It uses Python 3.11+, mise, and the installed Bun and Claude CLI. Run
-`bun install --frozen-lockfile` in the dotfiles checkout first.
+The command `just mori-recovery-smoke` checks repeated recovery in a
+temporary home with Python 3.11+, mise, Bun, and the Claude CLI. Run
+`bun install --frozen-lockfile` in the checkout first.
 
 [Release installation and rollback](https://github.com/Unique-Divine/jiyuu/blob/main/mori/README.md#install)
 

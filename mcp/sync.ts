@@ -82,6 +82,30 @@ export interface UnionPlan {
   warnings: string[]
 }
 
+// Upgrade only the mise launch and the old per-release folders. Explicit
+// comparison homes and unrelated environment settings belong to the client.
+function moriLaunch(entry: McpServer): McpServer {
+  const { command, env } = entry
+  if (typeof command !== "string") return entry
+  const path = /\/github-unique-divine-jiyuu\/(?:\d+\.\d+\.\d+|latest)\/mori$/
+  if (!path.test(command) || (env !== undefined && !isStringRecord(env)))
+    return entry
+
+  const next: McpServer = {
+    ...entry,
+    command: command.replace(path, "/github-unique-divine-jiyuu/latest/mori"),
+  }
+  if (!env) return next
+  const rest = { ...env }
+  if (/\/\.cache\/mori-\d+\/cache\/?$/.test(rest.CBM_CACHE_DIR ?? ""))
+    delete rest.CBM_CACHE_DIR
+  if (/\/\.cache\/mori-\d+\/runtime\/?$/.test(rest.CBM_RUNTIME_DIR ?? ""))
+    delete rest.CBM_RUNTIME_DIR
+  if (Object.keys(rest).length) next.env = rest
+  else delete next.env
+  return next
+}
+
 // Inputs are normalized definitions. Launchers are resolved by the reader.
 export const planUnion = (
   raw: Inventory,
@@ -107,7 +131,8 @@ export const planUnion = (
     }
     const authority = from && available.includes(from) ? from : available[0]
     if (!authority) continue
-    const chosen = definitions[authority][name] as McpServer
+    const source = definitions[authority][name] as McpServer
+    const chosen = name === "mori-graph" ? moriLaunch(source) : source
     const different = available.filter(
       (p) =>
         !sameEntry(
@@ -151,9 +176,22 @@ export const planUnion = (
         ...transportView(chosen),
       }
     }
+    if (name === "mori-graph" && codex[name])
+      codex[name] = moriLaunch(codex[name])
     for (const target of ["claude", "cursor"] as const) {
       const existing = raw[target][name]
-      if (existing !== undefined && !directional) continue
+      if (existing !== undefined && !directional) {
+        if (
+          name === "mori-graph" &&
+          definitions[target][name] &&
+          isRecord(existing)
+        ) {
+          const entry = moriLaunch(existing)
+          if (!sameEntry(existing, entry))
+            targets[target].update.push({ name, entry, replacesUnmanaged: true })
+        }
+        continue
+      }
       if (existing !== undefined && definitions[target][name] === undefined) {
         warnings.push(
           `${target}/${name}: cannot safely reconcile unsupported entry`,
