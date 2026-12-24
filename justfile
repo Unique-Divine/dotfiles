@@ -276,20 +276,9 @@ sync:
   # Refresh inactive repositories in the same cache used by Mori's MCP server.
   # Mori replays each client's saved targets during reindexing. Run an explicit
   # link command with those targets when index_status reports a stale client.
-  if mori_bin=$(mise which mori 2>/dev/null); then
-    mori_version_dir=${mori_bin%/*}
-    mori_version=${mori_version_dir##*/}
-    mori_state="$HOME/.cache/mori-${mori_version//./}"
-    if [[ -f "$mori_state/accepted" && -d "$mori_state/cache" &&
-          -d "$mori_state/runtime" ]]; then
-      runlog_step mori-reindex env "PATH=${mori_bin%/*}:$PATH" \
-        "CBM_CACHE_DIR=$mori_state/cache" "CBM_RUNTIME_DIR=$mori_state/runtime" \
-        just mori-reindex --background --no-link || true
-    fi
-  else
-    runlog_step mori-reindex env -u CBM_CACHE_DIR -u CBM_RUNTIME_DIR \
-      just mori-reindex --background || true
-  fi
+  mori_dir="$HOME/.local/share/mise/installs/github-unique-divine-jiyuu/latest"
+  runlog_step mori-reindex env "PATH=$mori_dir:$PATH" \
+    just mori-reindex --background --no-link || true
   # Pruning old runs must never fail the sync.
   runlog_step prune bun run runlog/cli.ts prune || true
 

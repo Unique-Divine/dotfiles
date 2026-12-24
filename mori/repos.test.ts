@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs"
+import { mkdtempSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 
@@ -64,21 +64,12 @@ describe("manifest", () => {
   })
 })
 
-test("selects the accepted graph cache and honors the released Mori override", () => {
+test("uses Mori's shared cache unless explicitly overridden", () => {
   const home = mkdtempSync(join(tmpdir(), "mori-repos-"))
-  const bin = join(home, "bin")
-  mkdirSync(bin)
-  writeFileSync(join(bin, "mise"), "#!/bin/sh\nprintf '%s\\n' /tools/0.14.6/mori\n", {
-    mode: 0o755,
-  })
-  const env = { PATH: bin }
-  const state = join(home, ".cache", "mori-0146")
-  const cache = join(state, "cache")
-  mkdirSync(cache, { recursive: true })
-  writeFileSync(join(state, "accepted"), "")
-  expect(moriCacheDir(home, env)).toEqual(join(home, ".cache", "codebase-memory-mcp"))
-  mkdirSync(join(state, "runtime"))
-  expect(moriCacheDir(home, env)).toEqual(cache)
+  expect(moriCacheDir(home, { XDG_CACHE_HOME: "/elsewhere" })).toEqual(
+    join(home, ".cache", "mori"),
+  )
+  expect(moriCacheDir(home, { MORI_CACHE_DIR: "/other" })).toEqual("/other")
   expect(
     moriCacheDir(home, { CBM_CACHE_DIR: "/chosen", MORI_CACHE_DIR: "/other" }),
   ).toEqual("/chosen")
