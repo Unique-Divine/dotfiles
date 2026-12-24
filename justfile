@@ -224,6 +224,8 @@ sync:
   runlog_step bun-install bun install
   # Functions and sourced files run unwrapped: wrapping them in runlog_step
   # would turn off set -e inside them and change variable scope.
+  main_bash_setup
+  runlog_event step name=main-bash-setup msg=done
   # Remember a fresh installation across interrupted syncs and sudo failures.
   bash_state="${XDG_STATE_HOME:-$HOME/.local/state}/dotfiles"
   if [[ "$OSTYPE" == linux* && ! -L "$HOME/.config/dotfiles/bash-login.sh" &&
@@ -231,8 +233,6 @@ sync:
     mkdir -p "$bash_state"
     touch "$bash_state/bash-first-install"
   fi
-  main_bash_setup
-  runlog_event step name=main-bash-setup msg=done
   bun --no-install "$DOTFILES/linux/zsh/symlinks.ts" apply
   runlog_event step name=symlinks msg=done
   if is_omarchy "${DOTFILES_OS_RELEASE:-/etc/os-release}" &&

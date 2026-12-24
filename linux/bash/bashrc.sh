@@ -214,6 +214,10 @@ fi
 # Load aliases after vendor scripts so they cannot rewrite function bodies.
 if [[ -r "$DOTFILES/linux/zsh/aliases.sh" ]]; then
   . "$DOTFILES/linux/zsh/aliases.sh"
+  if [[ ${BASH_ALIASES[ls]-} == eza ]]; then
+    alias ll='eza -al --classify=always'
+    alias l='eza --classify=always'
+  fi
 fi
 if [[ -r "$DOTFILES/linux/bash/navigation.sh" ]]; then
   . "$DOTFILES/linux/bash/navigation.sh"

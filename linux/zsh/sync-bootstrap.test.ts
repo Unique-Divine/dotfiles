@@ -119,7 +119,7 @@ esac
       return result.stdout.toString().trim().split("\n")
     }
 
-    expect(sync()).toEqual([
+    expect(sync({ XDG_STATE_HOME: join(home, "custom-state") })).toEqual([
       "i-bash",
       dotfiles,
       repo,
