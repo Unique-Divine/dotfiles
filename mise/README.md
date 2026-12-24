@@ -76,14 +76,20 @@ Herdr launches the executable recorded in its plugin manifest. Run recipe
 With Mori 0.15.2 or later, the CLI, MCP clients, and background reindex
 share `~/.cache/mori`. For a separate graph, run `mori --home DIR ...`.
 
+If you use a per-release graph, close all Mori sessions and stop its daemon.
+Before the first start of 0.15.2, move `~/.cache/mori-<version>/cache`
+to `~/.cache/mori`. If the destination exists, keep both folders until
+you choose which graph to use.
+
 Use the absolute path to
 `~/.local/share/mise/installs/github-unique-divine-jiyuu/latest/mori`
 for the MCP server `mori-graph` and for each hook. Expand `~` before saving
 the path. Append `hook-augment` to the hook command. Remove `CBM_CACHE_DIR`
 and `CBM_RUNTIME_DIR` from both. The `latest` link follows upgrades and
 works in projects where mise refuses to run shims.
-On Linux, `just sync` removes older releases after their processes exit.
-An open session keeps its daemon and executable until a later sync.
+
+On Linux, `just sync` keeps releases in use by processes, client configs,
+hooks, or tracked mise configs. It skips cleanup if a check fails.
 
 ### Recover an Existing Mori Setup
 
@@ -96,9 +102,10 @@ just mcp-sync --run
 mori cli list_projects --format json
 ```
 
-MCP sync updates versioned mise launches and removes the old per-release
-folder settings. On a fresh machine, register the server in one client
-first. Configure and approve hooks separately. Reindex missing projects
+MCP sync updates versioned mise launches and removes matching per-release
+folder pairs. It preserves custom paths and launches with `--home`.
+On a fresh machine, register the server in one client first. Configure
+and approve hooks separately. Reindex missing projects
 and recreate their cross-repo links. If the old daemon blocks migration,
 run `mori daemon stop` and retry.
 
