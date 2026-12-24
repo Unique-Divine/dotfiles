@@ -82,6 +82,8 @@ for the MCP server `mori-graph` and for each hook. Expand `~` before saving
 the path. Append `hook-augment` to the hook command. Remove `CBM_CACHE_DIR`
 and `CBM_RUNTIME_DIR` from both. The `latest` link follows upgrades and
 works in projects where mise refuses to run shims.
+On Linux, `just sync` removes older releases after their processes exit.
+An open session keeps its daemon and executable until a later sync.
 
 ### Recover an Existing Mori Setup
 

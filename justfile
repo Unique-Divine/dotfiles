@@ -279,6 +279,7 @@ sync:
   mori_dir="$HOME/.local/share/mise/installs/github-unique-divine-jiyuu/latest"
   runlog_step mori-reindex env "PATH=$mori_dir:$PATH" \
     just mori-reindex --background --no-link || true
+  runlog_step mori-prune python3 -I mise/prune_mori.py || true
   # Pruning old runs must never fail the sync.
   runlog_step prune bun run runlog/cli.ts prune || true
 
