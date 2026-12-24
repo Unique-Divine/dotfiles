@@ -71,7 +71,7 @@ Panel {
     name: "ChatGPT"
     usageUrl: "https://chatgpt.com/settings/usage?tab=overview"
     tint: "#88C0D0"
-    logo: "file://" + root.home + "/.local/share/icons/hicolor/scalable/apps/chatgpt.svg"
+    logo: Quickshell.iconPath("chatgpt", true) || root.assets + "codex.svg"
   }
   Provider {
     id: grok
@@ -154,7 +154,7 @@ Panel {
             width: Commons.Style.space(48)
             height: Commons.Style.space(5)
             tint: slot.modelData.tint
-            opacity: slot.stats.stale ? 0.5 : 1
+            opacity: !slot.allowance || slot.allowance.expired || slot.stats.stale ? 0.5 : 1
             fraction: slot.allowance ? slot.allowance.remainingFraction : 0
           }
         }
