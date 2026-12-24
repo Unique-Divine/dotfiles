@@ -10,7 +10,7 @@
   "barWidget": {
     "displayName": "Mana",
     "category": "AI",
-    "description": "Claude, OpenAI and Grok subscription meters",
+    "description": "Claude, ChatGPT and Grok subscription meters",
     "allowMultiple": false,
     "defaultSection": "right"
   }
