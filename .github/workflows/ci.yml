@@ -153,6 +153,7 @@ jobs:
       - run: just typecheck
       - run: just bun-policy
       - run: just test-bun
+      - run: python3 -m unittest mise/prune_mori_test.py
   rust-test:
     name: Root Rust tests
     needs: changes

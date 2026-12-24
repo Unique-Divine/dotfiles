@@ -181,10 +181,6 @@ trusted_hash = "sha256:unchanged"
 [mcp_servers.mori-graph]
 command = {json.dumps(str(mori))}
 
-[mcp_servers.mori-graph.env]
-CBM_CACHE_DIR = {json.dumps(env["CBM_CACHE_DIR"])}
-CBM_RUNTIME_DIR = {json.dumps(env["CBM_RUNTIME_DIR"])}
-
 [mcp_servers.unrelated]
 url = "https://codex.example/mcp"
 """,
@@ -262,8 +258,9 @@ def exercise(home: Path, tools: dict[str, Path]) -> None:
     install = ["mise", "install", "--locked", MORI_PACKAGE]
 
     run(install, home, env, timeout=180)
-    mori = Path(run(["mise", "which", "mori"], home, env)).resolve()
-    assert mori.is_relative_to(Path(env["XDG_DATA_HOME"]) / "mise/installs"), (
+    mori = home / ".local/share/mise/installs/github-unique-divine-jiyuu/latest/mori"
+    assert mori.samefile(run(["mise", "which", "mori"], home, env))
+    assert mori.resolve().is_relative_to(Path(env["XDG_DATA_HOME"]) / "mise/installs"), (
         "Mori resolved outside the temporary mise installation"
     )
     assert run([mori, "--version"], home, env) == f"mori {version}"
@@ -280,16 +277,19 @@ def exercise(home: Path, tools: dict[str, Path]) -> None:
     assert not guard.exists(), "Recovery invoked a build or system command"
     print(f"Resumed the {version} install before client registration", flush=True)
 
-    cache = home / ".cache/mori/cache"
+    cache = home / ".cache/mori"
+    if tuple(map(int, version.split("."))) < (0, 15, 2):
+        # Older pins need an explicit cache in the isolated test process.
+        env["CBM_CACHE_DIR"] = str(cache)
     runtime = home / "runtime"
     fixture = home / "fixture"
-    cache.mkdir(parents=True, mode=0o700)
     runtime.mkdir(mode=0o700)
     fixture.mkdir()
     (fixture / "fixture.py").write_text(
         f"def {GRAPH_SYMBOL}():\n    return 42\n", encoding="utf-8"
     )
-    env.update(CBM_CACHE_DIR=str(cache), CBM_RUNTIME_DIR=str(runtime))
+    # HOME alone does not isolate the default per-uid daemon socket.
+    env["CBM_RUNTIME_DIR"] = str(runtime)
     run([mori, "daemon", "start"], fixture, env)
     try:
         run(

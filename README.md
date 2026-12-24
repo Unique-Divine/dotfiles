@@ -298,8 +298,8 @@ existing input methods. `just health` checks that Mozc is installed and
 enabled. Use **Super + I** to switch between English and Japanese. If sync
 runs outside the desktop session, it defers input setup until the next sync.
 
-`just sync` starts `just mori-reindex` in the background for an accepted
-[Mori](https://github.com/Unique-Divine/jiyuu/tree/main/mori) setup. Sync
+`just sync` starts `just mori-reindex` in the background when
+[Mori](https://github.com/Unique-Divine/jiyuu/tree/main/mori) is installed. Sync
 refreshes inactive repos using the clients' saved targets. For an explicit
 foreground reindex and cross-repo link pass, run `just mori-reindex`, or add
 `--plan` to preview it. Runs share a lock and keep their log and result in
