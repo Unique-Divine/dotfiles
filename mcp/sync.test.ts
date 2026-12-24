@@ -52,9 +52,15 @@ describe("MCP union", () => {
     expect(result.targets.claude.update[0]?.entry).toEqual(current)
     expect((await plan(raw, "claude")).codex[name]).toEqual(current)
     expect((await plan({ ...raw, codex: {} })).codex[name]).toEqual(current)
-    const switched = { codex: { [name]: old }, claude: { [name]: current }, cursor: {} }
+    const switched = {
+      codex: { [name]: old },
+      claude: { [name]: current },
+      cursor: {},
+    }
     expect((await plan(switched)).codex[name]).toEqual(current)
     expect((await plan(switched, "codex")).targets.claude.update).toEqual([])
+    const shim = { ...raw, claude: { [name]: { ...old, command: "mori" } } }
+    expect((await plan(shim, "claude")).codex[name]?.env).toEqual({ KEEP: "yes" })
     const custom = { ...current, env: { CBM_CACHE_DIR: "/comparison" } }
     expect((await plan({ ...raw, codex: { [name]: custom } })).codex[name])
       .toEqual(custom)

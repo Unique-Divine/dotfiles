@@ -86,10 +86,9 @@ export interface UnionPlan {
 // comparison homes and unrelated environment settings belong to the client.
 function moriLaunch(entry: McpServer): McpServer {
   const { command, env } = entry
-  if (typeof command !== "string") return entry
+  if (typeof command !== "string" || !/(^|\/)mori$/.test(command)) return entry
+  if (env !== undefined && !isStringRecord(env)) return entry
   const path = /\/github-unique-divine-jiyuu\/(?:\d+\.\d+\.\d+|latest)\/mori$/
-  if (!path.test(command) || (env !== undefined && !isStringRecord(env)))
-    return entry
 
   const next: McpServer = {
     ...entry,
@@ -132,12 +131,11 @@ export const planUnion = (
     const authority = from && available.includes(from) ? from : available[0]
     if (!authority) continue
     const source = definitions[authority][name] as McpServer
-    const chosen = name === "mori-graph" ? moriLaunch(source) : source
     const different = available.filter(
       (p) =>
         !sameEntry(
           transportView(definitions[p][name] as McpServer),
-          transportView(chosen),
+          transportView(source),
         ),
     )
     if (different.length) {
@@ -152,7 +150,7 @@ export const planUnion = (
           (p) =>
             !sameEntry(
               { value: (definitions[p][name] as McpServer)[key] },
-              { value: chosen[key] },
+              { value: source[key] },
             ),
         ),
       )
@@ -161,6 +159,7 @@ export const planUnion = (
           `(fields: ${fields.join(", ")}); ${from ? `source ${from} selected where present` : "existing definitions preserved"}`,
       )
     }
+    const chosen = name === "mori-graph" ? moriLaunch(source) : source
     const directional = from !== undefined && available.includes(from)
     if (
       raw.codex[name] === undefined ||
