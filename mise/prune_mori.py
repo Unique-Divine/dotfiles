@@ -77,13 +77,19 @@ def running(binary: Path) -> bool:
                 continue
             if os.path.samestat(target, (process / "exe").stat()):
                 return True
-        except FileNotFoundError:
-            # An exited process is harmless. A missing exe on a live PID is unknown.
+        except OSError:
+            # Agents can hide exe, and zombies have no executable at all.
             try:
-                process.stat()
-            except FileNotFoundError:
+                if (process / "comm").read_bytes() != b"mori\n":
+                    continue
+            except OSError:
                 continue
-            return True
+            try:
+                status = (process / "status").read_bytes()
+            except OSError:
+                return True
+            if not re.search(rb"^State:\s+Z\b", status, re.MULTILINE):
+                return True
     return False
 
 

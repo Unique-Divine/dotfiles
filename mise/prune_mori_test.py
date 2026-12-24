@@ -24,7 +24,7 @@ class PruneMoriTest(unittest.TestCase):
         for name in ("0.9.9", "0.15.1", "0.15.2", "0.16.0", "custom"):
             folder = self.root / name
             folder.mkdir(parents=True)
-            shutil.copy("/bin/sleep", folder / "mori")
+            shutil.copy(sys.executable, folder / "mori")
         (self.root / "latest").symlink_to("0.15.2")
         (self.root / "0.14.0").symlink_to("0.9.9")
         (self.root / "0.13.0").mkdir()
@@ -70,7 +70,8 @@ else:
 
     def test_only_idle_older_release_is_uninstalled(self) -> None:
         daemon = self.root / "0.15.1/mori"
-        with subprocess.Popen([daemon, "30"], env={"HOME": str(self.home)}) as proc:
+        command = [daemon, "-I", "-S", "-c", "import time; time.sleep(30)"]
+        with subprocess.Popen(command, env={"HOME": str(self.home)}) as proc:
             (self.proc / str(proc.pid)).symlink_to(f"/proc/{proc.pid}")
             try:
                 self.assertEqual(
@@ -132,9 +133,26 @@ else:
         (process / "exe").hardlink_to(self.root / "0.15.1/mori")
         self.assertEqual(self.prune(), ["uninstall github:Unique-Divine/jiyuu@0.9.9"])
 
-    def test_unreadable_same_user_executable_keeps_every_release(self) -> None:
+    def test_unreadable_exe_only_protects_live_mori(self) -> None:
+        process = self.proc / "123"
+        process.mkdir()
+        # A loop makes stat fail even when the test runs as root.
+        (process / "exe").symlink_to("exe")
+        for name, state, keep in (
+            ("ssh-agent", "S", False),
+            ("mori", "S", True),
+            ("mori", "Z", False),
+        ):
+            with self.subTest(name=name, state=state):
+                (process / "comm").write_text(f"{name}\n")
+                (process / "status").write_text(
+                    f"Name:\t{name}\nState:\t{state} (test)\n"
+                )
+                self.assertEqual(len(self.prune()), 0 if keep else 2)
+
+    def test_missing_exe_and_comm_do_not_block_cleanup(self) -> None:
         (self.proc / "123").mkdir()
-        self.assertEqual(self.prune(), [])
+        self.assertEqual(len(self.prune()), 2)
 
     def test_different_patch_version_does_not_match(self) -> None:
         (self.home / ".claude.json").write_text(

@@ -77,9 +77,10 @@ With Mori 0.15.2 or later, the CLI, MCP clients, and background reindex
 share `~/.cache/mori`. For a separate graph, run `mori --home DIR ...`.
 
 If you use a per-release graph, close all Mori sessions and stop its daemon.
-Before the first start of 0.15.2, move `~/.cache/mori-<version>/cache`
-to `~/.cache/mori`. If the destination exists, keep both folders until
-you choose which graph to use.
+Move `~/.cache/mori-<version>/cache` to `~/.cache/mori` **before `just sync`**
+or any other first start of 0.15.2. Sync installs Mori and starts a background
+reindex. If the destination exists, keep both folders until you choose which
+graph to use.
 
 Use the absolute path to
 `~/.local/share/mise/installs/github-unique-divine-jiyuu/latest/mori`
