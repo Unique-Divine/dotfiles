@@ -12,6 +12,11 @@ if [[ -n "${DOTFILES:-}" ]]; then
   . "$DOTFILES/linux/bash/interactive-env.sh"
 fi
 
+if [[ -r "$DOTFILES/linux/bash/ssh-agent.sh" ]]; then
+  . "$DOTFILES/linux/bash/ssh-agent.sh"
+  ssh_auto_setup || :
+fi
+
 _dotfiles_blesh="${XDG_DATA_HOME:-$HOME/.local/share}/dotfiles/blesh"
 if [[ ! -r "$_dotfiles_blesh/ble.sh" ]]; then
   _dotfiles_blesh="${XDG_DATA_HOME:-$HOME/.local/share}/blesh"
@@ -21,16 +26,10 @@ if [[ -z ${BLE_VERSION:-} && -t 0 && -t 1 && -t 2 && ${TERM:-dumb} != dumb &&
   source "$_dotfiles_blesh/ble.sh" --attach=none
 fi
 
-# don't put duplicate lines or lines starting with space in the history.
-# See bash(1) for more options
-HISTCONTROL=ignoreboth
-
-# append to the history file, don't overwrite it
-shopt -s histappend
-
-# for setting history length see HISTSIZE and HISTFILESIZE in bash(1)
-HISTSIZE=1000
-HISTFILESIZE=2000
+HISTCONTROL=ignoreboth:erasedups
+HISTSIZE=100000
+HISTFILESIZE=100000
+shopt -s histappend cmdhist
 
 # check the window size after each command and, if necessary,
 # update the values of LINES and COLUMNS.
@@ -94,7 +93,6 @@ if [ -x /usr/bin/dircolors ]; then
     #alias dir='dir --color=auto'
     #alias vdir='vdir --color=auto'
 
-    alias grep='grep --color=auto'
     alias fgrep='fgrep --color=auto'
     alias egrep='egrep --color=auto'
 fi
@@ -118,37 +116,6 @@ alias alert='notify-send --urgency=low -i "$([ $? = 0 ] && echo terminal || echo
 
 alias gst='git status'
 
-_dotfiles_trash_rm() {
-  if ! command -v trash >/dev/null; then
-    printf '%s\n' 'rm: trash is not installed. No files were removed.' >&2
-    return 127
-  fi
-  command trash -v "$@"
-}
-alias rm=_dotfiles_trash_rm
-
-# Keep SessionStart hooks associated with the Herdr pane that launches Codex.
-codex() {
-  local arg
-  for arg in "$@"; do
-    case "$arg" in
-      --no-daemon|--remote|--remote=*|agents)
-        FORCE_COLOR=1 command codex "$@"
-        return
-        ;;
-    esac
-  done
-  if [[ ${HERDR_ENV:-} == 1 ]]; then
-    FORCE_COLOR=1 command codex --no-daemon "$@"
-  else
-    FORCE_COLOR=1 command codex "$@"
-  fi
-}
-
-if [[ -r "$HOME/.bash_aliases" ]]; then
-  . "$HOME/.bash_aliases"
-fi
-
 # enable programmable completion features (you don't need to enable
 # this, if it's already enabled in /etc/bash.bashrc and /etc/profile
 # sources /etc/bash.bashrc).
@@ -166,6 +133,20 @@ if [[ -r "$_dotfiles_ud_completion" ]]; then
   . "$_dotfiles_ud_completion"
 fi
 unset _dotfiles_ud_completion
+
+_dotfiles_completions="${XDG_DATA_HOME:-$HOME/.local/share}/dotfiles/completions"
+if [[ -r "$_dotfiles_completions/bun" ]]; then
+  . "$_dotfiles_completions/bun"
+fi
+if command -v gocomplete >/dev/null; then
+  complete -o nospace -C gocomplete go
+elif [[ -r "$_dotfiles_completions/go" ]]; then
+  . "$_dotfiles_completions/go"
+fi
+unset _dotfiles_completions
+if [[ -r "$HOME/google-cloud-sdk/completion.bash.inc" ]]; then
+  . "$HOME/google-cloud-sdk/completion.bash.inc"
+fi
 
 set -o vi
 bind 'set bell-style none'
@@ -210,6 +191,7 @@ if [[ -n ${DOTFILES:-} && -r "$DOTFILES/linux/bash/zoxide.sh" ]]; then
 fi
 
 if [[ -n ${BLE_VERSION:-} ]]; then
+  bleopt history_share=1
   bleopt highlight_syntax= highlight_filename= highlight_variable=
   bleopt complete_auto_complete= edit_bell=
   blehook/eval-after-load keymap_vi 'bleopt keymap_vi_mode_show='
@@ -217,4 +199,25 @@ if [[ -n ${BLE_VERSION:-} ]]; then
   ble-bind -m nsearch -f RET nsearch/accept-line
   ble-bind -m nsearch -f C-m nsearch/accept-line
   ble-attach
+else
+  _dotfiles_share_history() {
+    local status=$?
+    history -a
+    history -n
+    return "$status"
+  }
+  if [[ " ${PROMPT_COMMAND[*]-} " != *" _dotfiles_share_history "* ]]; then
+    PROMPT_COMMAND+=(_dotfiles_share_history)
+  fi
+fi
+
+# Load aliases after vendor scripts so they cannot rewrite function bodies.
+if [[ -r "$DOTFILES/linux/zsh/aliases.sh" ]]; then
+  . "$DOTFILES/linux/zsh/aliases.sh"
+fi
+if [[ -r "$DOTFILES/linux/bash/navigation.sh" ]]; then
+  . "$DOTFILES/linux/bash/navigation.sh"
+fi
+if [[ -r "$HOME/.bash_aliases" ]]; then
+  . "$HOME/.bash_aliases"
 fi

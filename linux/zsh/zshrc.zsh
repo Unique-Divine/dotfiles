@@ -13,7 +13,7 @@ source $DOTFILES/linux/bash/bashlib.sh
 
 # SSH keys: the first terminal after a reboot loads this machine's keys into
 # the shared agent; later terminals reuse them. Run `ssh_setup` to retry.
-source "$DOTFILES/linux/zsh/ssh-agent.zsh"
+source "$DOTFILES/linux/bash/ssh-agent.sh"
 ssh_auto_setup
 
 # Load NVM only when `nvm` is invoked. The flag is scoped to this shell session,

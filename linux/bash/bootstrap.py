@@ -39,6 +39,8 @@ def install_editor(data):
             if hashlib.sha256(archive.read_bytes()).hexdigest() != SHA256:
                 raise SystemExit("ble.sh checksum mismatch")
             subprocess.run(["tar", "-xJf", archive, "-C", staging], check=True)
+            if dest.is_dir():
+                dest.rename(Path(staging) / "incomplete")
             (Path(staging) / BLE).rename(dest)
 
     # Let ble.sh intercept the redraw request when fzf closes.
@@ -63,7 +65,7 @@ def completions(data):
     directory = data / "dotfiles/completions"
     write_changed(directory / "bun", output("bun", "completions", "bash"))
     if shutil.which("go") and not shutil.which("gocomplete"):
-        commands = re.findall(r"^\s+([a-z]+)\s+", output("go", "help").split(
+        commands = re.findall(r"^\t([a-z]+) +", output("go", "help").split(
             "Additional help topics")[0], re.M)
         if "build" in commands:
             write_changed(directory / "go", f"complete -o default -W '{' '.join(commands)}' go\n")
@@ -112,6 +114,8 @@ def main():
         for name in required:
             if not (data / "dotfiles" / name).is_file():
                 raise SystemExit(f"Missing {name}. Run just sync")
+        if not (state / "dotfiles/bash-defaults").exists() and home.resolve() == Path(pwd.getpwuid(os.getuid()).pw_dir).resolve():
+            raise SystemExit("Bash defaults pending. Run just sync")
         if not Path("/usr/share/bash-completion/bash_completion").exists():
             raise SystemExit("Missing bash-completion. Run just i-bash")
         return

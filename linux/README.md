@@ -4,6 +4,18 @@ This directory holds userbox's desktop config. Put config for a
 Linux application in its own directory under `linux/`. Use `linux/ubuntu/`
 for config tied to the Ubuntu session or distro.
 
+## Bash
+
+Run `just sync` for the managed profiles, Starship, zoxide, ble.sh, fzf
+bindings and completion files. The first install switches a Zsh login to
+Bash. Later syncs respect the account shell. Run `exec zsh -l` to use Zsh
+in one terminal. Keep local Bash shortcuts in `~/.bash_aliases`.
+
+Interactive Bash shares history across panes. Use `cd ...` to climb two
+directories, `dirs -v` to list recent directories and `cd -1` to go back.
+The first local terminal can prompt for SSH keys when the agent is empty.
+Run `ssh_setup` to retry.
+
 ## Ghostty
 
 Edit [`ghostty/config.ghostty`](ghostty/config.ghostty) to change Ghostty
@@ -37,8 +49,8 @@ padding. Keep its theme include
 `config-file = ?"~/.local/state/omarchy/current/theme/ghostty.conf"` so
 the palette follows the desktop. Remove the local `font-family`,
 `font-style`, and `font-size` entries so the managed `config.ghostty`
-supplies GeistMono Nerd Font Mono at 10 pt. Add `command = /usr/bin/bash`
-to the local `config` for standalone windows. Run `ghostty +validate-config`,
+supplies GeistMono Nerd Font Mono at 10 pt. On first setup, sync adds Bash to the
+local Ghostty config when it has no command. Herdr uses Bash too. Run `ghostty +validate-config`,
 check the effective settings with `ghostty +show-config`, and apply them
 with `omarchy restart terminal`. Set the desktop default with
 `omarchy default terminal ghostty`.
