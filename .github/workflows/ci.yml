@@ -224,6 +224,8 @@ jobs:
           PYTHON
           tar -xzf nvim.tar.gz
           ./nvim-linux-x86_64/bin/nvim --headless -u NONE -l nvim/tests/lsp_tooling_test.lua
+          cd herdr-jiyuu
+          ../nvim-linux-x86_64/bin/nvim --headless -u NONE -i NONE -n -c 'luafile tests/tab_editor_test.lua'
   rust-test:
     name: Root Rust tests
     needs: changes

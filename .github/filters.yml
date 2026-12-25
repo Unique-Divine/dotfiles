@@ -63,6 +63,7 @@ herdr_jiyuu:
   - '.github/workflows/ci.yml'
 nvim:
   - 'nvim/**'
+  - 'herdr-jiyuu/{src,tests}/**'
   - 'mise/mise.lock'
   - 'linux/zsh/{aliases.sh,quick.sh,zshenv}'
   - 'linux/bash/{shell-env.sh,bashlib.sh}'

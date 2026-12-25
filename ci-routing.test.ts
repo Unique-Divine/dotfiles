@@ -83,7 +83,7 @@ const cases: [string, string[], string[]][] = [
     ["herdr/.cargo/config.toml"],
     ["herdr_native", "herdr_test"],
   ],
-  ["plugin source", ["herdr-jiyuu/src/main.rs"], ["herdr_jiyuu"]],
+  ["plugin source", ["herdr-jiyuu/src/main.rs"], ["herdr_jiyuu", "nvim"]],
   ["plugin metadata", ["herdr-jiyuu/herdr-plugin.toml"], ["herdr_jiyuu"]],
   [
     "plugin packaging workflow",

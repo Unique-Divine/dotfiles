@@ -149,7 +149,7 @@ just mise-install
 just herdr-tmux-register
 ```
 
-See the [prebuilt release instructions](../herdr-tmux/README.md#prebuilt-release)
+See the [prebuilt release instructions](https://github.com/Unique-Divine/dotfiles/blob/herdr-tmux/v0.3.1/herdr-tmux/README.md#prebuilt-release)
 for installation without a dotfiles checkout.
 
 Recipe `herdr-tmux-register` creates a fresh registration or refreshes an
@@ -171,8 +171,12 @@ source build and link recipe from the dotfiles root.
 
 ```bash
 herdr plugin unlink unique-divine.herdr-tmux
-just --justfile herdr-tmux/justfile plugin-link
+just --justfile herdr-jiyuu/justfile plugin-link
 ```
+
+The source build registers as `unique-divine.herdr-jiyuu`, so follow
+[Upgrade from herdr-tmux](../herdr-jiyuu/README.md#upgrade-from-herdr-tmux) to
+update the key bindings.
 
 If the release registration fails after unlinking the source, run the source
 build and link recipe to restore it.
