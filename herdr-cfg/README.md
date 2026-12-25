@@ -155,15 +155,15 @@ for installation without a dotfiles checkout.
 Recipe `herdr-tmux-register` creates a fresh registration or refreshes an
 enabled registration whose commands already use the mise release. Source,
 Cargo, manually installed, GitHub, and disabled registrations need an
-explicit switch. To move an enabled local registration to mise, install
-the pinned release first. From a running Herdr session, check the binary
-version, unlink the existing registration, and register the release.
+explicit switch. To move from a local `herdr-jiyuu` build back to mise, restore
+the managed key bindings in `config.toml`, then run these commands from a
+running Herdr session.
 
 ```bash
-herdr_tmux_bin="$(mise which herdr-tmux --tool github:Unique-Divine/dotfiles)" &&
-  "$herdr_tmux_bin" --version &&
-  herdr plugin unlink unique-divine.herdr-tmux &&
-  just herdr-tmux-register
+just mise-install
+herdr plugin unlink unique-divine.herdr-jiyuu
+just herdr-tmux-register
+herdr server reload-config
 ```
 
 To return to the local build, unlink the release registration and run the
