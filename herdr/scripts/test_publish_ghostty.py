@@ -57,6 +57,8 @@ class GhosttyReleaseTests(unittest.TestCase):
         publisher.collect(target, self.root, assets)
         name = f"{target}-ghostty-vt-static.lib"
         self.assertEqual((assets / name).read_bytes(), b"archive")
+        self.assertEqual((assets / f"{target}.sha256").read_text(),
+                         f"{hashlib.sha256(b'archive').hexdigest()}  {target}")
 
     def test_assemble_and_validate_pin(self):
         version = "v1.3.2-ud.1"
@@ -68,6 +70,15 @@ class GhosttyReleaseTests(unittest.TestCase):
             target = build["target"]
             path = self.root / f"{target}-{publisher.archive_name(target)}"
             path.write_bytes(b"!<arch>\n" + target.encode())
+            (self.root / f"{target}.sha256").write_text(f"{publisher.sha256(path)}  {target}")
+        first, second = sorted(self.root.glob("*.a"))[:2]
+        a, b = first.read_bytes(), second.read_bytes()
+        first.write_bytes(b)
+        second.write_bytes(a)
+        with self.assertRaisesRegex(ValueError, "differs from tested build"):
+            publisher.assemble(version, self.root, provenance)
+        first.write_bytes(a)
+        second.write_bytes(b)
         publisher.assemble(version, self.root, provenance)
         pin = json.loads((self.root / inputs.PIN.name).read_bytes())
         self.assertTrue(inputs.check_pin(pin))
