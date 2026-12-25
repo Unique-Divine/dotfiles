@@ -35,6 +35,8 @@ def raise_error(error):
 def fingerprint(vendor=VENDOR):
     digest = hashlib.sha256()
     digest.update(json.dumps([ZIG_VERSION, SETTINGS], sort_keys=True).encode())
+    recipe = VENDOR.parent / "crates/ghostty-vt/source.rs"
+    digest.update(hashlib.sha256(recipe.read_bytes().replace(b"\r\n", b"\n")).digest())
     paths = [vendor / "libghostty-vt.vendor.json"]
     for root in (vendor / "libghostty-vt", vendor / "patches/libghostty-vt"):
         for folder, dirs, files in os.walk(root, onerror=raise_error):

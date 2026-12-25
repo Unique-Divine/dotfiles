@@ -9,6 +9,7 @@ on:
       - herdr/vendor/libghostty-vt.patches.md
       - herdr/vendor/patches/libghostty-vt/**
       - herdr/crates/ghostty-vt/build.rs
+      - herdr/crates/ghostty-vt/source.rs
       - herdr/scripts/ghostty_inputs.py
       - herdr/scripts/*publish_ghostty.py
       - herdr/scripts/test_vendor_libghostty_vt.py
