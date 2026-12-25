@@ -1,0 +1,97 @@
+name: Cache Herdr dependencies
+description: Restore Cargo output, Zig downloads and the exact libghostty-vt archive
+inputs:
+  profile:
+    description: Namespace profile, empty on GitHub runners
+    required: false
+    default: ''
+  rust-key:
+    description: Rust build cache key on GitHub runners
+    required: true
+  target:
+    description: Rust target triple
+    required: true
+runs:
+  using: composite
+  steps:
+    - uses: Swatinem/rust-cache@v2
+      if: inputs.profile == ''
+      with:
+        workspaces: herdr
+        key: ${{ inputs.rust-key }}
+    - name: Mount the Namespace cache volume
+      if: inputs.profile != ''
+      uses: namespacelabs/nscloud-cache-action@1124a6f3ce44e5cf84cc22111530961f4d2a15f9 # v1.7.0
+      with:
+        path: |
+          ~/.cargo/registry
+          ~/.cargo/git
+          herdr/target
+    - id: paths
+      name: Set Zig cache paths
+      shell: bash
+      env:
+        PROFILE: ${{ inputs.profile }}
+        BUILD_TARGET: ${{ inputs.target }}
+        SOURCE_HASH: ${{ hashFiles('herdr/vendor/libghostty-vt/**', 'herdr/vendor/libghostty-vt.vendor.json', 'herdr/crates/ghostty-vt/build.rs') }}
+      run: |
+        set -euo pipefail
+        zig_version="$(zig version)"
+        sdk=none
+        tools=
+        if [[ "$RUNNER_OS" == macOS ]]; then
+          sdk="$(xcrun --sdk macosx --show-sdk-build-version)"
+          tools="-cmake$HERDR_CMAKE_VERSION-ninja$HERDR_NINJA_VERSION"
+        fi
+        archive_key="herdr-zig-archive-v1-$RUNNER_OS-$BUILD_TARGET-$zig_version-$sdk$tools-${LIBGHOSTTY_VT_OPTIMIZE:-ReleaseFast}-${LIBGHOSTTY_VT_SIMD:-true}-$SOURCE_HASH"
+        {
+          echo "zig=$zig_version"
+          echo "archive_key=$archive_key"
+        } >> "$GITHUB_OUTPUT"
+        {
+          if [[ -n "$PROFILE" ]]; then
+            target="$GITHUB_WORKSPACE/herdr/target"
+            echo "ZIG_GLOBAL_CACHE_DIR=$target/herdr-zig-global"
+            echo "HERDR_CI_ZIG_ARCHIVE_DIR=$target/$archive_key"
+          else
+            echo "ZIG_GLOBAL_CACHE_DIR=$RUNNER_TEMP/herdr-zig-global"
+            echo "HERDR_CI_ZIG_ARCHIVE_DIR=$RUNNER_TEMP/herdr-zig-archive"
+          fi
+          echo "ZIG_LOCAL_CACHE_DIR=$RUNNER_TEMP/herdr-zig-local"
+          echo "HERDR_CI_ZIG_ARCHIVE_KEY=$archive_key"
+          echo "HERDR_CI_ZIG_TIMINGS=1"
+        } >> "$GITHUB_ENV"
+    - name: Cache Zig downloads
+      if: inputs.profile == ''
+      uses: actions/cache@v5
+      with:
+        path: ${{ runner.temp }}/herdr-zig-global/p
+        key: herdr-zig-packages-v1-${{ runner.os }}-${{ inputs.target }}-${{ steps.paths.outputs.zig }}-${{ hashFiles('herdr/vendor/libghostty-vt/**/build.zig.zon') }}
+        restore-keys: herdr-zig-packages-v1-${{ runner.os }}-${{ inputs.target }}-${{ steps.paths.outputs.zig }}-
+    - name: Cache libghostty-vt static archive
+      if: inputs.profile == ''
+      uses: actions/cache@v5
+      with:
+        path: ${{ runner.temp }}/herdr-zig-archive
+        key: ${{ steps.paths.outputs.archive_key }}
+    - name: Report restored build inputs
+      shell: bash
+      env:
+        PROVIDER: ${{ inputs.profile || 'GitHub' }}
+        BUILD_TARGET: ${{ inputs.target }}
+      run: |
+        set -euo pipefail
+        target="$GITHUB_WORKSPACE/herdr/target"
+        deps="$target/$BUILD_TARGET/release/deps"
+        if [[ "$BUILD_TARGET" == x86_64-unknown-linux-gnu ]]; then
+          deps="$target/debug/deps"
+        fi
+        cargo=absent
+        if [[ -d "$deps" ]]; then cargo=present; fi
+        archive=miss
+        if [[ -f "$HERDR_CI_ZIG_ARCHIVE_DIR/libghostty-vt.a" ||
+              -f "$HERDR_CI_ZIG_ARCHIVE_DIR/ghostty-vt-static.lib" ]]; then
+          archive=hit
+        fi
+        echo "$PROVIDER ($BUILD_TARGET) | Cargo deps directory $cargo | libghostty-vt archive $archive" \
+          | tee -a "$GITHUB_STEP_SUMMARY"

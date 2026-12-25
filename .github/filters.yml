@@ -46,11 +46,12 @@ herdr_native:
   - 'herdr/scripts/package_windows_conpty.ps1'
   - 'herdr/scripts/test_build_provenance.py'
   - '.github/workflows/herdr-native-build.yml'
-  - '.github/actions/herdr-zig-cache/**'
+  - '.github/actions/herdr-cache/**'
   - '.github/workflows/ci.yml'
 herdr_test:
+  - '.github/workflows/herdr-native-build.yml'
   - 'herdr/**'
-  - '.github/actions/herdr-zig-cache/**'
+  - '.github/actions/herdr-cache/**'
   - '.github/workflows/ci.yml'
 herdr_tmux:
   - 'herdr-tmux/{src,tests,fixtures,assets}/**'

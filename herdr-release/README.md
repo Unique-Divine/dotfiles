@@ -123,7 +123,8 @@ packaging inputs also trigger native builds. Changes confined to
 
 | CI run | Native Herdr builds | Combined release bundle |
 | --- | --- | --- |
-| PR or `main` push with native changes | Linux x86_64 and ARM64 | No |
+| PR with native changes | Linux x86_64 | No |
+| `main` push with native changes | Linux x86_64 and ARM64 | No |
 | Weekly schedule or manual `weekly` | macOS x86_64 and ARM64, Windows x86_64 | No |
 | Manual `full` | All five | Yes |
 | `herdr-ud/*` tag push | All five | Yes |
@@ -131,6 +132,27 @@ packaging inputs also trigger native builds. Changes confined to
 [Native builds](../.github/workflows/herdr-native-build.yml) use the PR head
 or pushed commit. They check the executable version, build metadata, and API
 schema. The Windows job also packages and tests the bundled ConPTY runtime.
+
+PRs run the schema tests in nextest. The x86_64 Linux release build also
+runs them in release mode on `main`, full manual runs and tags. Only full
+manual runs and tags upload the binaries.
+
+Set the repository variable `HERDR_PR_RUNNER` to
+`namespace-profile-ud-4cpu-8gbram` to run same-repository PR tests and Linux
+x86_64 builds on Namespace. Each job has a separate cache volume for Cargo
+and Zig. Check the job summary for an exact libghostty-vt archive hit.
+Keep approval required for all external contributors, since forks can change
+workflow files. Other values and events use GitHub runners. Clear the variable
+and start a fresh run if a Namespace job stays queued.
+
+For timing comparisons, use the same commit and record each run attempt.
+The job summary shows the restored Cargo directory and exact Zig archive
+separately. A restored directory alone does not establish a cache hit.
+Use the Cargo and nextest durations in the test summary, the native
+`Build locked Rust source` step duration and the separate shutdown step.
+For queue delay, subtract each job's `created_at` from its `started_at`
+in `gh api repos/Unique-Divine/dotfiles/actions/runs/RUN_ID/attempts/N/jobs`.
+This excludes time waiting for prerequisite jobs.
 
 For a complete candidate, select **Run workflow** on **CI**, choose the
 branch and select `full`. Download `herdr-ud-VERSION-COMMIT` from the run's
