@@ -294,6 +294,25 @@ fn health_gpg_forwards_fix_to_the_doctor() {
 }
 
 #[test]
+fn health_ssh_forwards_flags_and_requires_private_checkout() {
+    let tmp = TempDir::new().unwrap();
+    let script = tmp.path().join("dotfiles-priv/ssh/health.ts");
+    let run = |args: &[&str]| {
+        ud().env("BOKU", tmp.path())
+            .args(["health", "ssh"])
+            .args(args)
+            .output()
+            .unwrap()
+    };
+    assert!(stderr(&run(&[])).contains("private SSH health unavailable"));
+    fs::create_dir_all(script.parent().unwrap()).unwrap();
+    fs::write(script, "console.log(process.argv.slice(2).join(' '))").unwrap();
+    assert_eq!(stdout(&run(&["--live", "--json"])), "--live --json");
+    assert_eq!(stdout(&run(&["--fix"])), "--fix");
+    assert!(!run(&["--live", "--fix"]).status.success());
+}
+
+#[test]
 fn wispr_reset_reports_missing_windows_powershell() {
     let temp = TempDir::new().unwrap();
     let output = ud()
