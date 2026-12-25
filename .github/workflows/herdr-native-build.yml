@@ -2,6 +2,9 @@ name: Herdr native build
 on:
   workflow_call:
     inputs:
+      profile:
+        type: string
+        default: ''
       platforms:
         type: string
         default: all
@@ -23,12 +26,19 @@ jobs:
         name: Select native targets
         env:
           PLATFORMS: ${{ inputs.platforms }}
+          EVENT_NAME: ${{ github.event_name }}
         run: |
           set -euo pipefail
           case "$PLATFORMS" in all|linux|non-linux) ;; *) exit 1 ;; esac
+          if [[ "$PLATFORMS" == linux && "$EVENT_NAME" == pull_request ]]; then
+            PLATFORMS=linux-x64
+          fi
           matrix="$(jq -c --arg scope "$PLATFORMS" '{
-            include: map(select($scope == "all" or
-              ((.target | contains("-linux-")) == ($scope == "linux"))))
+            include: map(select(
+              if $scope == "linux-x64" then .target == "x86_64-unknown-linux-musl"
+              else $scope == "all" or
+                ((.target | contains("-linux-")) == ($scope == "linux"))
+              end))
           }' <<'TARGETS'
           [
             {"target":"x86_64-unknown-linux-musl","runner":"ubuntu-24.04","asset":"herdr-linux-x86_64"},
@@ -45,7 +55,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.targets.outputs.matrix) }}
-    runs-on: ${{ matrix.runner }}
+    runs-on: >-
+      ${{ inputs.profile && matrix.target == 'x86_64-unknown-linux-musl' &&
+          format('{0};overrides.cache-tag=dotfiles-{1}-herdr-linux-x64', inputs.profile, github.repository_id) ||
+          matrix.runner }}
     defaults:
       run:
         working-directory: herdr
@@ -126,12 +139,10 @@ jobs:
             echo "::error::Expected CMake $HERDR_CMAKE_VERSION and Ninja $HERDR_NINJA_VERSION."
             exit 1
           fi
-      - uses: Swatinem/rust-cache@v2
+      - uses: ./.github/actions/herdr-cache
         with:
-          workspaces: herdr
-          key: herdr-release-${{ matrix.target }}
-      - uses: ./.github/actions/herdr-zig-cache
-        with:
+          profile: ${{ inputs.profile }}
+          rust-key: herdr-release-${{ matrix.target }}
           target: ${{ matrix.target }}
       - name: Verify source provenance behavior
         if: matrix.target == 'x86_64-unknown-linux-musl'
@@ -142,14 +153,15 @@ jobs:
         run: cargo build --release --locked --timings --target "$BUILD_TARGET"
         shell: bash
       - name: Upload Cargo timings
-        if: success() || failure()
+        if: failure() || inputs.platforms == 'all'
         uses: actions/upload-artifact@v7
         with:
           name: cargo-timings-${{ matrix.target }}
           path: herdr/target/cargo-timings/cargo-timing.html
           if-no-files-found: ignore
+      # PRs run protocol_schema in nextest and compare the built binary below.
       - name: Verify generated API schema
-        if: matrix.target == 'x86_64-unknown-linux-musl'
+        if: github.event_name != 'pull_request' && matrix.target == 'x86_64-unknown-linux-musl'
         env:
           BUILD_TARGET: ${{ matrix.target }}
         run: cargo test --release --locked --target "$BUILD_TARGET" --bin herdr protocol_schema
@@ -246,6 +258,7 @@ jobs:
             }
           }
       - uses: actions/upload-artifact@v7
+        if: inputs.platforms == 'all'
         with:
           name: ${{ matrix.asset }}
           path: herdr/${{ matrix.asset }}
