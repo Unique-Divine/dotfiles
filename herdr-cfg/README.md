@@ -110,6 +110,27 @@ search field. In the native pickers, Backspace on an already empty
 search also returns to the list. Go to Agent shows the exact CLI pane ID
 to the left of the harness.
 
+### Light and Dark Themes
+
+Herdr uses its `terminal` theme, which draws with the terminal's own palette.
+Run `omarchy theme set <name>` and Omarchy updates Ghostty, so Herdr's sidebar,
+tabs, and menus change with it. No Herdr reload is needed.
+
+- Keep `theme.name = "terminal"`. A named theme such as `nord` fixes Herdr's
+  colors, so its menus stay dark in a light terminal.
+- Keep `theme.auto_switch = false`. It trusts the light or dark mode that the
+  terminal reports, and Ghostty 1.4.0+omarchy.2 reports light even under dark
+  themes. Herdr then draws light menus in a dark terminal.
+- Choosing a theme in Herdr's settings replaces `theme.name`. Set it back to
+  `terminal` to follow Omarchy again.
+
+To see what a terminal reports, run this directly in it, outside Herdr. A reply
+containing `997;1n` means dark and `997;2n` means light:
+
+```bash
+printf '\e[?996n'; IFS= read -rs -t 1 -d n reply; printf '%q\n' "${reply}n"
+```
+
 ## Install or Update the Plugin
 
 The dotfiles sync installs the release pinned in `mise/mise.lock` and
