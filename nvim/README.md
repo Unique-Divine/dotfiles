@@ -67,21 +67,20 @@ nvim/
 - **Git Integration:** Gitsigns for inline git blame and hunk navigation
 
 ### Themes
-Two themes are configured with easy toggling:
+Set `background` in [appearance.toml](appearance.toml) and restart Neovim.
+The default, `"auto"`, follows Omarchy even while the editor is open. Without
+Omarchy it defaults to dark. Bun reads the TOML. Without Bun, auto still works.
 
-**Light Mode** (default when `vim.o.background = "light"`):
-- [Catppuccin Latte](https://github.com/catppuccin/nvim) with transparent
-  background
+- `"light"` uses Catppuccin Latte with its own light background.
+- `"dark"` uses OneDark Deep with custom colors. Cycle styles with `<leader>ts`.
 
-**Dark Mode** (default when `vim.o.background = "dark"`):
-- [OneDark](https://github.com/navarasu/onedark.nvim) with custom colors
-- Toggle styles with `<leader>ts`
-- Styles: dark, darker, cool, deep, warm, warmer, light
+For one session, use `NVIM_BG=light nvim` or `NVIM_BG=dark nvim`. These take
+precedence over TOML. A permanent export disables automatic switching.
 
-To switch themes, change line 58 in `init.lua`:
-```lua
-vim.o.background = "light"  -- or "dark"
-```
+The optional, Git-ignored `dotfiles/env.sh` runs in every zsh, including
+noninteractive shells. Reserve it for machine-local shell settings. Keep
+passwords out of both files. For PostgreSQL, use a private `~/.pgpass` with
+mode `0600` and a connection-specific entry.
 
 ### Plugins
 
