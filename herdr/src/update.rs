@@ -1965,6 +1965,76 @@ mod tests {
         dir
     }
 
+    #[cfg(all(
+        target_os = "linux",
+        any(target_arch = "x86_64", target_arch = "aarch64")
+    ))]
+    #[test]
+    fn update_notice_uses_verified_dotfiles_metadata_without_installing() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let _lock = env_lock().lock().unwrap();
+        let saved = ["PATH", "ARCH", "HERDR_CONFIG_PATH", FAKE_UPDATE_VERSION_ENV]
+            .map(|name| (name, env::var_os(name)));
+        let root = env::temp_dir().join(format!("herdr-notice-{}", std::process::id()));
+        fs::create_dir(&root).unwrap();
+        let curl = root.join("curl");
+        fs::write(&curl, r#"#!/bin/sh
+for url do :; done
+echo "$url" >> "$PATH/requests"
+base=https://github.com/Unique-Divine/dotfiles/releases/download/herdr-ud/v99.0.0
+name=herdr-linux-$ARCH
+case "$url" in
+    'https://api.github.com/repos/Unique-Divine/dotfiles/releases?per_page=100&page=1')
+        printf 'HTTP/1.1 200 OK\r\n\r\n'
+        echo '[{"tag_name":"herdr-ud/v99.0.0","body":"Fork notes","draft":false,"prerelease":false,"assets":['
+        for file in "$name" release-metadata.json checksums.txt; do
+            printf '%s{"name":"%s","browser_download_url":"%s/%s"}' "$comma" "$file" "$base" "$file"
+            comma=,
+        done
+        echo ']}]' ;;
+    "$base/release-metadata.json")
+        printf '{"tag":"herdr-ud/v99.0.0","version":"99.0.0","commit":"%040d","targets":["%s-unknown-linux-musl"],"assets":{"%s":"%064d"}}' 0 "$ARCH" "$name" 0 ;;
+    "$base/checksums.txt") printf '%064d  %s\n' 0 "$name" ;;
+    *) exit 1 ;;
+esac
+"#).unwrap();
+        fs::set_permissions(curl, fs::Permissions::from_mode(0o700)).unwrap();
+        env::set_var("PATH", &root);
+        env::set_var("ARCH", env::consts::ARCH);
+        env::set_var("HERDR_CONFIG_PATH", root.join("config.toml"));
+        env::remove_var(FAKE_UPDATE_VERSION_ENV);
+        let (tx, mut rx) = tokio::sync::mpsc::channel(1);
+        auto_update(tx);
+        for (name, value) in saved {
+            match value {
+                Some(value) => env::set_var(name, value),
+                None => env::remove_var(name),
+            }
+        }
+        let Ok(crate::events::AppEvent::UpdateReady {
+            version,
+            install_command,
+        }) = rx.try_recv()
+        else {
+            panic!("expected a verified update notice");
+        };
+        assert_eq!(version, "99.0.0");
+        assert_eq!(install_command, "herdr update");
+        let notes: serde_json::Value =
+            serde_json::from_slice(&fs::read(root.join("herdr-ud-release-notes.json")).unwrap())
+                .unwrap();
+        assert_eq!(notes["body"], "Fork notes");
+        assert_eq!(
+            fs::read_to_string(root.join("requests"))
+                .unwrap()
+                .lines()
+                .count(),
+            3
+        );
+        fs::remove_dir_all(root).unwrap();
+    }
+
     #[test]
     fn parse_version_basic() {
         assert_eq!(
