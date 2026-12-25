@@ -40,6 +40,16 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+      - name: Require filter edits to trigger rule comparison
+        id: verify-routing
+        if: github.event_name != 'workflow_dispatch' && github.event_name != 'schedule' && !startsWith(github.ref, 'refs/tags/herdr-ud/')
+        run: |
+          ruby -ryaml -e '
+            path = ".github/filters.yml"
+            unless YAML.safe_load(File.read(path))["routing"] == [path]
+              abort "routing must match exactly #{path}"
+            end
+          '
       - uses: dorny/paths-filter@v3
         id: paths
         if: github.event_name != 'workflow_dispatch' && github.event_name != 'schedule' && !startsWith(github.ref, 'refs/tags/herdr-ud/')

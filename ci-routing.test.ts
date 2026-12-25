@@ -139,12 +139,13 @@ const routing = workflow.jobs.changes.steps.find(
 const gate = workflow.jobs.result.steps.at(-1)
 
 // Execute the workflow's real shell scripts, including output and summary writes.
-async function runStep(script: string, env: Record<string, string>) {
+async function runStep(script: string, env: Record<string, string>, cwd = ".") {
   const dir = await mkdtemp(join(tmpdir(), "dotfiles-ci-"))
   try {
     const output = join(dir, "output")
     const summary = join(dir, "summary")
     const result = Bun.spawnSync(["bash", "-c", script], {
+      cwd,
       env: {
         ...process.env,
         ...env,
@@ -211,6 +212,9 @@ const off = {
 
 test("PRs and main pushes use component decisions and cross-dependencies", async () => {
   expect(
+    await decide("pull_request", "refs/pull/65/merge", affected(["justfile"])),
+  ).toEqual({ ...off, bun: "true" })
+  expect(
     await decide("pull_request", "refs/pull/65/merge", affected(["bun.lock"])),
   ).toEqual({ ...off, bun: "true", validate: "true" })
   expect(
@@ -262,6 +266,28 @@ test("tag pushes run only the release pipeline and restrict publication to this 
   expect(
     await decide("workflow_dispatch", "refs/tags/herdr-ud/v0.9.6"),
   ).toMatchObject({ publish: "false" })
+})
+
+test("missing or misspelled routing rules fail before path detection", async () => {
+  const steps = workflow.jobs.changes.steps
+  const index = steps.findIndex((step: any) => step.id === "paths")
+  const guard = steps[index - 1]
+  expect(guard.id).toBe("verify-routing")
+  expect(guard.if).toBe(steps[index].if)
+  expect((await runStep(guard.run, {})).code).toBe(0)
+  const dir = await mkdtemp(join(tmpdir(), "dotfiles-filter-"))
+  try {
+    await mkdir(join(dir, ".github"))
+    for (const routing of [undefined, [".github/filter.yml"]]) {
+      await writeFile(join(dir, ".github/filters.yml"),
+        JSON.stringify({ ...filters, routing }))
+      const result = await runStep(guard.run, {}, dir)
+      expect(result.code).not.toBe(0)
+      expect(result.stderr).toContain("routing must match exactly")
+    }
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
 })
 
 test("filter edits select changed rules plus real path matches", async () => {
