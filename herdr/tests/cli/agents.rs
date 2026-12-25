@@ -1511,3 +1511,106 @@ fn agent_wait_ignores_other_panes_and_errors_when_its_pane_closes() {
 
     cleanup_spawned_herdr(herdr, base);
 }
+
+#[cfg(target_os = "linux")]
+#[test]
+fn managed_codex_keys_reject_a_revision_after_the_screen_changes() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let base = unique_test_dir();
+    let bin = base.join("bin");
+    let runtime = base.join("runtime");
+    let socket = runtime.join("herdr.sock");
+    fs::create_dir_all(&bin).unwrap();
+    let codex = bin.join("codex");
+    fs::write(
+        &codex,
+        format!(
+            r#"#!/usr/bin/python3
+import os, subprocess, sys
+os.environ["HERDR_AGENT"] = "codex"
+def report(method, *args):
+    subprocess.run([{binary:?}, "pane", method, os.environ["HERDR_PANE_ID"],
+                    "--agent", "codex", *args], check=True)
+report("report-agent", "--source", "custom:fixture", "--state", "idle")
+report("report-agent-session", "--source", "herdr:codex", "--agent-session-id", "trial",
+       "--session-start-source", "startup")
+print("arguments:", *sys.argv[1:], flush=True)
+for line in sys.stdin:
+    print("received enter", flush=True)
+"#,
+            binary = env!("CARGO_BIN_EXE_herdr")
+        ),
+    )
+    .unwrap();
+    fs::set_permissions(&codex, fs::Permissions::from_mode(0o700)).unwrap();
+    let server = spawn_herdr_with_config(
+        &base.join("config"),
+        &runtime,
+        &socket,
+        Some(&bin),
+        "onboarding = false\n[terminal]\ndefault_shell = \"/bin/sh\"\nshell_mode = \"non_login\"\n",
+    );
+    wait_for_socket(&socket, Duration::from_secs(5));
+    let created = run_cli_json(
+        &socket,
+        &["workspace", "create", "--cwd", base.to_str().unwrap()],
+    );
+    let root = &created["result"]["root_pane"];
+    let pane = root["pane_id"].as_str().unwrap();
+    let terminal = root["terminal_id"].as_str().unwrap();
+    let start = run_cli(
+        &socket,
+        &[
+            "agent",
+            "start",
+            "worker",
+            "--kind",
+            "codex",
+            "--pane",
+            pane,
+            "--timeout",
+            "8000",
+        ],
+    );
+    assert!(start.status.success(), "{start:?}");
+    let wait_for = |marker| {
+        assert!(
+            wait_until(Duration::from_secs(5), Duration::from_millis(20), || {
+                pane_read_recent_contains(&socket, pane, marker)
+            }),
+            "missing {marker}"
+        )
+    };
+    wait_for("arguments: --no-daemon");
+    let read = run_cli_json(&socket, &["agent", "read", pane, "--json"]);
+    let revision = read["result"]["read"]["revision"]
+        .as_u64()
+        .unwrap()
+        .to_string();
+    let send = || {
+        run_cli(
+            &socket,
+            &[
+                "agent",
+                "send-keys",
+                pane,
+                "enter",
+                "--guard-terminal",
+                terminal,
+                "--guard-chat",
+                "codex:trial",
+                "--guard-revision",
+                &revision,
+            ],
+        )
+    };
+    let accepted = send();
+    assert!(accepted.status.success(), "{accepted:?}");
+    wait_for("received enter");
+    let stale = send();
+    assert_eq!(stale.status.code(), Some(1), "{stale:?}");
+    let error: serde_json::Value = serde_json::from_slice(&stale.stderr).unwrap();
+    assert_eq!(error["error"]["code"], "agent_prompt_guard_mismatch");
+    cleanup_spawned_herdr(server, base);
+}
