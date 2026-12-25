@@ -170,7 +170,7 @@ pub(super) fn remote_keybinding_source(
 ) -> shell::ClientShellKeybindingSource {
     let _guard = env_lock().lock().unwrap();
     let (key, value) = crate::remote::test_remote_keybindings_env(launch);
-    let _remote = EnvVarGuard::set(key, value);
+    let _remote = EnvVarGuard::set(key, &value);
     client_shell_keybinding_source()
 }
 
@@ -969,12 +969,4 @@ fn terminal_control_scroll_command_maps_to_attach_scroll() {
     assert_eq!(source, AttachScrollSource::Wheel);
     assert_eq!(direction, AttachScrollDirection::Up);
     assert_eq!(lines, 3);
-}
-
-#[test]
-fn forward_clipboard_uses_local_clipboard_path() {
-    let _guard = env_lock().lock().unwrap();
-    let _ssh = EnvVarGuard::set("SSH_CONNECTION", "1 2 3 4");
-    assert!(forward_clipboard("dGVzdA=="));
-    assert!(!forward_clipboard("not base64"));
 }

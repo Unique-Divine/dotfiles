@@ -3,12 +3,12 @@
 This directory contains Unique Divine's fork of
 [upstream Herdr](https://github.com/herdrdev/herdr).
 
-- Upstream version: `v0.9.3`
-- Upstream commit: `7b116c05bfda646af39d2524c54e70c751f57ee8`
+- Upstream version: `v0.9.5`
+- Upstream commit: `2ecf19a92fc3a7fff75b6ce3655ef04f4625ec01`
 
-The previous snapshot came from fork commit
-`5f6e4b222d32225e5c77a190064c61ff9549e6a0`, based on upstream commit
-`6c6ddcd49384d6ea9f0ee2e63bf7b2643dfd5bcf`.
+The pre-sync tree came from Dotfiles commit
+`02cb122ca01a9a66e48949bff61ef605a2b74488`, based on upstream commit
+`7b116c05bfda646af39d2524c54e70c751f57ee8`.
 
 ## Local changes
 
@@ -23,16 +23,29 @@ The previous snapshot came from fork commit
   Multi-digit prefixes such as `2026-notes` stay unchanged, as do names
   beginning with whitespace, a sign, or non-ASCII digits. The client snapshot
   retains original custom names so each client can apply its display base.
+- Native SSH uses the server keymap by default. Pass
+  `--remote-keybindings local` for the typing machine's bindings. Remote
+  sidebar preferences are stored separately by target and session.
+- A whole tab can move between workspaces. Attached clients keep focus on
+  the transferred terminal.
 - Codex managed starts and restores pass `--no-daemon` so session hooks use
-  the launching pane's environment. The Zsh wrapper covers manual launches
-  inside Herdr. The shared daemon can otherwise report another pane's session.
+  the launching pane's environment. Upstream removed the turn hooks in
+  v0.9.5, but SessionStart still reports the native chat identity. The Zsh
+  wrapper covers manual launches inside Herdr. The shared daemon can
+  otherwise report another pane's session.
+- On Linux, guarded Codex prompts check the terminal, chat and composer.
+  Guarded keys also require the revision returned by a read. Both paths
+  recheck for intervening activity at the PTY writer.
+- `prefix+A` opens Go to Agent with pane IDs and digit shortcuts for up to
+  ten ready targets. In both navigators, `gg` and `G` jump outside search.
+  Use `:q` to close. Escape leaves the menu open.
 - Go To and Go to Agent head workspaces with `<id>=<name>`, adding
   `, machine=<label>` when machines are saved. A machine has its own row only
   when it has no workspace to show. Pane rows use blank indentation instead of
   upstream's tree connectors.
 - The local `justfile` omits upstream installer and release-workflow tests,
   whose packaging and CI files are excluded. The manifest-check tests use the
-  exact v0.9.3 published Grok manifest saved as a test fixture.
+  v0.9.5 published Grok fixture and synthetic staged manifests.
 - The SIGWINCH integration test checks the platform's startup color query;
   WSL deliberately omits ANSI palette queries.
 - The local `CLAUDE.md` convention is retained.
@@ -45,16 +58,20 @@ plugin-worker app.
 The embedded Windows installer and release metadata remain under `distribution/`
 because the application and its tests compile them into the binary. The local
 `rustfmt.toml` keeps upstream formatting instead of inheriting dotfiles settings.
-Building v0.9.3 requires Zig 0.16.0.
+Building v0.9.5 requires Zig 0.16.0.
 
 ## Updating
 
 Clone upstream separately. Compare its desired tag, the recorded upstream
-commit, and this tree with a three-way merge. Port local behavior to renamed
+commit, and this tree with a three-way merge. Pass the recorded commit as
+the explicit merge base because upstream release tags can diverge.
+Port local behavior to renamed
 modules rather than restoring old modules. Keep the exclusions above, and run
 `just ci` and the local restart smoke test before
-installing with `just herdr-install` from the dotfiles root. Do not run
-`herdr update`, which installs an upstream binary without the local changes.
+installing with `just herdr-install` from the dotfiles root.
+The fork's `herdr update` and
+update notices use stable `herdr-ud/v*` releases from Dotfiles. Keep the
+fork version independent of the upstream tag during a sync.
 
 Run tests outside inherited Herdr caller context, particularly
 `HERDR_STARTUP_CWD`, which otherwise creates an unexpected initial workspace
