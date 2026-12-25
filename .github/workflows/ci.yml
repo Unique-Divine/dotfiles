@@ -3,7 +3,7 @@ run-name: ${{ (github.event_name == 'schedule' || inputs.suite == 'weekly') && '
 on:
   pull_request:
   push:
-    branches: [main, ud/herdr-tmux]
+    branches: [main, ud/herdr-jiyuu]
     tags: ["herdr-ud/*"]
   schedule:
     - cron: '23 2 * * 0'
@@ -31,7 +31,7 @@ jobs:
       herdr_runner: ${{ steps.runner.outputs.profile }}
       herdr_native: ${{ steps.decision.outputs.herdr_native }}
       herdr_test: ${{ steps.decision.outputs.herdr_test }}
-      herdr_tmux: ${{ steps.decision.outputs.herdr_tmux }}
+      herdr_jiyuu: ${{ steps.decision.outputs.herdr_jiyuu }}
       windows_verify: ${{ steps.decision.outputs.windows_verify }}
       platforms: ${{ steps.decision.outputs.platforms }}
       prepare: ${{ steps.decision.outputs.prepare }}
@@ -88,7 +88,7 @@ jobs:
           PATHS_RUST: ${{ steps.paths.outputs.rust }}
           PATHS_HERDR_NATIVE: ${{ steps.paths.outputs.herdr_native }}
           PATHS_HERDR_TEST: ${{ steps.paths.outputs.herdr_test }}
-          PATHS_HERDR_TMUX: ${{ steps.paths.outputs.herdr_tmux }}
+          PATHS_HERDR_JIYUU: ${{ steps.paths.outputs.herdr_jiyuu }}
           MANUAL_SUITE: ${{ inputs.suite }}
         run: |
           set -euo pipefail
@@ -98,7 +98,7 @@ jobs:
           rust=false
           herdr_native=false
           herdr_test=false
-          herdr_tmux=false
+          herdr_jiyuu=false
           windows_verify=false
           publish=false
           prepare=false
@@ -106,7 +106,7 @@ jobs:
           mode="Changed paths"
           if [[ "$EVENT_NAME" == schedule || "${MANUAL_SUITE:-}" == weekly ]]; then
             herdr_native=true
-            herdr_tmux=true
+            herdr_jiyuu=true
             windows_verify=true
             platforms=non-linux
             mode="Weekly macOS and Windows verification"
@@ -118,7 +118,7 @@ jobs:
             rust=true
             herdr_native=true
             herdr_test=true
-            herdr_tmux=true
+            herdr_jiyuu=true
             windows_verify=true
             mode="Manual full verification"
           elif [[ "$EVENT_NAME" == push && "$REF" == refs/tags/herdr-ud/* ]]; then
@@ -129,8 +129,8 @@ jobs:
               publish=true
             fi
             mode="Herdr release tag"
-          elif [[ "$EVENT_NAME" == push && "$REF" == refs/heads/ud/herdr-tmux ]]; then
-            herdr_tmux="$PATHS_HERDR_TMUX"
+          elif [[ "$EVENT_NAME" == push && "$REF" == refs/heads/ud/herdr-jiyuu ]]; then
+            herdr_jiyuu="$PATHS_HERDR_JIYUU"
             mode="Plugin branch changed paths"
           else
             # Union changed rule sets with all ordinary path matches.
@@ -141,7 +141,7 @@ jobs:
               ' "$RUNNER_TEMP/base.yml" .github/filters.yml)"
               while read -r key; do
                 case "$key" in
-                  bun|rust|herdr_native|herdr_test|herdr_tmux|nvim|validate)
+                  bun|rust|herdr_native|herdr_test|herdr_jiyuu|nvim|validate)
                     printf -v "PATHS_${key^^}" true ;;
                   routing|"") ;;
                   *) exit 1 ;;
@@ -154,7 +154,7 @@ jobs:
             rust="$PATHS_RUST"
             herdr_native="$PATHS_HERDR_NATIVE"
             herdr_test="$PATHS_HERDR_TEST"
-            herdr_tmux="$PATHS_HERDR_TMUX"
+            herdr_jiyuu="$PATHS_HERDR_JIYUU"
           fi
           if [[ "$herdr_native" == true ]]; then
             validate=true
@@ -169,7 +169,7 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
           echo "platforms=$platforms" >> "$GITHUB_OUTPUT"
           for decision in "nvim=$nvim" "bun=$bun" "rust=$rust" "herdr_native=$herdr_native" \
-            "herdr_test=$herdr_test" "herdr_tmux=$herdr_tmux" "windows_verify=$windows_verify" \
+            "herdr_test=$herdr_test" "herdr_jiyuu=$herdr_jiyuu" "windows_verify=$windows_verify" \
             "validate=$validate" "prepare=$prepare" "publish=$publish"; do
             component="${decision%%=*}"
             value="${decision#*=}"
@@ -224,6 +224,8 @@ jobs:
           PYTHON
           tar -xzf nvim.tar.gz
           ./nvim-linux-x86_64/bin/nvim --headless -u NONE -l nvim/tests/lsp_tooling_test.lua
+          cd herdr-jiyuu
+          ../nvim-linux-x86_64/bin/nvim --headless -u NONE -i NONE -n -c 'luafile tests/tab_editor_test.lua'
   rust-test:
     name: Root Rust tests
     needs: changes
@@ -310,10 +312,10 @@ jobs:
       # This suite opts out by default because it needs a private dbus-daemon.
       - name: Host shutdown integration test
         run: cargo nextest run --locked --test host_shutdown --run-ignored only
-  tmux:
-    name: Herdr tmux (${{ matrix.os }})
+  jiyuu:
+    name: Herdr Jiyuu (${{ matrix.os }})
     needs: changes
-    if: needs.changes.outputs.herdr_tmux == 'true'
+    if: needs.changes.outputs.herdr_jiyuu == 'true'
     strategy:
       fail-fast: false
       matrix:
@@ -321,7 +323,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     defaults:
       run:
-        working-directory: herdr-tmux
+        working-directory: herdr-jiyuu
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
@@ -335,10 +337,10 @@ jobs:
         run: cargo clippy --all-targets --locked -- -D warnings
       - name: Verify package
         run: cargo package --locked
-  tmux-release-build:
+  jiyuu-release-build:
     needs: changes
-    if: needs.changes.outputs.herdr_tmux == 'true'
-    uses: ./.github/workflows/herdr-tmux-package.yml
+    if: needs.changes.outputs.herdr_jiyuu == 'true'
+    uses: ./.github/workflows/herdr-jiyuu-package.yml
     with:
       platforms: ${{ needs.changes.outputs.platforms }}
   windows-setup:
@@ -447,7 +449,7 @@ jobs:
   result:
     name: CI result
     if: always()
-    needs: [changes, bun, nvim, rust-test, clippy, herdr-test, tmux, tmux-release-build, windows-setup, validate, build, prepare, publish]
+    needs: [changes, bun, nvim, rust-test, clippy, herdr-test, jiyuu, jiyuu-release-build, windows-setup, validate, build, prepare, publish]
     runs-on: ubuntu-latest
     permissions:
       pull-requests: read
@@ -502,8 +504,8 @@ jobs:
           rust-test rust
           clippy rust
           herdr-test herdr_test
-          tmux herdr_tmux
-          tmux-release-build herdr_tmux
+          jiyuu herdr_jiyuu
+          jiyuu-release-build herdr_jiyuu
           windows-setup windows_verify
           validate validate
           build herdr_native
