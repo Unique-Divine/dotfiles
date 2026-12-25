@@ -7,6 +7,7 @@ import { join } from "node:path"
 import { checkTools } from "./health-tools"
 
 const bashFiles = [
+  "linux/bash/ssh-agent.sh", "linux/bash/navigation.sh",
   "linux/zsh/zshenv", "linux/bash/bashlib.sh", "linux/bash/bash_profile.sh",
   "linux/bash/bashrc.sh", "linux/zsh/aliases.sh", "linux/zsh/quick.sh",
   "linux/zsh/zinit-install.sh", "linux/zsh/ud/shell.sh", "ud/source-hash.sh",
@@ -15,7 +16,6 @@ const bashFiles = [
 const zshFiles = [
   "linux/zsh/zshrc.zsh", "linux/zsh/zinit.sh", "linux/zsh/goenv-init.zsh",
   "linux/zsh/docker-init.zsh", "linux/zsh/completions.zsh",
-  "linux/zsh/ssh-agent.zsh",
 ]
 
 export function accessible(path: string, mode: number): boolean {
@@ -92,6 +92,7 @@ function main(): number {
   check(checkTools() === 0)
   let loginShell = ""
   if (process.platform === "linux") {
+    run(["python3", "linux/bash/bootstrap.py", "--check"])
     const account = output(["getent", "passwd", String(process.getuid!())])
     loginShell = account?.split(":").at(-1) ?? ""
     check(account !== undefined, "could not look up the login shell")

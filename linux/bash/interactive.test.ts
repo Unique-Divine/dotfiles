@@ -1,0 +1,77 @@
+import { expect, test } from "bun:test"
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+
+test("interactive Bash loads shared shortcuts, history and the directory stack", () => {
+  const home = mkdtempSync(join(tmpdir(), "bash home "))
+  try {
+    mkdirSync(join(home, "a", "b"), { recursive: true })
+    writeFileSync(join(home, ".bash_aliases"), "alias la='ls -al'\n")
+    const result = Bun.spawnSync([
+      "bash", "--rcfile", join(import.meta.dir, "bashrc.sh"), "-ic", [
+        "set -e",
+        '[[ $HISTSIZE == 100000 && $HISTFILESIZE == 100000 ]]',
+        '[[ ${BASH_ALIASES[rm]} == _dotfiles_trash_rm ]]',
+        '[[ ${BASH_ALIASES[la]} == "ls -al" ]]',
+        '[[ ${BASH_ALIASES[gst]} == "git status" ]]',
+        "declare -F ssh_setup codex grep",
+        "cd a/b",
+        "cd ...",
+        '[[ $PWD == "$HOME" ]]',
+        "cd -1",
+        '[[ $PWD == "$HOME/a/b" && ${#DIRSTACK[@]} == 2 ]]',
+        "cd missing && exit 5",
+        '[[ $PWD == "$HOME/a/b" && ${DIRSTACK[1]} == "$HOME" ]]',
+      ].join("\n"),
+    ], {
+      cwd: home,
+      env: { HOME: home, PATH: "/usr/bin:/bin", DOTFILES: join(import.meta.dir, "../..") },
+    })
+    expect(result.exitCode, result.stderr.toString()).toBe(0)
+  } finally {
+    rmSync(home, { recursive: true, force: true })
+  }
+})
+
+test.skipIf(process.platform !== "linux")(
+  "sync generates Bash completions under Zsh and preserves local Ghostty settings",
+  () => {
+    const home = mkdtempSync(join(tmpdir(), "bash bootstrap "))
+    try {
+      const result = Bun.spawnSync(["python3", "-B", "-c", `
+from pathlib import Path
+import os
+import subprocess
+from bootstrap import completions, ghostty_default
+
+root = Path.home()
+ghostty = root / 'ghostty'
+ghostty.mkdir()
+(ghostty / 'config.ghostty').touch()
+config = ghostty / 'config'
+config.write_text("font-size = 12")
+ghostty_default(root)
+ghostty_default(root)
+assert config.read_text() == "font-size = 12\\ncommand = /bin/bash\\n"
+config.write_text("command = /bin/zsh")
+ghostty_default(root)
+assert config.read_text() == "command = /bin/zsh"
+
+completions(root)
+script = root / "dotfiles/completions/bun"
+mtime = script.stat().st_mtime_ns
+del os.environ['SHELL']
+completions(root)
+assert script.stat().st_mtime_ns == mtime
+subprocess.run(["bash", "-c", 'source "$1" && complete -p bun', "test", script], check=True)
+`], {
+        cwd: import.meta.dir,
+        env: { HOME: home, SHELL: "/bin/zsh", PATH: process.env.PATH! },
+      })
+      expect(result.exitCode, result.stderr.toString()).toBe(0)
+    } finally {
+      rmSync(home, { recursive: true, force: true })
+    }
+  },
+)

@@ -187,19 +187,9 @@ verifies LuaSnip's jsregexp and Telescope's FZF library. Each build has a
 five-minute deadline. Rerun the recipe to repair missing or unloadable
 artifacts.
 
-Choose zsh as the login shell once packages are installed. Run `chsh` from
-an interactive terminal if the account requires a password.
-
-```bash
-chsh -s "$(command -v zsh)"
-```
-
-For an unattended SSH setup with passwordless sudo, set the login shell for
-the current account explicitly.
-
-```bash
-sudo -n chsh -s "$(command -v zsh)" "$(id -un)"
-```
+Fresh Linux installs use Bash. Sync switches a Zsh login to Bash and sets
+up Ghostty and Herdr. Later syncs respect your account shell. To opt into
+Zsh, run `chsh -s "$(command -v zsh)"` in an interactive terminal.
 
 Open a fresh login session, return to the dotfiles checkout, and run
 `just health`. On Ubuntu, `getent passwd "$(id -un)" | cut -d: -f7` checks

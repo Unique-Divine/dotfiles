@@ -27,6 +27,8 @@ tree-sitter = "0.27.2"
 buf = "1.75.0"
 lychee = "0.24.2"
 fzf = "0.75.0"
+starship = { version = "1.27.0", os = ["linux"] }
+zoxide = { version = "0.10.0", os = ["linux"] }
 # eza publishes no macOS binary; macOS users install it with brew.
 eza = { version = "0.23.5", os = ["linux"] }
 # The registry default for neovim is a vfox plugin; aqua verifies sha256.
