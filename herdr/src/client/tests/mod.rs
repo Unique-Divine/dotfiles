@@ -170,7 +170,7 @@ pub(super) fn remote_keybinding_source(
 ) -> shell::ClientShellKeybindingSource {
     let _guard = env_lock().lock().unwrap();
     let (key, value) = crate::remote::test_remote_keybindings_env(launch);
-    let _remote = EnvVarGuard::set(key, value);
+    let _remote = EnvVarGuard::set(key, &value);
     client_shell_keybinding_source()
 }
 

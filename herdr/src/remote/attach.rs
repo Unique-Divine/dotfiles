@@ -3183,6 +3183,28 @@ fn configure_remote_client_environment(
     Ok(())
 }
 
+#[cfg(test)]
+pub(crate) fn test_remote_keybindings_env(launch: &RemoteLaunch) -> (&'static str, String) {
+    let mut command = Command::new("herdr");
+    configure_remote_client_environment(
+        &mut command,
+        Path::new("bridge.sock"),
+        "herdr --remote example",
+        launch.keybindings,
+        &launch.target,
+        "test",
+    )
+    .unwrap();
+    let key = REMOTE_KEYBINDINGS_ENV_VAR;
+    let value = command
+        .get_envs()
+        .find(|(name, _)| *name == key)
+        .and_then(|(_, value)| value?.to_str())
+        .expect("remote client launch must set the keybinding source");
+    assert_eq!(value, launch.keybindings.as_str());
+    (key, value.to_owned())
+}
+
 fn local_forward_socket_path(target: &str, session_name: &str) -> PathBuf {
     let pid = std::process::id();
     let target_clean = sanitize_path_component(target);
