@@ -235,7 +235,17 @@ files.
 ```bash
 ud health gpg
 ud health gpg --fix
+ud health ssh
+ud health ssh --live --json
+ud health ssh --fix
 ```
+
+SSH checks require the private Boku checkout. Set `BOKU` to its root if
+it is outside the usual workspace. The default command checks local
+settings. Use `--live` for fresh connections or `--fix` to restore managed
+includes. Both accept `--json`. On supported machines, `just health` checks
+the settings and `just sync` runs `just ssh-sync`. Public-only installations
+skip these hooks.
 
 The GPG command delegates to `bin/gpg-agent-doctor`. Diagnosis does not read the
 password store. The explicit `--fix` flag restarts the agent and clears cached

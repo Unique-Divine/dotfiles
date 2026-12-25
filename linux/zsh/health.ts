@@ -178,7 +178,12 @@ function main(): number {
 
   const repo = bashHelper('dotfiles_repo_root "$1"', process.env.DOTFILES || cwd)
   if (repo === undefined) check(false, "could not resolve the Boku workspace root")
-  else run(["bun", "run", "skillsSync.ts", "--health"], { REPO: repo })
+  else {
+    run(["bun", "run", "skillsSync.ts", "--health"], { REPO: repo })
+    const boku = process.env.BOKU || join(repo, "boku")
+    const ssh = join(boku, "dotfiles-priv/ssh/health.ts")
+    if (accessible(ssh, constants.F_OK)) run(["bun", ssh, "--optional"])
+  }
   return healthy ? 0 : 1
 }
 
