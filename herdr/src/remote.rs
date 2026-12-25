@@ -95,6 +95,11 @@ fn shell_quote(value: &str) -> String {
 }
 
 #[cfg(test)]
+pub(crate) fn test_remote_keybindings_env(launch: &RemoteLaunch) -> (&'static str, &'static str) {
+    (REMOTE_KEYBINDINGS_ENV_VAR, launch.keybindings.as_str())
+}
+
+#[cfg(test)]
 mod tests {
     use super::*;
 

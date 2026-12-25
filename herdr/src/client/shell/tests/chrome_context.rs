@@ -774,10 +774,19 @@ fn remote_tab_bar_and_navigator_follow_the_selected_keymap() {
         Some(Config::default().local_keybindings_profile_toml().unwrap());
     projected.tabs[0].custom_label = true;
     projected.tabs[0].label = "7-review".into();
-    for (source, label) in [
-        (ClientShellKeybindingSource::RemoteLocal, "0-review"),
-        (ClientShellKeybindingSource::Endpoint, "1-review"),
+    for (options, expected, label) in [
+        (vec![], ClientShellKeybindingSource::Endpoint, "1-review"),
+        (
+            vec!["--remote-keybindings", "local"],
+            ClientShellKeybindingSource::RemoteLocal,
+            "0-review",
+        ),
     ] {
+        let mut args = vec!["herdr".into(), "--remote".into(), "example".into()];
+        args.extend(options.into_iter().map(String::from));
+        let (_, launch) = crate::remote::extract_remote_args(&args).unwrap();
+        let source = crate::client::tests::remote_keybinding_source(&launch.unwrap());
+        assert_eq!(source, expected);
         let mut state = ClientShellState::new(
             ClientShellConfig::from_config(&local).with_keybinding_source(source),
         );
