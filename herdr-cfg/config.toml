@@ -31,8 +31,17 @@ onboarding = false
 # red = "#ff6188"
 # green = "#a6e3a1"
 
-name = "nord"
+# Draw with the host terminal's palette, so Herdr matches every Omarchy theme.
+# Leave auto_switch off: Ghostty 1.4.0+omarchy.2 reports light mode even under
+# dark themes, which would put light menus in a dark terminal.
+name = "terminal"
 auto_switch = false
+
+[theme.custom]
+# Selected-row text. Omarchy sets ANSI black to the theme background, which
+# reads better on the accent color than the default dark gray.
+surface_dim = "black"
+
 [terminal]
 # Executable used for new interactive panes.
 # Empty means $SHELL, then /bin/sh.
