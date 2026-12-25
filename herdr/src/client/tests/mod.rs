@@ -165,6 +165,15 @@ impl Drop for EnvVarsRemovedGuard {
     }
 }
 
+pub(super) fn remote_keybinding_source(
+    launch: &crate::remote::RemoteLaunch,
+) -> shell::ClientShellKeybindingSource {
+    let _guard = env_lock().lock().unwrap();
+    let (key, value) = crate::remote::test_remote_keybindings_env(launch);
+    let _remote = EnvVarGuard::set(key, value);
+    client_shell_keybinding_source()
+}
+
 #[test]
 fn remote_client_uses_extended_handshake_timeout() {
     let _guard = env_lock().lock().unwrap();

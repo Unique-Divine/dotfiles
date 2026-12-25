@@ -389,6 +389,7 @@ fn machine_api_ignores_installed_binaries() {
     // Simulate absolute candidates even on hosts without an installation.
     let probe = format!(
         r#"/bin/sh -c '
+[ "$PATH" = "$TEST_ROOT/remote bin" ] || exit 3
 emit() {{ "$TEST_ROOT/bin/herdr"; }}
 emit "/usr/local/bin/herdr"
 emit "{}/bin/herdr"
@@ -755,8 +756,10 @@ fn machine_api_replays_recorded_ssh_exchange() {
             ]
         );
         let reply = if code == 0 {
+            assert!(output.stderr.is_empty(), "{output:?}");
             output.stdout
         } else {
+            assert!(output.stdout.is_empty(), "{output:?}");
             output.stderr
         };
         assert_eq!(
