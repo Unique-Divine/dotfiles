@@ -576,6 +576,11 @@ impl App {
                         invalid = Some(key);
                         std::io::Error::from(std::io::ErrorKind::InvalidInput)
                     })?;
+                // A dropped chord could leave a trailing Enter to submit the wrong action.
+                if let Some(index) = encoded.iter().position(Vec::is_empty) {
+                    invalid = Some(keys[index].clone());
+                    return Err(std::io::ErrorKind::InvalidInput.into());
+                }
                 Ok(Bytes::from(encoded.concat()))
             });
             match (written, invalid) {

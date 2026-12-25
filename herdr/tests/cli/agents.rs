@@ -1540,7 +1540,12 @@ with open(__file__ + ".input", "w") as received:
     for line in sys.stdin:
         received.write(line)
         received.flush()
-        print("received", line.strip() or "enter", flush=True)
+        if line == "kitty\n":
+            print("\x1b[>1ukitty ready", flush=True)
+        elif line == "\x1b[99;9u\n":
+            print("received kitty chord", flush=True)
+        else:
+            print("received", line.strip() or "enter", flush=True)
 "#,
             binary = env!("CARGO_BIN_EXE_herdr")
         ),
@@ -1586,32 +1591,31 @@ with open(__file__ + ".input", "w") as received:
         )
     };
     wait_for("arguments: --no-daemon");
-    let read = run_cli_json(&socket, &["agent", "read", pane, "--json"]);
-    let revision = read["result"]["read"]["revision"]
-        .as_u64()
-        .unwrap()
-        .to_string();
-    let send = || {
-        run_cli(
-            &socket,
-            &[
-                "agent",
-                "send-keys",
-                pane,
-                "enter",
-                "--guard-terminal",
-                terminal,
-                "--guard-chat",
-                "codex:trial",
-                "--guard-revision",
-                &revision,
-            ],
-        )
+    let revision = || {
+        let read = run_cli_json(&socket, &["agent", "read", pane, "--json"]);
+        read["result"]["read"]["revision"]
+            .as_u64()
+            .unwrap()
+            .to_string()
     };
-    let accepted = send();
+    let send = |keys: &[&str], revision: &str| {
+        let mut args = vec!["agent", "send-keys", pane];
+        args.extend_from_slice(keys);
+        args.extend([
+            "--guard-terminal",
+            terminal,
+            "--guard-chat",
+            "codex:trial",
+            "--guard-revision",
+            revision,
+        ]);
+        run_cli(&socket, &args)
+    };
+    let initial = revision();
+    let accepted = send(&["enter"], &initial);
     assert!(accepted.status.success(), "{accepted:?}");
     wait_for("received enter");
-    let stale = send();
+    let stale = send(&["enter"], &initial);
     assert_eq!(stale.status.code(), Some(1), "{stale:?}");
     let error: serde_json::Value = serde_json::from_slice(&stale.stderr).unwrap();
     assert_eq!(error["error"]["code"], "agent_prompt_guard_mismatch");
@@ -1623,6 +1627,35 @@ with open(__file__ + ".input", "w") as received:
     assert_eq!(
         fs::read_to_string(bin.join("codex.input")).unwrap(),
         "\nbarrier\n"
+    );
+
+    // Legacy mode drops Super. No part of a guarded batch may reach the PTY.
+    let legacy = revision();
+    let rejected = [
+        send(&["cmd+c"], &legacy),
+        send(&["cmd+c", "enter"], &legacy),
+        send(&["x", "cmd+c", "enter"], &legacy),
+    ];
+    let switch = run_cli(&socket, &["pane", "send-text", pane, "kitty\n"]);
+    assert!(switch.status.success(), "{switch:?}");
+    wait_for("kitty ready");
+    assert_eq!(
+        fs::read_to_string(bin.join("codex.input")).unwrap(),
+        "\nbarrier\nkitty\n"
+    );
+    for output in rejected {
+        assert_eq!(output.status.code(), Some(1), "{output:?}");
+        let error: serde_json::Value = serde_json::from_slice(&output.stderr).unwrap();
+        assert_eq!(error["error"]["code"], "invalid_key");
+        assert_eq!(error["error"]["message"], "unsupported key cmd+c");
+    }
+
+    let kitty = send(&["cmd+c", "enter"], &revision());
+    assert!(kitty.status.success(), "{kitty:?}");
+    wait_for("received kitty chord");
+    assert_eq!(
+        fs::read_to_string(bin.join("codex.input")).unwrap(),
+        "\nbarrier\nkitty\n\x1b[99;9u\n"
     );
     cleanup_spawned_herdr(server, base);
 }
