@@ -225,10 +225,8 @@ jobs:
       - uses: taiki-e/install-action@nextest
       # Herdr's own runner (herdr/justfile): it runs each test in its own
       # process, so a test that closes a pipe cannot kill the whole binary.
-      - name: Unit tests
-        run: cargo nextest run --locked --bin herdr --failure-output final
-      - name: CLI tests
-        run: cargo test --locked --test cli
+      - name: Unit and integration tests
+        run: NEXTEST_TEST_THREADS=4 cargo nextest run --locked --failure-output final
   tmux:
     name: Herdr tmux (${{ matrix.os }})
     needs: changes
