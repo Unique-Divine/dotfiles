@@ -670,6 +670,8 @@ test("a Herdr Jiyuu release retry accepts only output from the same commit", asy
   const sh = (script: string) => Bun.spawnSync(["bash", "-ec", script], { cwd: dir })
   try {
     sh(`mkdir assets herdr-jiyuu-9.9.9
+      echo '{"git":{"sha1":"abc","dirty":true}}' > herdr-jiyuu-9.9.9/.cargo_vcs_info.json
+      tar -czf dirty herdr-jiyuu-9.9.9
       echo '{"git":{"sha1":"abc"}}' > herdr-jiyuu-9.9.9/.cargo_vcs_info.json
       tar -czf crate herdr-jiyuu-9.9.9
       cd assets; echo one > a.tar.gz; sha256sum a.tar.gz > SHA256SUMS`)
@@ -691,13 +693,19 @@ test("a Herdr Jiyuu release retry accepts only output from the same commit", asy
       GITHUB_REF_NAME: "herdr-jiyuu/v9.9.9",
       SOURCE_SHA: "abc",
     }
-    const crate = async (STATUS: string, SOURCE_SHA = "abc") => {
-      const { code, output } = await runStep(registry, { ...env, STATUS, SOURCE_SHA })
+    const crate = async (STATUS: string, SOURCE_SHA = "abc", file = "crate") => {
+      const { code, output } = await runStep(registry, {
+        ...env,
+        STATUS,
+        SOURCE_SHA,
+        CRATE: join(dir, file),
+      })
       return [code, output]
     }
     expect(await crate("404")).toEqual([0, ""])
     expect(await crate("200")).toEqual([0, "published=true\n"])
     expect(await crate("200", "def")).toEqual([1, ""])
+    expect(await crate("200", "abc", "dirty")).toEqual([1, ""])
     expect(await crate("503")).toEqual([1, ""])
 
     const digest = (file: string) =>

@@ -124,7 +124,7 @@ jobs:
             echo "::error::crates.io returned HTTP $status for $name."
             exit 1
           fi
-          sha="$(tar -xzOf "$file" "$name/.cargo_vcs_info.json" | jq -r .git.sha1)"
+          sha="$(tar -xzOf "$file" "$name/.cargo_vcs_info.json" | jq -r '.git | .sha1 + (if .dirty then "-dirty" else "" end)')"
           if [[ "$sha" != "$SOURCE_SHA" ]]; then
             echo "::error::$name on crates.io was built from $sha, not $SOURCE_SHA. Release a new version."
             exit 1

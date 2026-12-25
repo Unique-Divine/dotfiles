@@ -145,7 +145,8 @@ Each stage can be retried without publishing twice.
   public release is accepted only when its source commit and archive digests
   match the build.
 - **The crate job fails:** rerun that job. If crates.io already has the version,
-  the job passes only when that package was built from the same commit.
+  the job passes only when the package records the same commit with no
+  uncommitted changes.
 - **The run is too old to rerun:** GitHub allows reruns for 30 days. After that,
   raise the version, because rebuilt archives can have different digests.
 - **The tagged source is wrong:** raise the version and merge again. Do not move
