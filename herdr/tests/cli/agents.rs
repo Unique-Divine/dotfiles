@@ -1536,8 +1536,11 @@ report("report-agent", "--source", "custom:fixture", "--state", "idle")
 report("report-agent-session", "--source", "herdr:codex", "--agent-session-id", "trial",
        "--session-start-source", "startup")
 print("arguments:", *sys.argv[1:], flush=True)
-for line in sys.stdin:
-    print("received enter", flush=True)
+with open(__file__ + ".input", "w") as received:
+    for line in sys.stdin:
+        received.write(line)
+        received.flush()
+        print("received", line.strip() or "enter", flush=True)
 "#,
             binary = env!("CARGO_BIN_EXE_herdr")
         ),
@@ -1612,5 +1615,14 @@ for line in sys.stdin:
     assert_eq!(stale.status.code(), Some(1), "{stale:?}");
     let error: serde_json::Value = serde_json::from_slice(&stale.stderr).unwrap();
     assert_eq!(error["error"]["code"], "agent_prompt_guard_mismatch");
+
+    // Wait for a later line to drain the PTY before counting accepted input.
+    let barrier = run_cli(&socket, &["pane", "send-text", pane, "barrier\n"]);
+    assert!(barrier.status.success(), "{barrier:?}");
+    wait_for("received barrier");
+    assert_eq!(
+        fs::read_to_string(bin.join("codex.input")).unwrap(),
+        "\nbarrier\n"
+    );
     cleanup_spawned_herdr(server, base);
 }
