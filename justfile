@@ -248,6 +248,7 @@ sync:
   # still needs the download. Moshi must never stop the rest of the sync.
   runlog_step moshi-install just moshi-install || true
   runlog_step ud-install just ud-install
+  runlog_step ssh-sync just ssh-sync
   runlog_step herdr-install just herdr-install --sync
   runlog_step herdr-tmux-register just herdr-tmux-register
   runlog_step i-zinit just i-zinit
@@ -497,6 +498,17 @@ sharex-sync *ARGS: sharex-generate
 runs *ARGS:
   # Arguments pass through quoted, never re-parsed.
   bun run runlog/cli.ts "$@"
+
+# Install SSH includes when the private workstation checkout supports this host.
+ssh-sync:
+  #!/usr/bin/env bash
+  set -Eeuo pipefail
+  source linux/bash/bashlib.sh
+  repo="$(dotfiles_repo_root "$PWD")"
+  script="${BOKU:-$repo/boku}/dotfiles-priv/ssh/health.ts"
+  if [[ -f "$script" ]]; then
+    bun "$script" --sync
+  fi
 
 # Check required tools and drift without changing dotfile-managed state.
 health:
