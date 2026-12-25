@@ -1,5 +1,9 @@
 # Herdr fork releases
 
+Herdr UD 0.9.11 labels workspaces and machines in both native navigation
+pickers, removes their tree bars, and adds `gg` and `G` to Go To. See the
+[release note](notes/0.9.11.md).
+
 Herdr UD 0.9.10 adds the CLI pane ID to Go to Agent and replaces Escape
 with `:q` in both native navigation pickers. See the
 [release note](notes/0.9.10.md).
