@@ -24,12 +24,12 @@ check_theme() {
 echo 'mode = "light"' > "$current/theme/colors.toml"
 echo light > "$current/theme.name"
 check_theme dark catppuccin-latte
-check_theme dark catppuccin-latte -c 'luafile ~/.config/nvim/tests/appearance.lua'
+check_theme dark catppuccin-latte -c 'luafile ~/.config/nvim/tests/color_theme.lua'
 
 # Hide Omarchy only during theme setup, leaving plugin startup intact.
 check_theme light onedark -c "lua
   vim.env.PATH = vim.env.HOME
-  require('core.appearance').setup()"
+  require('core.color_theme').setup()"
 
 echo 'mode = "dark"' > "$current/theme/colors.toml"
 echo dark > "$current/theme.name"

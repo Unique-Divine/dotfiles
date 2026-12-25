@@ -331,7 +331,7 @@ end
 -- lua/lazy/init.lua). That happens with `nvim --noplugin` or :set noloadplugins.
 vim.o.loadplugins = true
 require('lazy').setup(lazyPlugins, lazyConfig)
-require("core.appearance").setup()
+require("core.color_theme").setup()
 
 -- require('core/fmt-conform')
 

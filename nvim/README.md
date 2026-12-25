@@ -73,7 +73,7 @@ desktop at startup and while open. For example, `omarchy theme set flexoki-light
 selects Catppuccin Latte in Neovim. `omarchy theme set nord` selects OneDark Deep.
 
 Without Omarchy, Neovim defaults to dark. Edit the light and dark choices in
-[appearance.lua](lua/core/appearance.lua). Cycle OneDark styles with `<leader>ts`.
+[color_theme.lua](lua/core/color_theme.lua). Cycle OneDark styles with `<leader>ts`.
 
 ### Plugins
 
