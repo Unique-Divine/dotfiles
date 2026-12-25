@@ -45,7 +45,7 @@ Zig are unnecessary for downloads.
 Source installation requires Cargo and Zig 0.16.0. Run `just mise-install`
 to install Zig, or set `ZIG` to a Zig 0.16.0 executable.
 No arguments selects source installation. Command `just sync` installs the
-verified fork release 0.9.9. A later sync reuses a matching executable.
+verified fork release 0.9.11. A later sync reuses a matching executable.
 
 Downloads support Linux, WSL, and macOS on x86_64 and ARM64. Cached releases
 live in `${XDG_CACHE_HOME:-$HOME/.cache}/herdr-ud/VERSION/ASSET/`.
