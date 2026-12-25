@@ -58,6 +58,21 @@ class InstallTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "offline"):
                     self.install()
 
+    def test_cargo_offline_args_prevent_download_on_miss(self):
+        with patch.object(installer, "urlopen") as download:
+            for args in (
+                [b"--offline"], [b"--frozen"], [b"--config", b"net.offline = true"],
+                [b"--config=net.offline=true"],
+            ):
+                with self.subTest(args=args), self.assertRaisesRegex(ValueError, "offline"):
+                    installer.install(self.pin, self.target, False,
+                                      offline_mode=installer.offline_args(args))
+            download.assert_not_called()
+        self.assertFalse(installer.offline_args([b"--", b"--offline"]))
+        self.assertFalse(installer.offline_args([
+            b"--config=net.offline=true", b"--config", b"net.offline=false",
+        ]))
+
     def test_windows_uses_its_own_pin_and_archive_name(self):
         self.install()
         self.target = "x86_64-pc-windows-msvc"

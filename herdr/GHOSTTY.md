@@ -14,9 +14,10 @@ For an offline build, prefetch both the library and Rust dependencies with
 `just install-libghostty-vt` and `cargo fetch --locked`. Set
 `CARGO_NET_OFFLINE=true` so both Cargo and the downloader see the setting.
 Cargo does not export `--offline` or `--frozen` to build scripts. The installer
-recognizes those flags on Linux when it can read Cargo's arguments in
+recognizes those flags and `--config net.offline=true` on Linux when it can
+read Cargo's arguments in
 `/proc`. Use the environment variable for wrappers, other platforms or
-Cargo config settings. To check the cache alone, run
+settings stored in Cargo config files. To check the cache alone, run
 `just install-libghostty-vt --offline`. Zig manages its own source downloads.
 
 The [pin](vendor/libghostty-vt.release.json) records the source revision,

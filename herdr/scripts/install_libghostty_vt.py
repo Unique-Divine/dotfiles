@@ -76,12 +76,27 @@ def cargo_offline():
         args = Path(f"/proc/{pid}/cmdline").read_bytes().split(b"\0")
     except (OSError, StopIteration):
         return False
+    return offline_args(args)
+
+
+def offline_args(args):
+    args = iter(args)
+    configured = False
     for arg in args:
         if arg == b"--":
             break
         if arg in (b"--offline", b"--frozen"):
             return True
-    return False
+        if arg == b"--config":
+            setting = next(args, b"")
+        elif arg.startswith(b"--config="):
+            setting = arg[len(b"--config="):]
+        else:
+            continue
+        key, _, value = setting.partition(b"=")
+        if key.strip() == b"net.offline":
+            configured = value.partition(b"#")[0].strip() == b"true"
+    return configured
 
 
 def offline():
