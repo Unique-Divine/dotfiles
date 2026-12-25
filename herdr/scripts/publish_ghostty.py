@@ -67,6 +67,7 @@ def collect(target, cargo_dir, assets):
     # Refuse ambiguous outputs if the runner has reused a Cargo target directory.
     library, = builds.glob(f"ghostty-vt-*/out/zig-out/lib/{archive}")
     assets.mkdir(exist_ok=True)
+    (assets / f"{target}.sha256").write_text(f"{sha256(library)}  {target}")
     shutil.copyfile(library, assets / f"{target}-{archive}")
     if target == "x86_64-unknown-linux-gnu":
         (assets / "LICENSES.txt").write_text(notices(), encoding="utf-8")
@@ -79,9 +80,14 @@ def sha256(path):
 def assemble(version, assets, provenance):
     files = {t: assets / f"{t}-{archive_name(t)}" for t in inputs.TARGETS}
     expected = set(files.values()) | {assets / "LICENSES.txt"}
-    if set(assets.iterdir()) != expected:
-        raise ValueError("expected seven libghostty-vt archives and LICENSES.txt")
-    for path in files.values():
+    records = {target: assets / f"{target}.sha256" for target in files}
+    if set(assets.iterdir()) != expected | set(records.values()):
+        raise ValueError("expected seven libghostty-vt archives, build digests and LICENSES.txt")
+    hashes = {}
+    for target, path in files.items():
+        hashes[target] = sha256(path)
+        if records[target].read_text() != f"{hashes[target]}  {target}":
+            raise ValueError(f"archive differs from tested build for {target}")
         with path.open("rb") as stream:
             if stream.read(8) != b"!<arch>\n" or not stream.read(1):
                 raise ValueError(f"invalid static archive: {path}")
@@ -91,10 +97,12 @@ def assemble(version, assets, provenance):
         "fingerprint": inputs.fingerprint(),
         "zig_version": inputs.ZIG_VERSION,
         "settings": inputs.SETTINGS,
-        "targets": {target: sha256(path) for target, path in files.items()},
+        "targets": hashes,
     }
     if not inputs.check_pin(manifest):
         raise ValueError("libghostty-vt inputs changed during release")
+    for record in records.values():
+        record.unlink()
     pin = assets / inputs.PIN.name
     pin.write_text(json.dumps(manifest, indent=2) + "\n")
     build = assets / "provenance.json"
