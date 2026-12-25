@@ -290,6 +290,8 @@ jobs:
           profile: ${{ needs.changes.outputs.herdr_runner }}
           rust-key: herdr-test
           target: x86_64-unknown-linux-gnu
+      - name: Test Ghostty maintenance scripts
+        run: python3 -m unittest discover -v -s scripts -p 'test_*ghostty*.py'
       - uses: taiki-e/install-action@nextest
       # Herdr's own runner (herdr/justfile): it runs each test in its own
       # process, so a test that closes a pipe cannot kill the whole binary.

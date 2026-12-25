@@ -415,6 +415,22 @@ test("Herdr installs Zig only for a stale Ghostty pin", async () => {
   ) as any
   const steps = cache.runs.steps
   const check = steps.find((s: any) => s.id === "ghostty")
+  const mount = steps.find((s: any) => s.uses?.includes("nscloud-cache"))
+  expect(mount.with.path).toContain("~/.cache/herdr/libghostty-vt")
+  const prefetch = steps.find((s: any) => s.name === "Prefetch pinned libghostty-vt")
+  expect(prefetch.if).toBe("steps.ghostty.outputs.python != ''")
+  expect(prefetch.env.PYTHON_CMD).toBe("${{ steps.ghostty.outputs.python }}")
+  expect(prefetch.env.BUILD_TARGET).toBe("${{ inputs.target }}")
+  const target = "aarch64-unknown-linux-musl"
+  const timed = await runStep(prefetch.run, {
+    PYTHON_CMD: "echo",
+    BUILD_TARGET: target,
+  })
+  expect(timed.code).toBe(0)
+  expect(timed.stdout.trim()).toBe(
+    `herdr/scripts/install_libghostty_vt.py --target ${target}`,
+  )
+  expect(timed.stderr).toMatch(/libghostty-vt prefetch: [0-9.]+ seconds/)
   const setup = steps.find((s: any) => s.uses?.includes("setup-zig"))
   expect(setup.if).toBe("steps.ghostty.outputs.source == 'true'")
   expect(setup.with.version).toBe("0.16.0")
@@ -430,7 +446,9 @@ test("Herdr installs Zig only for a stale Ghostty pin", async () => {
         { RUNNER_OS: os },
       )
       expect(result.code, result.stderr).toBe(status === 2 ? 2 : 0)
-      expect(result.output.trim()).toBe(status === 1 ? "source=true" : "")
+      expect(result.output.trim()).toBe(
+        [`python=${command}`, "source=true", ""][status]!,
+      )
       expect(result.environment.trim()).toBe(
         status === 1 ? "LIBGHOSTTY_VT_SOURCE=1" : "",
       )

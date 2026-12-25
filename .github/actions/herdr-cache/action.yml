@@ -26,6 +26,7 @@ runs:
         path: |
           ~/.cargo/registry
           ~/.cargo/git
+          ~/.cache/herdr/libghostty-vt
           herdr/target
     - name: Check libghostty-vt pin
       id: ghostty
@@ -34,12 +35,24 @@ runs:
         set -euo pipefail
         python_cmd=python3
         if [[ "$RUNNER_OS" == Windows ]]; then python_cmd=python; fi
-        "$python_cmd" herdr/scripts/ghostty_inputs.py --check-pin || {
+        if "$python_cmd" herdr/scripts/ghostty_inputs.py --check-pin; then
+          echo "python=$python_cmd" >> "$GITHUB_OUTPUT"
+        else
           status=$?
           if [[ "$status" != 1 ]]; then exit "$status"; fi
           echo "LIBGHOSTTY_VT_SOURCE=1" >> "$GITHUB_ENV"
           echo "source=true" >> "$GITHUB_OUTPUT"
-        }
+        fi
+    - name: Prefetch pinned libghostty-vt
+      if: steps.ghostty.outputs.python != ''
+      shell: bash
+      env:
+        PYTHON_CMD: ${{ steps.ghostty.outputs.python }}
+        BUILD_TARGET: ${{ inputs.target }}
+      run: |
+        set -euo pipefail
+        TIMEFORMAT='libghostty-vt prefetch: %3R seconds'
+        time "$PYTHON_CMD" herdr/scripts/install_libghostty_vt.py --target "$BUILD_TARGET"
     - uses: vercel-labs/setup-zig@v1.0.2
       if: steps.ghostty.outputs.source == 'true'
       with:
