@@ -34,7 +34,8 @@ prompt starts; an untouched welcome screen has no conversation to restore.
 `just sync` installs the pinned fork release. Run `just herdr-install --check`
 from the dotfiles root to verify the installed binary against the release for
 this platform. Run `just herdr-install-source` to build the fork in the current
-checkout. Source builds require Zig 0.16.0. See
+checkout. Cargo uses [pinned Ghostty libraries](../herdr/GHOSTTY.md).
+See
 [Herdr Releases](../herdr-release/README.md) for versioned installs.
 
 ## Replace a running server

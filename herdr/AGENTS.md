@@ -185,7 +185,7 @@ Before validating a fix on Windows, sync or apply the Linux worktree changes
 into `C:\work\repo`, then run the needed Windows build or test commands there.
 Reuse the shared Rust caches under `C:\Users\herdr\.cargo` and
 `C:\Users\herdr\.rustup`. Do not use WSL on the VM. The VM may have a newer
-Zig on `PATH`; Herdr currently requires Zig 0.16.0, so set
+Zig on `PATH`; source builds of Ghostty require Zig 0.16.0, so set
 `$env:ZIG = "C:\Users\herdr\zig-0.16.0\zig.exe"` before running Cargo commands
 that build the vendored libghostty-vt.
 
@@ -205,6 +205,9 @@ Validate agent-specific detection behavior with live smoke tests through the man
 `distribution/agent-detection/` is the remotely published catalog for released clients. Keep changes for already released agents aligned with their bundled manifests unless the validator records an exact compatibility exception. A newly bundled agent that current stable clients cannot identify may remain unpublished behind an exact version-and-digest exception, but it must be added to the catalog and the exception removed before the first stable release that ships it.
 
 ## Vendored libghostty-vt
+
+Follow [the dependency runbook](GHOSTTY.md) for offline builds, source
+overrides, the seven-target matrix and the release and pin PRs.
 
 `vendor/libghostty-vt.vendor.json` records the upstream source commit currently vendored.
 

@@ -48,8 +48,9 @@ Bun and dependencies from `bun install`. Configured GitHub CLI authentication
 is used when available. Public releases also support downloads without login.
 Private repository access requires GitHub CLI and `gh auth login`. Cargo and
 Zig are unnecessary for downloads.
-Source installation requires Cargo and Zig 0.16.0. Run `just mise-install`
-to install Zig, or set `ZIG` to a Zig 0.16.0 executable.
+Source installation requires Cargo and Python 3. Cargo fetches the
+[pinned Ghostty library](../herdr/GHOSTTY.md). Only builds that compile
+Ghostty itself need Zig 0.16.0.
 No arguments selects source installation. Command `just sync` installs the
 verified fork release 0.9.12. A later sync reuses a matching executable.
 
@@ -102,7 +103,7 @@ git push origin herdr-ud/v0.9.12
 ```
 
 The `CI` workflow requires the tag to match both Cargo files. It builds the
-tagged source with pinned Rust and Zig versions, then publishes four Unix
+tagged source with pinned Rust and Ghostty versions, then publishes four Unix
 binaries and a Windows x86_64 ZIP with the pinned ConPTY runtime and notices.
 The local install commands support Linux, WSL, and macOS.
 
@@ -139,15 +140,12 @@ manual runs and tags upload the binaries.
 
 Set the repository variable `HERDR_PR_RUNNER` to
 `namespace-profile-ud-4cpu-8gbram` to run same-repository PR tests and Linux
-x86_64 builds on Namespace. Each job has a separate cache volume for Cargo
-and Zig. Check the job summary for an exact libghostty-vt archive hit.
+x86_64 builds on Namespace. Each job has a separate cache volume for Cargo.
 Keep approval required for all external contributors, since forks can change
 workflow files. Other values and events use GitHub runners. Clear the variable
 and start a fresh run if a Namespace job stays queued.
 
 For timing comparisons, use the same commit and record each run attempt.
-The job summary shows the restored Cargo directory and exact Zig archive
-separately. A restored directory alone does not establish a cache hit.
 Use the Cargo and nextest durations in the test summary, the native
 `Build locked Rust source` step duration and the separate shutdown step.
 For queue delay, subtract each job's `created_at` from its `started_at`
