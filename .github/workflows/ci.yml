@@ -515,3 +515,33 @@ jobs:
           publish publish
           JOBS
           [[ "$failed" == false ]]
+  # herdr-jiyuu/Cargo.toml decides the version. See adr/05-version-driven-crate-releases.md.
+  tag-jiyuu:
+    name: Tag new herdr-jiyuu version
+    # Without a status function, the skipped jobs behind CI result skip this too.
+    if: ${{ !cancelled() && needs.result.result == 'success' && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+    needs: result
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Create the tag and start its release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          version="$(python3 -c 'import tomllib; print(tomllib.load(open("herdr-jiyuu/Cargo.toml", "rb"))["package"]["version"])')"
+          tag="herdr-jiyuu/v$version"
+          refs="$(gh api "repos/$GH_REPO/git/matching-refs/tags/$tag" --jq '.[].ref')"
+          if grep -Fxq "refs/tags/$tag" <<< "$refs"; then
+            echo "$tag already exists."
+            exit 0
+          fi
+          gh api "repos/$GH_REPO/git/refs" -f ref="refs/tags/$tag" -f sha="$GITHUB_SHA" --silent
+          # A tag made with GITHUB_TOKEN does not start other workflows.
+          gh workflow run herdr-jiyuu-release.yml --ref "$tag"
