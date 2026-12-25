@@ -33,7 +33,7 @@ runs:
       env:
         PROFILE: ${{ inputs.profile }}
         BUILD_TARGET: ${{ inputs.target }}
-        SOURCE_HASH: ${{ hashFiles('herdr/vendor/libghostty-vt/**', 'herdr/vendor/libghostty-vt.vendor.json', 'herdr/crates/ghostty-vt/build.rs') }}
+        SOURCE_HASH: ${{ hashFiles('herdr/vendor/libghostty-vt/**', 'herdr/vendor/libghostty-vt.vendor.json', 'herdr/crates/ghostty-vt/*.rs') }}
       run: |
         set -euo pipefail
         zig_version="$(zig version)"
