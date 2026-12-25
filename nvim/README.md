@@ -67,20 +67,13 @@ nvim/
 - **Git Integration:** Gitsigns for inline git blame and hunk navigation
 
 ### Themes
-Set `background` in [appearance.toml](appearance.toml) and restart Neovim.
-The default, `"auto"`, follows Omarchy even while the editor is open. Without
-Omarchy it defaults to dark. Bun reads the TOML. Without Bun, auto still works.
 
-- `"light"` uses Catppuccin Latte with its own light background.
-- `"dark"` uses OneDark Deep with custom colors. Cycle styles with `<leader>ts`.
+Press `Super + Ctrl + T` to choose an Omarchy theme. Neovim follows the
+desktop at startup and while open. For example, `omarchy theme set flexoki-light`
+selects Catppuccin Latte in Neovim. `omarchy theme set nord` selects OneDark Deep.
 
-For one session, use `NVIM_BG=light nvim` or `NVIM_BG=dark nvim`. These take
-precedence over TOML. A permanent export disables automatic switching.
-
-The optional, Git-ignored `dotfiles/env.sh` runs in every zsh, including
-noninteractive shells. Reserve it for machine-local shell settings. Keep
-passwords out of both files. For PostgreSQL, use a private `~/.pgpass` with
-mode `0600` and a connection-specific entry.
+Without Omarchy, Neovim defaults to dark. Edit the light and dark choices in
+[appearance.lua](lua/core/appearance.lua). Cycle OneDark styles with `<leader>ts`.
 
 ### Plugins
 
@@ -183,7 +176,7 @@ local lazyPlugins = {
 - **Vim options:** Edit `lua/core/vim.lua`
 - **LSP settings:** Edit `lua/core/lsp.lua`
 - **Keymaps:** Distributed across relevant config files
-- **Theme colors:** Edit theme config in `init.lua` (lines 184-245)
+- **Theme colors:** Edit the Catppuccin and OneDark settings in `init.lua`
 
 ### Editing Structured Secrets With pass
 
