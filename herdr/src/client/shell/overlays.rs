@@ -879,30 +879,8 @@ fn render_navigator_overlay(
                 )
                 .bg(p.panel_bg)
         };
-        let is_pane = matches!(r.target, ClientNavigatorTarget::Pane { .. });
-        let connector = if !is_pane {
-            ""
-        } else if rows
-            .get(ix + 1)
-            .is_some_and(|next| matches!(next.target, ClientNavigatorTarget::Pane { .. }))
-        {
-            "├─ "
-        } else {
-            "└─ "
-        };
-        let padding = u16::from(r.depth.saturating_sub(u8::from(is_pane))) * 2 + 1;
-        let badge = if n.agents_only {
-            r.quick_digit
-                .map_or_else(|| "  ".to_owned(), |digit| format!("{digit} "))
-        } else {
-            String::new()
-        };
-        let connector_x = rect.x + display_width(&badge) + padding;
-        let indent = format!(
-            "{badge}{:width$}{connector}",
-            "",
-            width = usize::from(padding)
-        );
+        let padding = usize::from(r.depth) * 2 + 1;
+        let indent = " ".repeat(padding);
         let current = if r.current { "◆ " } else { "" };
         let status = r.status.map(status_dot).unwrap_or_default();
         let status_separator = if status.is_empty() { "" } else { " " };
@@ -943,27 +921,20 @@ fn render_navigator_overlay(
             &label,
             st,
         );
-        if r.quick_digit.is_some() {
+        if let Some(digit) = r.quick_digit {
             let badge_style = if ix == selected {
                 st
             } else {
                 st.fg(r.status.map_or(p.accent, |status| status_color(status, p)))
                     .add_modifier(Modifier::BOLD)
             };
-            put_text(b, rect.x, rect.y, rect.width.min(2), &badge, badge_style);
-        }
-        if is_pane {
             put_text(
                 b,
-                connector_x,
+                rect.x,
                 rect.y,
-                rect.right().saturating_sub(connector_x).min(2),
-                connector,
-                if r.stale || ix == selected {
-                    st
-                } else {
-                    st.fg(p.overlay0)
-                },
+                rect.width.min(1),
+                &digit.to_string(),
+                badge_style,
             );
         }
         if let Some(status) = r.status {
@@ -1026,6 +997,14 @@ fn render_navigator_overlay(
                 .iter()
                 .find(|endpoint| &endpoint.endpoint_id == endpoint_id)
                 .map(|endpoint| endpoint.status),
+            ClientNavigatorTarget::Workspace { endpoint_id, .. }
+                if r.stale && !endpoint_id.is_local() =>
+            {
+                endpoints
+                    .iter()
+                    .find(|endpoint| &endpoint.endpoint_id == endpoint_id)
+                    .map(|endpoint| endpoint.status)
+            }
             _ => None,
         };
         if let Some(status) = machine_status {
@@ -1102,7 +1081,7 @@ fn render_navigator_overlay(
         } else if n.agents_only {
             " :q close · enter open · 0-9 ready · ↑↓/j/k rows · gg/G top/bottom · ←→ workspace · / search · a/b/w/i/d filter"
         } else {
-            " :q close · enter open · ↑↓/j/k rows · ←→ workspace · / search · a/b/w/i/d filter"
+            " :q close · enter open · ↑↓/j/k rows · gg/G top/bottom · ←→ workspace · / search · a/b/w/i/d filter"
         },
         Style::default().fg(p.overlay0).bg(p.panel_bg),
     );

@@ -108,7 +108,14 @@ Press `:q` from the result list to close the agent picker (`prefix+a`),
 Go to Agent (`prefix+A`), or Go To (`prefix+g`). Press Tab to leave the
 search field. In the native pickers, Backspace on an already empty
 search also returns to the list. Go to Agent shows the exact CLI pane ID
-to the left of the harness.
+to the left of the harness. In both native pickers, `gg` selects the first
+pane and `G` selects the last row.
+
+Both native pickers head each workspace with its ID and name, such as
+`w1=human`. With saved machines, the heading also names the machine:
+`w1=human, machine=Local`. A machine with no workspace to show gets its own
+`machine=googlebox` row in Go To. Panes are indented once, because Herdr has
+no nesting below a workspace's tabs and their panes.
 
 ### Light and Dark Themes
 

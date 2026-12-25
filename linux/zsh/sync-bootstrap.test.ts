@@ -40,6 +40,7 @@ test("sync uses checkout paths from a shell without zshenv", async () => {
       "bin/pbpaste",
       "justfile",
       "linux/ghostty/config.ghostty",
+      "linux/omarchy/shell.json",
       "linux/omarchy/sync-clock.sh",
       "linux/omarchy/sync-input.sh",
       `${clockPlugin}/manifest.json`,
@@ -165,6 +166,10 @@ esac
     ])
 
     if (process.platform === "linux") {
+      const shellLink = join(home, ".config/omarchy/shell.json")
+      await expect(readlink(shellLink)).rejects.toMatchObject({ code: "ENOENT" })
+      await mkdir(dirname(shellLink), { recursive: true })
+      await writeFile(shellLink, "{}")
       const clockLink = join(home, ".config/omarchy/plugins/ud.clock")
       const manaLink = join(home, ".config/omarchy/plugins/ud.mana")
       await expect(readlink(clockLink)).rejects.toMatchObject({ code: "ENOENT" })
@@ -176,6 +181,8 @@ esac
       expect(omarchySync).toContain(
         "Japanese input setup deferred. Sync again from the desktop.",
       )
+      expect(await readlink(shellLink)).toBe(join(dotfiles, "linux/omarchy/shell.json"))
+      expect(await readFile(shellLink + ".~1~", "utf8")).toBe("{}")
       expect(await readlink(clockLink)).toBe(join(dotfiles, clockPlugin))
       expect(await readlink(manaLink)).toBe(join(dotfiles, manaPlugin))
     }

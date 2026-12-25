@@ -19,6 +19,12 @@ distinguish them. Check the active bindings with `ghostty +list-keybinds`.
 
 ### Omarchy on Userbox
 
+On Omarchy, `just sync` links `~/.config/omarchy/shell.json` to
+[the shell configuration](omarchy/shell.json). It contains the bar and dock
+layout, widget settings, enabled plugins and idle timers in seconds. Review
+`git diff -- linux/omarchy/shell.json` before pushing changes to this public
+repository. Plugin installations and authentication data live separately.
+
 On Omarchy, `just sync` links the [Mana widget](omarchy/plugins/ud.mana).
 Add it with `omarchy bar put ud.mana --before omarchy.agents`. Click a meter
 to check remaining usage and reset times. For Super+U, load
