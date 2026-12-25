@@ -505,7 +505,7 @@ for (const [job, status, selected] of [
   })
 }
 
-test("one event entry point owns path detection and the complete dependency graph", async () => {
+test("only Ghostty source verification runs separately from the PR graph", async () => {
   const files = await Array.fromAsync(
     new Bun.Glob(".github/workflows/*.yml").scan("."),
   )
@@ -514,9 +514,14 @@ test("one event entry point owns path detection and the complete dependency grap
       async (file) => Bun.YAML.parse(await Bun.file(file).text()) as any,
     ),
   )
-  expect(
-    workflows.filter((file) => file.on.pull_request !== undefined).length,
-  ).toBe(1)
+  const prWorkflows = workflows.filter((file) => file.on.pull_request !== undefined)
+  expect(prWorkflows.map((file) => file.name).toSorted()).toEqual(["CI", "libghostty-vt"])
+  const dependency = prWorkflows.find((file) => file.name === "libghostty-vt")
+  expect(dependency.on.schedule).toEqual([{ cron: "23 3 1 * *" }])
+  expect(dependency.on.pull_request.paths).toContain("herdr/vendor/libghostty-vt/**")
+  expect(dependency.on.pull_request.paths).toContain("herdr/crates/ghostty-vt/source.rs")
+  expect(dependency.on.pull_request.paths).not.toContain("herdr/**")
+  expect(dependency.jobs.publish.if).toContain("github.event_name == 'workflow_dispatch'")
   expect(workflow.on.push.branches).toEqual(["main", "ud/herdr-jiyuu"])
   expect(workflow.on.push.tags).toEqual(["herdr-ud/*"])
   expect(workflow.on.schedule).toEqual([{ cron: "23 2 * * 0" }])
