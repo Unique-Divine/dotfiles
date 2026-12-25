@@ -58,7 +58,8 @@ plugin-worker app.
 The embedded Windows installer and release metadata remain under `distribution/`
 because the application and its tests compile them into the binary. The local
 `rustfmt.toml` keeps upstream formatting instead of inheriting dotfiles settings.
-Building v0.9.5 requires Zig 0.16.0.
+Cargo uses [pinned libghostty-vt archives](GHOSTTY.md) by default.
+Building the vendored library from source requires Zig 0.16.0.
 
 ## Updating
 

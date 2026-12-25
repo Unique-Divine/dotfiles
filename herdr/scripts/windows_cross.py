@@ -70,7 +70,11 @@ def setup(accept_license: bool) -> None:
 
 
 def lint() -> None:
-    env = {**os.environ, LIBC_ENV: str(libc_path()), "LIBGHOSTTY_VT_SIMD": "false"}
+    env = os.environ.copy()
+    if LIBC_ENV in env:
+        env[LIBC_ENV] = str(libc_path())
+    # Cargo only needs the SDK when it falls back to a Zig build.
+    env["HERDR_WINDOWS_CROSS_LIBC"] = str(SDK_ROOT / "libc.txt")
     subprocess.run(["rustup", "target", "add", TARGET], check=True)
     subprocess.run(
         # --tests also checks Windows-only test code, which Unix builds never compile.

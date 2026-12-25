@@ -11,7 +11,12 @@ if [[ ! -f "$VENDORED_DIR/build.zig" ]]; then
 fi
 
 cd "$VENDORED_DIR"
-zig build -Demit-lib-vt -Doptimize="$OPTIMIZE" "$@"
+args=(-Demit-lib-vt -Doptimize="$OPTIMIZE" -Demit-xcframework=false
+  -Dversion-string="$(cat VERSION)" -Dsimd="${LIBGHOSTTY_VT_SIMD:-true}")
+if [[ -n "${LIBGHOSTTY_VT_ZIG_SYSTEM_DIR:-}" ]]; then
+  args+=(--system "$LIBGHOSTTY_VT_ZIG_SYSTEM_DIR")
+fi
+"${ZIG:-zig}" build "${args[@]}" "$@"
 
 echo
 printf 'built libghostty-vt in %s/zig-out\n' "$VENDORED_DIR"

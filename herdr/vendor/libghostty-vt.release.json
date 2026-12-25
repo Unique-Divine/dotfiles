@@ -1,0 +1,20 @@
+{
+  "version": "v1.3.2-ud.1",
+  "source_commit": "44f2a44df7e8c4a0c6df3f7d872ef3d7ead88e51",
+  "fingerprint": "48148692ce2e2792370cf991bfc7980ab63cc788299829a3d17ec9839d34bbb0",
+  "zig_version": "0.16.0",
+  "settings": {
+    "optimize": "ReleaseFast",
+    "simd": true,
+    "emit-xcframework": false
+  },
+  "targets": {
+    "x86_64-unknown-linux-gnu": "144ab9f45a7f614bf8a646d2d0d14f8b6733566bd59641bd46a5268659f88d5e",
+    "aarch64-unknown-linux-gnu": "4ced50d742ee1348aec5a19caa72399611fb8852f4c1dc2c7a25cde49bd66b91",
+    "x86_64-unknown-linux-musl": "528f2120a042d8f9eb38e0cb5c4b7fa3c22890c30183d5a8efa970d235f748ca",
+    "aarch64-unknown-linux-musl": "2aa95323536c403687f4dcf0720a8c80966f08e568baadd9424d5f1638665d6c",
+    "x86_64-apple-darwin": "c1bb5f0bff25fd341931fd814197dca56400c43d33d7908c2d8aaadff2ba9f32",
+    "aarch64-apple-darwin": "65a5a0b4ecee59969dcd1fdaf7d173569c1a10183769f9e129c763e2bc911c11",
+    "x86_64-pc-windows-msvc": "7de19a08fcbe32566b93c4391d2d7cc05a0b2389b18e7fcdf095bd86e79d4648"
+  }
+}

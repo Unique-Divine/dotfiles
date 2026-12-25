@@ -1,5 +1,5 @@
 name: Cache Herdr dependencies
-description: Restore Cargo output, Zig downloads and the exact libghostty-vt archive
+description: Restore Cargo output and select the libghostty-vt build mode
 inputs:
   profile:
     description: Namespace profile, empty on GitHub runners
@@ -26,54 +26,37 @@ runs:
         path: |
           ~/.cargo/registry
           ~/.cargo/git
+          ~/.cache/herdr/libghostty-vt
           herdr/target
-    - id: paths
-      name: Set Zig cache paths
+    - name: Check libghostty-vt pin
+      id: ghostty
       shell: bash
-      env:
-        PROFILE: ${{ inputs.profile }}
-        BUILD_TARGET: ${{ inputs.target }}
-        SOURCE_HASH: ${{ hashFiles('herdr/vendor/libghostty-vt/**', 'herdr/vendor/libghostty-vt.vendor.json', 'herdr/crates/ghostty-vt/*.rs') }}
       run: |
         set -euo pipefail
-        zig_version="$(zig version)"
-        sdk=none
-        tools=
-        if [[ "$RUNNER_OS" == macOS ]]; then
-          sdk="$(xcrun --sdk macosx --show-sdk-build-version)"
-          tools="-cmake$HERDR_CMAKE_VERSION-ninja$HERDR_NINJA_VERSION"
+        python_cmd=python3
+        if [[ "$RUNNER_OS" == Windows ]]; then python_cmd=python; fi
+        if "$python_cmd" herdr/scripts/ghostty_inputs.py --check-pin; then
+          echo "python=$python_cmd" >> "$GITHUB_OUTPUT"
+        else
+          status=$?
+          if [[ "$status" != 1 ]]; then exit "$status"; fi
+          echo "LIBGHOSTTY_VT_SOURCE=1" >> "$GITHUB_ENV"
+          echo "source=true" >> "$GITHUB_OUTPUT"
         fi
-        archive_key="herdr-zig-archive-v1-$RUNNER_OS-$BUILD_TARGET-$zig_version-$sdk$tools-${LIBGHOSTTY_VT_OPTIMIZE:-ReleaseFast}-${LIBGHOSTTY_VT_SIMD:-true}-$SOURCE_HASH"
-        {
-          echo "zig=$zig_version"
-          echo "archive_key=$archive_key"
-        } >> "$GITHUB_OUTPUT"
-        {
-          if [[ -n "$PROFILE" ]]; then
-            target="$GITHUB_WORKSPACE/herdr/target"
-            echo "ZIG_GLOBAL_CACHE_DIR=$target/herdr-zig-global"
-            echo "HERDR_CI_ZIG_ARCHIVE_DIR=$target/$archive_key"
-          else
-            echo "ZIG_GLOBAL_CACHE_DIR=$RUNNER_TEMP/herdr-zig-global"
-            echo "HERDR_CI_ZIG_ARCHIVE_DIR=$RUNNER_TEMP/herdr-zig-archive"
-          fi
-          echo "ZIG_LOCAL_CACHE_DIR=$RUNNER_TEMP/herdr-zig-local"
-          echo "HERDR_CI_ZIG_ARCHIVE_KEY=$archive_key"
-          echo "HERDR_CI_ZIG_TIMINGS=1"
-        } >> "$GITHUB_ENV"
-    - name: Cache Zig downloads
-      if: inputs.profile == ''
-      uses: actions/cache@v5
+    - name: Prefetch pinned libghostty-vt
+      if: steps.ghostty.outputs.python != ''
+      shell: bash
+      env:
+        PYTHON_CMD: ${{ steps.ghostty.outputs.python }}
+        BUILD_TARGET: ${{ inputs.target }}
+      run: |
+        set -euo pipefail
+        TIMEFORMAT='libghostty-vt prefetch: %3R seconds'
+        time "$PYTHON_CMD" herdr/scripts/install_libghostty_vt.py --target "$BUILD_TARGET"
+    - uses: vercel-labs/setup-zig@v1.0.2
+      if: steps.ghostty.outputs.source == 'true'
       with:
-        path: ${{ runner.temp }}/herdr-zig-global/p
-        key: herdr-zig-packages-v1-${{ runner.os }}-${{ inputs.target }}-${{ steps.paths.outputs.zig }}-${{ hashFiles('herdr/vendor/libghostty-vt/**/build.zig.zon') }}
-        restore-keys: herdr-zig-packages-v1-${{ runner.os }}-${{ inputs.target }}-${{ steps.paths.outputs.zig }}-
-    - name: Cache libghostty-vt static archive
-      if: inputs.profile == ''
-      uses: actions/cache@v5
-      with:
-        path: ${{ runner.temp }}/herdr-zig-archive
-        key: ${{ steps.paths.outputs.archive_key }}
+        version: 0.16.0
     - name: Report restored build inputs
       shell: bash
       env:
@@ -88,10 +71,5 @@ runs:
         fi
         cargo=absent
         if [[ -d "$deps" ]]; then cargo=present; fi
-        archive=miss
-        if [[ -f "$HERDR_CI_ZIG_ARCHIVE_DIR/libghostty-vt.a" ||
-              -f "$HERDR_CI_ZIG_ARCHIVE_DIR/ghostty-vt-static.lib" ]]; then
-          archive=hit
-        fi
-        echo "$PROVIDER ($BUILD_TARGET) | Cargo deps directory $cargo | libghostty-vt archive $archive" \
+        echo "$PROVIDER ($BUILD_TARGET) | Cargo deps directory $cargo" \
           | tee -a "$GITHUB_STEP_SUMMARY"
