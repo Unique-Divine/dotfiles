@@ -2811,6 +2811,42 @@ command = ["sh", "-c", "printf '%s\n%s\n%s' \"$HERDR_PLUGIN_ROOT\" \"$HERDR_PLUG
         let _ = std::fs::remove_dir_all(root);
     }
 
+    #[test]
+    fn plugin_contexts_use_server_tab_labels_and_stable_ids() {
+        use crate::api::schema::{EventData, EventEnvelope, EventKind};
+
+        let config: crate::config::Config =
+            toml::from_str("[keys]\nswitch_tab = \"prefix+0..8\"\n").unwrap();
+        let mut app = test_app();
+        app.state.keybinds = config.keybinds();
+        let mut ws = crate::workspace::Workspace::test_new("plugin");
+        let index = ws.test_add_tab(Some("7-review"));
+        let pane = ws.tabs[index].root_pane;
+        ws.switch_tab(0);
+        app.state.workspaces = vec![ws];
+        app.state.ensure_test_terminals();
+        app.state.active = Some(0);
+        let id = app.public_tab_id(0, index).unwrap();
+        let event = EventEnvelope {
+            event: EventKind::TabFocused,
+            data: EventData::TabFocused {
+                workspace_id: app.public_workspace_id(0),
+                tab_id: id.clone(),
+            },
+        };
+        assert_eq!(
+            app.current_plugin_context("active").tab_label.as_deref(),
+            Some("0")
+        );
+        for context in [
+            app.plugin_context_for_pane(0, pane, "pane"),
+            app.plugin_context_for_event(&event, "event"),
+        ] {
+            assert_eq!(context.tab_label.as_deref(), Some("1-review"));
+            assert_eq!(context.tab_id.as_ref(), Some(&id));
+        }
+    }
+
     #[tokio::test]
     async fn current_plugin_context_leaves_client_owned_selection_empty() {
         let mut app = test_app();

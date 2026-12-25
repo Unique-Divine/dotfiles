@@ -765,3 +765,60 @@ fn zero_indexed_client_tab_shortcut_targets_public_tab_id() {
     };
     assert!(matches!(&request.method, Method::TabFocus(target) if target.tab_id == "tab_1"));
 }
+
+#[test]
+fn remote_tab_bar_and_navigator_follow_the_selected_keymap() {
+    let local: Config = toml::from_str("[keys]\nswitch_tab = \"prefix+0..8\"\n").unwrap();
+    let mut projected = snapshot();
+    projected.server_keybindings_toml =
+        Some(Config::default().local_keybindings_profile_toml().unwrap());
+    projected.tabs[0].custom_label = true;
+    projected.tabs[0].label = "7-review".into();
+    for (source, label) in [
+        (ClientShellKeybindingSource::RemoteLocal, "0-review"),
+        (ClientShellKeybindingSource::Endpoint, "1-review"),
+    ] {
+        let mut state = ClientShellState::new(
+            ClientShellConfig::from_config(&local).with_keybinding_source(source),
+        );
+        state.set_snapshot(Box::new(projected.clone()));
+        state.set_pane_surface(surface());
+        let frame = state.compose(120, 30).unwrap();
+        cell_symbol_position(&frame, state.hits.tabs[0].0, label);
+        state.open_navigator_overlay();
+        let frame = state.compose(120, 30).unwrap();
+        let (rect, _) = state
+            .hits
+            .navigator_rows
+            .iter()
+            .find(|(_, target)| matches!(target, ClientNavigatorTarget::Pane { .. }))
+            .expect("pane row");
+        cell_symbol_position(&frame, *rect, label);
+    }
+}
+
+#[test]
+fn prefix_digits_focus_all_nine_zero_based_tabs() {
+    let config: Config = toml::from_str("[keys]\nswitch_tab = \"prefix+0..8\"\n").unwrap();
+    let mut projected = snapshot();
+    for number in 2..=9 {
+        projected.tabs.push(ClientShellTab {
+            tab_id: format!("tab_{}", number + 10),
+            number: number + 10,
+            label: number.to_string(),
+            focused: false,
+            ..projected.tabs[0].clone()
+        });
+    }
+    for (index, tab) in projected.tabs.iter().enumerate() {
+        let mut state = ClientShellState::new(ClientShellConfig::from_config(&config));
+        state.set_snapshot(Box::new(projected.clone()));
+        state.set_pane_surface(surface());
+        let outcome = state.handle_input_bytes(&[2, b'0' + index as u8]);
+        assert!(
+            matches!(&outcome.actions[..], [ClientShellAction::Endpoint {request, ..}]
+            if matches!(&request.method, Method::TabFocus(target) if target.tab_id == tab.tab_id)),
+            "digit {index}"
+        );
+    }
+}
