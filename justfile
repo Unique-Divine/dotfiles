@@ -249,7 +249,7 @@ sync:
   runlog_step ud-install just ud-install
   runlog_step ssh-sync just ssh-sync
   runlog_step herdr-install just herdr-install --sync
-  runlog_step herdr-tmux-register just herdr-tmux-register
+  runlog_step herdr-jiyuu-register just herdr-jiyuu-register
   runlog_step i-zinit just i-zinit
   runlog_step gh-rev-install just gh-rev-install
   if is_wsl >/dev/null; then
@@ -308,10 +308,10 @@ mise-install:
   bun mise/links.ts --run
 
 # Register the pinned Herdr plugin binary with Herdr.
-herdr-tmux-register:
+herdr-jiyuu-register:
   #!/usr/bin/env bash
   set -Eeuo pipefail
-  plugin_id=unique-divine.herdr-tmux
+  plugin_id=unique-divine.herdr-jiyuu
   plugin_data="${XDG_DATA_HOME:-$HOME/.local/share}"
   if [[ "$plugin_data" != /* ]]; then
     printf '%s\n' 'Herdr plugin data directory must be absolute.' >&2
@@ -321,7 +321,7 @@ herdr-tmux-register:
   if [[ -d "$plugin_data" ]]; then
     plugin_data="$(cd -P -- "$plugin_data" && pwd -P)"
   fi
-  managed_root="${plugin_data%/}/herdr-tmux/plugin"
+  managed_root="${plugin_data%/}/herdr-jiyuu/plugin"
   existing=$("${HERDR_BIN_PATH:-herdr}" plugin list --plugin "$plugin_id" \
     --json | jq -ce '.result.plugins | arrays')
   if jq -e --arg root "$managed_root" '
@@ -331,8 +331,8 @@ herdr-tmux-register:
   ' <<<"$existing" >/dev/null; then
     mise_bin="$HOME/.local/bin/mise"
     tool=github:Unique-Divine/dotfiles
-    herdr_tmux=$("$mise_bin" which herdr-tmux --tool "$tool")
-    current="$(cd -P -- "$(dirname "$herdr_tmux")" && pwd -P)/${herdr_tmux##*/}"
+    herdr_jiyuu=$("$mise_bin" which herdr-jiyuu --tool "$tool")
+    current="$(cd -P -- "$(dirname "$herdr_jiyuu")" && pwd -P)/${herdr_jiyuu##*/}"
     install_dir=$("$mise_bin" where "$tool")
     install_dir="$(cd -P -- "$install_dir" && pwd -P)"
     # A manifest can outlive an older release after mise prunes its executable.
@@ -342,9 +342,29 @@ herdr-tmux-register:
         | [(.actions // [])[], (.panes // [])[] | .command[0]]
         | unique | length == 1 and (.[0] |
           . == $current or (type == "string" and startswith($installs) and
-            (ltrimstr($installs) | test("^[0-9]+[.][0-9]+[.][0-9]+/herdr-tmux$")))))
+            (ltrimstr($installs) | test("^[0-9]+[.][0-9]+[.][0-9]+/herdr-jiyuu$")))))
     ' <<<"$existing" >/dev/null; then
-      XDG_DATA_HOME="$plugin_data" "$herdr_tmux" plugin register
+      XDG_DATA_HOME="$plugin_data" "$herdr_jiyuu" plugin register
+      # herdr-jiyuu replaced herdr-tmux in 0.4.0. Remove only a copy that this
+      # recipe registered, after the running session loads the new bindings.
+      old=$("${HERDR_BIN_PATH:-herdr}" plugin list \
+        --plugin unique-divine.herdr-tmux --json |
+        jq -ce '.result.plugins | arrays')
+      if jq -e --arg root "${plugin_data%/}/herdr-tmux/plugin" \
+        --arg installs "$managed_installs" '
+        length == 1 and (.[0]
+          | .plugin_root == $root and .source.kind == "local" and
+            .enabled == true and
+            ([(.actions // [])[], (.panes // [])[] | .command[0]]
+              | unique | length == 1 and (.[0] | type == "string" and
+                startswith($installs) and (ltrimstr($installs)
+                  | test("^[0-9]+[.][0-9]+[.][0-9]+/herdr-tmux$")))))
+      ' <<<"$old" >/dev/null; then
+        # Both commands need a running server. Without one, the next run retries.
+        if "${HERDR_BIN_PATH:-herdr}" server reload-config; then
+          "${HERDR_BIN_PATH:-herdr}" plugin unlink unique-divine.herdr-tmux
+        fi
+      fi
       exit 0
     fi
   fi

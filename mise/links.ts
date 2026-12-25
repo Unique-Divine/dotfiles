@@ -126,7 +126,7 @@ export async function reconcileLinks(
 
   let blockingConflicts = 0
   for (const name of plan.conflicts) {
-    if (name === "herdr-tmux" && existing.get(name)?.kind === "file") {
+    if (name === "herdr-jiyuu" && existing.get(name)?.kind === "file") {
       console.error(
         `mise: keeping the standalone ${join(binDir, name)}. Move it aside ` +
           "and run `just mise-install` to use the pinned CLI in every shell.",

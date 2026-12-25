@@ -50,12 +50,12 @@ just mise-install
 Check the backend first with `mise tool <name>`. Prefer `aqua:` backends,
 which verify checksums; avoid `asdf:` plugins, which run shell scripts.
 
-## Herdr Tmux
+## Herdr Jiyuu
 
-The GitHub backend installs the `herdr-tmux` executable from dotfiles
-releases tagged `herdr-tmux/v*`. The lockfile pins the archive checksums for
-Linux and macOS on both x86-64 and Arm64. If a standalone `herdr-tmux` binary
-occupies `~/.local/bin/herdr-tmux`, `just mise-install` keeps it and reports
+The GitHub backend installs the `herdr-jiyuu` executable from dotfiles
+releases tagged `herdr-jiyuu/v*`. The lockfile pins the archive checksums for
+Linux and macOS on both x86-64 and Arm64. If a standalone `herdr-jiyuu` binary
+occupies `~/.local/bin/herdr-jiyuu`, `just mise-install` keeps it and reports
 that it still occupies the shim path. To use the pinned CLI in every shell,
 move the standalone binary aside and rerun `just mise-install` to link the
 mise shim. The health check reports the conflict until you move the file.
@@ -63,12 +63,12 @@ mise shim. The health check reports the conflict until you move the file.
 Inspect the installed executable and version with these commands.
 
 ```bash
-herdr_tmux_bin="$(mise which herdr-tmux --tool github:Unique-Divine/dotfiles)"
-"$herdr_tmux_bin" --version
+herdr_jiyuu_bin="$(mise which herdr-jiyuu --tool github:Unique-Divine/dotfiles)"
+"$herdr_jiyuu_bin" --version
 ```
 
 Herdr launches the executable recorded in its plugin manifest. Run recipe
-`just herdr-tmux-register` after installing a new pin to refresh the manifest.
+`just herdr-jiyuu-register` after installing a new pin to refresh the manifest.
 [Herdr registration and migration](../herdr-cfg/README.md#install-or-update-the-plugin)
 
 ## Mori

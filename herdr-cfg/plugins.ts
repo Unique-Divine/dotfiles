@@ -131,9 +131,9 @@ export function repairHint(
       (env.HOME ? join(env.HOME, ".local/share") : undefined)
     const dataDir = dataPath && canonicalOrOriginal(dataPath)
     if (
-      plugin.plugin_id === "unique-divine.herdr-tmux" &&
+      plugin.plugin_id === "unique-divine.herdr-jiyuu" &&
       dataDir &&
-      plugin.plugin_root === join(dataDir, "herdr-tmux/plugin")
+      plugin.plugin_root === join(dataDir, "herdr-jiyuu/plugin")
     ) {
       const miseDir = canonicalOrOriginal(
         env.MISE_DATA_DIR || join(dataDir, "mise"),
@@ -148,14 +148,14 @@ export function repairHint(
         entries.every(
           ({ command: [executable] }) =>
             executable?.startsWith(installRoot) &&
-            /^[^./][^/]*\/herdr-tmux$/.test(
+            /^[^./][^/]*\/herdr-jiyuu$/.test(
               executable.slice(installRoot.length),
             ),
         )
       ) {
-        return "just mise-install && just herdr-tmux-register"
+        return "just mise-install && just herdr-jiyuu-register"
       }
-      return "restore the herdr-tmux binary used by this registration"
+      return "restore the herdr-jiyuu binary used by this registration"
     }
     return `rebuild the plugin in ${plugin.plugin_root}`
   }
