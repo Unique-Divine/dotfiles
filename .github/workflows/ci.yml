@@ -225,11 +225,8 @@ jobs:
       - uses: taiki-e/install-action@nextest
       # Herdr's own runner (herdr/justfile): it runs each test in its own
       # process, so a test that closes a pipe cannot kill the whole binary.
-      # The skipped copy-navigator test also fails on main; fix it separately.
       - name: Unit tests
-        run: >-
-          cargo nextest run --locked --bin herdr --failure-output final
-          -E 'not test(=client::shell::tests::copy::navigator_owns_search_mouse_selection_and_stable_target_focus)'
+        run: cargo nextest run --locked --bin herdr --failure-output final
       - name: CLI tests
         run: cargo test --locked --test cli
   tmux:
