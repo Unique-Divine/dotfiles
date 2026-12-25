@@ -299,6 +299,7 @@ fn health_ssh_forwards_flags_and_requires_private_checkout() {
     let script = tmp.path().join("dotfiles-priv/ssh/health.ts");
     let run = |args: &[&str]| {
         ud().env("BOKU", tmp.path())
+            .env("PATH", tmp.path())
             .args(["health", "ssh"])
             .args(args)
             .output()
@@ -306,7 +307,15 @@ fn health_ssh_forwards_flags_and_requires_private_checkout() {
     };
     assert!(stderr(&run(&[])).contains("private SSH health unavailable"));
     fs::create_dir_all(script.parent().unwrap()).unwrap();
-    fs::write(script, "console.log(process.argv.slice(2).join(' '))").unwrap();
+    fs::write(&script, "").unwrap();
+    write_executable(
+        &tmp.path().join("bun"),
+        r#"#!/bin/sh
+[ "$1" = "$BOKU/dotfiles-priv/ssh/health.ts" ] || exit 1
+shift
+echo "$*"
+"#,
+    );
     assert_eq!(stdout(&run(&["--live", "--json"])), "--live --json");
     assert_eq!(stdout(&run(&["--fix"])), "--fix");
     assert!(!run(&["--live", "--fix"]).status.success());
