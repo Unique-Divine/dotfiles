@@ -68,7 +68,6 @@ const cases: [string, string[], string[]][] = [
     ["herdr/scripts/package_windows_conpty.ps1"],
     ["herdr_native", "herdr_test"],
   ],
-  ["Cross Hub worker", ["windows/wsl-cross-hub/worker.py"], ["cross_hub"]],
   [
     "Windows Known Folders",
     ["windows/known-folders/sync.ps1"],
@@ -200,7 +199,6 @@ const off = {
   herdr_test: "false",
   herdr_tmux: "false",
   windows_verify: "false",
-  cross_hub: "false",
   validate: "false",
   publish: "false",
 }
@@ -269,7 +267,6 @@ test("shared CI inputs stay Linux-only on pull requests and main pushes", async 
       platforms: "linux",
       herdr_native: "true",
       herdr_tmux: "true",
-      cross_hub: "true",
       windows_verify: "false",
           prepare: "false",
     })
@@ -280,7 +277,6 @@ test("scheduled and manual weekly runs select macOS and Windows without publishi
   const weekly = {
     ...off,
     platforms: "non-linux",
-    cross_hub: "true",
     herdr_native: "true",
     herdr_tmux: "true",
     validate: "true",
@@ -334,8 +330,6 @@ const selectors: Record<string, keyof typeof off> = {
   tmux: "herdr_tmux",
   "tmux-release-build": "herdr_tmux",
   "windows-setup": "windows_verify",
-  "cross-hub-python": "cross_hub",
-  "cross-hub-desktop": "windows_verify",
   validate: "validate",
   build: "herdr_native",
   prepare: "prepare",
@@ -362,7 +356,6 @@ for (const selected of [
   off,
   { ...off, bun: "true", validate: "true" },
   { ...off, windows_verify: "true" },
-  { ...off, cross_hub: "true" },
   { ...Object.fromEntries(Object.keys(off).map((key) => [key, "true"])), platforms: "all" },
 ]) {
   test(`aggregate accepts successful selections ${JSON.stringify(selected)}`, async () => {
@@ -381,8 +374,6 @@ for (const [job, status, selected] of [
   ["tmux-release-build", "failure", { ...off, herdr_tmux: "true" }],
   ["tmux-release-build", "skipped", { ...off, herdr_tmux: "true" }],
   ["windows-setup", "failure", { ...off, windows_verify: "true" }],
-  ["cross-hub-python", "failure", { ...off, cross_hub: "true" }],
-  ["cross-hub-desktop", "skipped", { ...off, windows_verify: "true" }],
   ["windows-setup", "skipped", { ...off, windows_verify: "true" }],
   ["build", "cancelled", { ...off, herdr_native: "true" }],
   ["prepare", "skipped", { ...off, prepare: "true" }],

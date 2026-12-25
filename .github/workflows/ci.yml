@@ -31,7 +31,6 @@ jobs:
       herdr_test: ${{ steps.decision.outputs.herdr_test }}
       herdr_tmux: ${{ steps.decision.outputs.herdr_tmux }}
       windows_verify: ${{ steps.decision.outputs.windows_verify }}
-      cross_hub: ${{ steps.decision.outputs.cross_hub }}
       platforms: ${{ steps.decision.outputs.platforms }}
       prepare: ${{ steps.decision.outputs.prepare }}
       validate: ${{ steps.decision.outputs.validate }}
@@ -59,7 +58,6 @@ jobs:
           PATHS_HERDR_TEST: ${{ steps.paths.outputs.herdr_test }}
           PATHS_HERDR_TMUX: ${{ steps.paths.outputs.herdr_tmux }}
           MANUAL_SUITE: ${{ inputs.suite }}
-          PATHS_CROSS_HUB: ${{ steps.paths.outputs.cross_hub }}
         run: |
           set -euo pipefail
           bun=false
@@ -68,7 +66,6 @@ jobs:
           herdr_test=false
           herdr_tmux=false
           windows_verify=false
-          cross_hub=false
           publish=false
           prepare=false
           platforms=linux
@@ -77,7 +74,6 @@ jobs:
             herdr_native=true
             herdr_tmux=true
             windows_verify=true
-            cross_hub=true
             platforms=non-linux
             mode="Weekly macOS and Windows verification"
           elif [[ "$EVENT_NAME" == workflow_dispatch ]]; then
@@ -89,7 +85,6 @@ jobs:
             herdr_test=true
             herdr_tmux=true
             windows_verify=true
-            cross_hub=true
             mode="Manual full verification"
           elif [[ "$EVENT_NAME" == push && "$REF" == refs/tags/herdr-ud/* ]]; then
             herdr_native=true
@@ -108,7 +103,6 @@ jobs:
             herdr_native="$PATHS_HERDR_NATIVE"
             herdr_test="$PATHS_HERDR_TEST"
             herdr_tmux="$PATHS_HERDR_TMUX"
-            cross_hub="$PATHS_CROSS_HUB"
           fi
           validate=false
           if [[ "$bun" == true || "$herdr_native" == true ]]; then
@@ -124,7 +118,7 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
           echo "platforms=$platforms" >> "$GITHUB_OUTPUT"
           for decision in "bun=$bun" "rust=$rust" "herdr_native=$herdr_native" \
-            "herdr_test=$herdr_test" "herdr_tmux=$herdr_tmux" "windows_verify=$windows_verify" "cross_hub=$cross_hub" \
+            "herdr_test=$herdr_test" "herdr_tmux=$herdr_tmux" "windows_verify=$windows_verify" \
             "validate=$validate" "prepare=$prepare" "publish=$publish"; do
             component="${decision%%=*}"
             value="${decision#*=}"
@@ -276,46 +270,6 @@ jobs:
       - name: Verify Known Folder file migration
         shell: powershell
         run: ./windows/known-folders/tests/Test-Migration.ps1
-  cross-hub-python:
-    needs: changes
-    if: needs.changes.outputs.cross_hub == 'true'
-    name: Python fixtures (${{ matrix.os }})
-    strategy:
-      fail-fast: false
-      matrix:
-        os: ${{ fromJSON(needs.changes.outputs.platforms == 'all' && '["ubuntu-latest","windows-latest"]' || needs.changes.outputs.platforms == 'non-linux' && '["windows-latest"]' || '["ubuntu-latest"]') }}
-    runs-on: ${{ matrix.os }}
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - uses: actions/setup-python@v6
-        with:
-          python-version: '3.13'
-      - run: python -m pip install pytest
-      - run: python -m pytest -q windows/wsl-cross-hub
-  cross-hub-desktop:
-    needs: changes
-    if: needs.changes.outputs.windows_verify == 'true'
-    name: Windows desktop package smoke test
-    runs-on: windows-latest
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - uses: actions/setup-dotnet@v5
-        with:
-          dotnet-version: '10.0.x'
-      - name: Build and exercise the package in an isolated directory
-        shell: powershell
-        run: |
-          $ErrorActionPreference = 'Stop'
-          $package = Join-Path $env:RUNNER_TEMP 'cross-hub-package'
-          & .\windows\wsl-cross-hub\build-desktop.ps1 -OutputDirectory $package -RuntimeIdentifier win-x64
-          $exe = Join-Path $package 'wsl-cross-hub-desktop.exe'
-          $test = Start-Process -FilePath $exe -ArgumentList '--self-test' -Wait -PassThru
-          if ($test.ExitCode -ne 0) { throw "Cross Hub self-test failed: $($test.ExitCode)" }
-          & .\windows\wsl-cross-hub\desktop-package.test.ps1
   validate:
     needs: changes
     if: needs.changes.outputs.validate == 'true'
@@ -414,7 +368,7 @@ jobs:
   result:
     name: CI result
     if: always()
-    needs: [changes, bun, rust-test, clippy, herdr-test, tmux, tmux-release-build, windows-setup, cross-hub-python, cross-hub-desktop, validate, build, prepare, publish]
+    needs: [changes, bun, rust-test, clippy, herdr-test, tmux, tmux-release-build, windows-setup, validate, build, prepare, publish]
     runs-on: ubuntu-latest
     permissions: {}
     steps:
@@ -453,8 +407,6 @@ jobs:
           tmux herdr_tmux
           tmux-release-build herdr_tmux
           windows-setup windows_verify
-          cross-hub-python cross_hub
-          cross-hub-desktop windows_verify
           validate validate
           build herdr_native
           prepare prepare
