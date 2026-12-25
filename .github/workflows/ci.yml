@@ -297,7 +297,16 @@ jobs:
       # Herdr's own runner (herdr/justfile): it runs each test in its own
       # process, so a test that closes a pipe cannot kill the whole binary.
       - name: Unit and integration tests
-        run: NEXTEST_TEST_THREADS=4 cargo nextest run --locked --failure-output final
+        shell: bash
+        run: |
+          set -euo pipefail
+          log="$RUNNER_TEMP/herdr-nextest.log"
+          NEXTEST_TEST_THREADS=4 cargo nextest run --locked --failure-output final 2>&1 | tee "$log"
+          # Keep Cargo compilation separate from the nextest execution time.
+          sed -nE '
+            s/^ +Finished .test. profile .* target\(s\) in ([0-9.ms ]+)$/Compilation: \1/p
+            s/^ +Summary \[ *([0-9.]+s)\].*/Tests: \1/p
+          ' "$log" >> "$GITHUB_STEP_SUMMARY"
       # This suite opts out by default because it needs a private dbus-daemon.
       - name: Host shutdown integration test
         run: cargo nextest run --locked --test host_shutdown --run-ignored only

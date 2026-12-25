@@ -388,6 +388,47 @@ test("only same-repo PRs may use the verified Herdr profile", async () => {
   }
 })
 
+test("a vendored Zig change misses a warm Namespace archive", async () => {
+  const cache = Bun.YAML.parse(
+    await Bun.file(".github/actions/herdr-cache/action.yml").text(),
+  ) as any
+  const paths = cache.runs.steps.find((s: any) => s.id === "paths")
+  expect(paths.env.SOURCE_HASH).toContain("herdr/vendor/libghostty-vt/**")
+  const root = await mkdtemp(join(tmpdir(), "herdr-cache-"))
+  try {
+    async function archive(source: string) {
+      const result = await runStep(
+        `zig() { echo 0.16.0; }
+${paths.run}
+source "$GITHUB_ENV"
+${cache.runs.steps.at(-1).run}`,
+        {
+          PROFILE: "namespace-profile-ud-4cpu-8gbram",
+          PROVIDER: "Namespace",
+          GITHUB_ENV: join(root, "env"),
+          GITHUB_WORKSPACE: root,
+          RUNNER_TEMP: root,
+          RUNNER_OS: "Linux",
+          BUILD_TARGET: "x86_64-unknown-linux-musl",
+          SOURCE_HASH: new Bun.CryptoHasher("sha256").update(source).digest("hex"),
+        },
+      )
+      expect(result.code, result.stderr).toBe(0)
+      return result
+    }
+    const cold = await archive("before")
+    expect(cold.summary).toContain("archive miss")
+    const key = cold.output.match(/^archive_key=(.+)$/m)![1]!
+    const dir = join(root, "herdr/target", key)
+    await mkdir(dir, { recursive: true })
+    await writeFile(join(dir, "libghostty-vt.a"), "fixture")
+    expect((await archive("before")).summary).toContain("archive hit")
+    expect((await archive("after")).summary).toContain("archive miss")
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
 test("the legacy plugin branch selects only affected plugin checks", async () => {
   expect(
     await decide("push", "refs/heads/ud/herdr-tmux", Object.keys(filters)),

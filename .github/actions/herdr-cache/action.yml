@@ -51,9 +51,6 @@ runs:
         {
           if [[ -n "$PROFILE" ]]; then
             target="$GITHUB_WORKSPACE/herdr/target"
-            state=empty
-            if [[ -f "$target/$archive_key/libghostty-vt.a" ]]; then state=warm; fi
-            echo "Namespace archive cache: $state" >> "$GITHUB_STEP_SUMMARY"
             echo "ZIG_GLOBAL_CACHE_DIR=$target/herdr-zig-global"
             echo "HERDR_CI_ZIG_ARCHIVE_DIR=$target/$archive_key"
           else
@@ -77,3 +74,24 @@ runs:
       with:
         path: ${{ runner.temp }}/herdr-zig-archive
         key: ${{ steps.paths.outputs.archive_key }}
+    - name: Report restored build inputs
+      shell: bash
+      env:
+        PROVIDER: ${{ inputs.profile || 'GitHub' }}
+        BUILD_TARGET: ${{ inputs.target }}
+      run: |
+        set -euo pipefail
+        target="$GITHUB_WORKSPACE/herdr/target"
+        deps="$target/$BUILD_TARGET/release/deps"
+        if [[ "$BUILD_TARGET" == x86_64-unknown-linux-gnu ]]; then
+          deps="$target/debug/deps"
+        fi
+        cargo=absent
+        if [[ -d "$deps" ]]; then cargo=present; fi
+        archive=miss
+        if [[ -f "$HERDR_CI_ZIG_ARCHIVE_DIR/libghostty-vt.a" ||
+              -f "$HERDR_CI_ZIG_ARCHIVE_DIR/ghostty-vt-static.lib" ]]; then
+          archive=hit
+        fi
+        echo "$PROVIDER ($BUILD_TARGET) | Cargo deps directory $cargo | libghostty-vt archive $archive" \
+          | tee -a "$GITHUB_STEP_SUMMARY"

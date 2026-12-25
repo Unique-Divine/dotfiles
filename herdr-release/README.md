@@ -145,6 +145,15 @@ Keep approval required for all external contributors, since forks can change
 workflow files. Other values and events use GitHub runners. Clear the variable
 and start a fresh run if a Namespace job stays queued.
 
+For timing comparisons, use the same commit and record each run attempt.
+The job summary shows the restored Cargo directory and exact Zig archive
+separately. A restored directory alone does not establish a cache hit.
+Use the Cargo and nextest durations in the test summary, the native
+`Build locked Rust source` step duration and the separate shutdown step.
+For queue delay, subtract each job's `created_at` from its `started_at`
+in `gh api repos/Unique-Divine/dotfiles/actions/runs/RUN_ID/attempts/N/jobs`.
+This excludes time waiting for prerequisite jobs.
+
 For a complete candidate, select **Run workflow** on **CI**, choose the
 branch and select `full`. Download `herdr-ud-VERSION-COMMIT` from the run's
 Artifacts section. The bundle includes checksums and source metadata. Unix
