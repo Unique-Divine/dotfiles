@@ -23,6 +23,18 @@ case "$last" in
     '/bin/sh -c '*)
         if [ "$TEST_MODE" = offline ]; then echo 'test remote connection failed' >&2; exit 255; fi
         printf 'login banner\n'
+        if [ "$TEST_MODE" = replay ]; then
+            case "$last" in
+                *'command -v herdr'*) printf '%s' "$DISCOVERY" ;;
+                *'/fixture/bin/herdr '*)
+                    IFS= read -r request || exit 2
+                    if [ -f "$TEST_ROOT/requests" ]; then reply=$REPLY; else reply=$PONG; fi
+                    printf '%s\n' "$request" >> "$TEST_ROOT/requests"
+                    printf '\nherdr-remote-output-ready:1\n%s\n' "$reply" ;;
+                *) exit 2 ;;
+            esac
+            exit 0
+        fi
         # Only HOME-relative emit calls belong to this fake machine.
         last=$(printf '%s\n' "$last" | sed 's|^[[:space:]]*emit "/.*|:|') || exit 2
         exec /bin/sh -c "$last" ;;
@@ -709,4 +721,49 @@ fn machine_api_protocol_mismatch_never_sends_the_mutation() {
     assert!(error.contains("machine 'mac'"), "{error}");
     assert!(!error.contains("HERDR_SOCKET_PATH="), "{error}");
     harness.assert_local_untouched();
+}
+
+#[test]
+fn machine_api_replays_recorded_ssh_exchange() {
+    let exchange: Value =
+        serde_json::from_str(include_str!("fixtures/machine_api/exchange.json")).unwrap();
+    for (method, args, code) in [
+        ("agent.list", &["agent", "list"][..], 0),
+        ("pane.get", &["pane", "get", "w99:p99"][..], 1),
+    ] {
+        let harness = Harness::new();
+        let mut command = harness.command(&["--machine", "mac"]);
+        let output = command
+            .args(args)
+            .env("TEST_MODE", "replay")
+            .env("DISCOVERY", exchange["discovery"].as_str().unwrap())
+            .env("PONG", exchange["ping"]["response"].to_string())
+            .env("REPLY", exchange[method]["response"].to_string())
+            .output()
+            .unwrap();
+        assert_eq!(output.status.code(), Some(code), "{output:?}");
+        let requests = fs::read_to_string(harness.root.join("requests")).unwrap();
+        let requests: Vec<Value> = requests
+            .lines()
+            .map(|s| serde_json::from_str(s).unwrap())
+            .collect();
+        assert_eq!(
+            requests,
+            [
+                exchange["ping"]["request"].clone(),
+                exchange[method]["request"].clone()
+            ]
+        );
+        let reply = if code == 0 {
+            output.stdout
+        } else {
+            output.stderr
+        };
+        assert_eq!(
+            serde_json::from_slice::<Value>(&reply).unwrap(),
+            exchange[method]["response"]
+        );
+        assert_eq!(harness.ssh_calls(), 4);
+        harness.assert_local_untouched();
+    }
 }
