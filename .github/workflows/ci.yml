@@ -26,6 +26,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       bun: ${{ steps.decision.outputs.bun }}
+      nvim: ${{ steps.decision.outputs.nvim }}
       rust: ${{ steps.decision.outputs.rust }}
       herdr_native: ${{ steps.decision.outputs.herdr_native }}
       herdr_test: ${{ steps.decision.outputs.herdr_test }}
@@ -39,6 +40,16 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+      - name: Require filter edits to trigger rule comparison
+        id: verify-routing
+        if: github.event_name != 'workflow_dispatch' && github.event_name != 'schedule' && !startsWith(github.ref, 'refs/tags/herdr-ud/')
+        run: |
+          ruby -ryaml -e '
+            path = ".github/filters.yml"
+            unless YAML.safe_load(File.read(path))["routing"] == [path]
+              abort "routing must match exactly #{path}"
+            end
+          '
       - uses: dorny/paths-filter@v3
         id: paths
         if: github.event_name != 'workflow_dispatch' && github.event_name != 'schedule' && !startsWith(github.ref, 'refs/tags/herdr-ud/')
@@ -46,12 +57,23 @@ jobs:
           filters: .github/filters.yml
           # PRs use the PR API; branch pushes compare with the previous commit.
           base: ${{ github.event_name == 'push' && github.event.before || github.event.repository.default_branch }}
+      - name: Read previous filters for changed rules
+        if: steps.paths.outputs.routing == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          gh api -H 'Accept: application/vnd.github.raw+json' \
+            "repos/$GITHUB_REPOSITORY/contents/.github/filters.yml?ref=$BASE" > "$RUNNER_TEMP/base.yml"
       - name: Decide checks and explain selections
         id: decision
         env:
           EVENT_NAME: ${{ github.event_name }}
           REF: ${{ github.ref }}
           REPOSITORY: ${{ github.repository }}
+          PATHS_NVIM: ${{ steps.paths.outputs.nvim }}
+          PATHS_VALIDATE: ${{ steps.paths.outputs.validate }}
+          PATHS_ROUTING: ${{ steps.paths.outputs.routing }}
           PATHS_BUN: ${{ steps.paths.outputs.bun }}
           PATHS_RUST: ${{ steps.paths.outputs.rust }}
           PATHS_HERDR_NATIVE: ${{ steps.paths.outputs.herdr_native }}
@@ -60,6 +82,8 @@ jobs:
           MANUAL_SUITE: ${{ inputs.suite }}
         run: |
           set -euo pipefail
+          nvim=false
+          validate=false
           bun=false
           rust=false
           herdr_native=false
@@ -79,6 +103,7 @@ jobs:
           elif [[ "$EVENT_NAME" == workflow_dispatch ]]; then
             platforms=all
             prepare=true
+            nvim=true
             bun=true
             rust=true
             herdr_native=true
@@ -98,14 +123,30 @@ jobs:
             herdr_tmux="$PATHS_HERDR_TMUX"
             mode="Plugin branch changed paths"
           else
+            # Union changed rule sets with all ordinary path matches.
+            if [[ "${PATHS_ROUTING:-}" == true ]]; then
+              edited="$(ruby -ryaml -e '
+                base, head = ARGV.map { |path| YAML.safe_load(File.read(path)) }
+                puts head.keys.select { |key| base[key] != head[key] }
+              ' "$RUNNER_TEMP/base.yml" .github/filters.yml)"
+              while read -r key; do
+                case "$key" in
+                  bun|rust|herdr_native|herdr_test|herdr_tmux|nvim|validate)
+                    printf -v "PATHS_${key^^}" true ;;
+                  routing|"") ;;
+                  *) exit 1 ;;
+                esac
+              done <<< "$edited"
+            fi
+            nvim="$PATHS_NVIM"
+            validate="$PATHS_VALIDATE"
             bun="$PATHS_BUN"
             rust="$PATHS_RUST"
             herdr_native="$PATHS_HERDR_NATIVE"
             herdr_test="$PATHS_HERDR_TEST"
             herdr_tmux="$PATHS_HERDR_TMUX"
           fi
-          validate=false
-          if [[ "$bun" == true || "$herdr_native" == true ]]; then
+          if [[ "$herdr_native" == true ]]; then
             validate=true
           fi
           {
@@ -117,7 +158,7 @@ jobs:
             echo '| --- | --- | --- |'
           } >> "$GITHUB_STEP_SUMMARY"
           echo "platforms=$platforms" >> "$GITHUB_OUTPUT"
-          for decision in "bun=$bun" "rust=$rust" "herdr_native=$herdr_native" \
+          for decision in "nvim=$nvim" "bun=$bun" "rust=$rust" "herdr_native=$herdr_native" \
             "herdr_test=$herdr_test" "herdr_tmux=$herdr_tmux" "windows_verify=$windows_verify" \
             "validate=$validate" "prepare=$prepare" "publish=$publish"; do
             component="${decision%%=*}"
@@ -148,6 +189,31 @@ jobs:
       - run: just bun-policy
       - run: just test-bun
       - run: python3 -m unittest mise/prune_mori_test.py
+  nvim:
+    name: Neovim tooling
+    needs: changes
+    if: needs.changes.outputs.nvim == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Run headless tests with the locked Neovim binary
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends zsh
+          python3 - <<'PYTHON'
+          import hashlib, pathlib, tomllib, urllib.request
+          tools = tomllib.loads(pathlib.Path("mise/mise.lock").read_text())["tools"]
+          asset = tools["aqua:neovim/neovim"][0]["platforms.linux-x64"]
+          urllib.request.urlretrieve(asset["url"], "nvim.tar.gz")
+          digest = hashlib.sha256(pathlib.Path("nvim.tar.gz").read_bytes()).hexdigest()
+          if "sha256:" + digest != asset["checksum"]:
+              raise SystemExit("Neovim checksum mismatch")
+          PYTHON
+          tar -xzf nvim.tar.gz
+          ./nvim-linux-x86_64/bin/nvim --headless -u NONE -l nvim/tests/lsp_tooling_test.lua
   rust-test:
     name: Root Rust tests
     needs: changes
@@ -334,33 +400,25 @@ jobs:
           path: release-assets/
           if-no-files-found: error
   publish:
-    if: ${{ !cancelled() && needs.changes.result == 'success' && (needs.changes.outputs.publish != 'true' || needs.prepare.result == 'success') }}
+    if: needs.changes.outputs.publish == 'true'
     needs: [changes, validate, prepare]
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
-      - name: No release to publish
-        if: needs.changes.outputs.publish != 'true'
-        run: echo "Publication only runs for a matching herdr-ud tag push."
-      - if: needs.changes.outputs.publish == 'true'
-        uses: actions/checkout@v7
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
           ref: ${{ needs.validate.outputs.source_sha }}
-      - if: needs.changes.outputs.publish == 'true'
-        uses: oven-sh/setup-bun@v2
+      - uses: oven-sh/setup-bun@v2
         with:
           bun-version: "1.4.3"
-      - if: needs.changes.outputs.publish == 'true'
-        run: bun install --frozen-lockfile
-      - if: needs.changes.outputs.publish == 'true'
-        uses: actions/download-artifact@v8
+      - run: bun install --frozen-lockfile
+      - uses: actions/download-artifact@v8
         with:
           name: herdr-ud-${{ needs.validate.outputs.version }}-${{ needs.validate.outputs.source_sha }}
           path: release-assets
       - name: Publish complete release
-        if: needs.changes.outputs.publish == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ needs.validate.outputs.tag }}
@@ -368,15 +426,34 @@ jobs:
   result:
     name: CI result
     if: always()
-    needs: [changes, bun, rust-test, clippy, herdr-test, tmux, tmux-release-build, windows-setup, validate, build, prepare, publish]
+    needs: [changes, bun, nvim, rust-test, clippy, herdr-test, tmux, tmux-release-build, windows-setup, validate, build, prepare, publish]
     runs-on: ubuntu-latest
-    permissions: {}
+    permissions:
+      pull-requests: read
     steps:
-      - name: Require successful selected checks
+      - name: Check for a newer PR head after cancellation
+        id: latest
+        if: always() && github.event_name == 'pull_request' && contains(needs.*.result, 'cancelled')
         env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          current="$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" --jq .head.sha)"
+          echo "head=$current" >> "$GITHUB_OUTPUT"
+      - name: Require successful selected checks
+        if: always()
+        env:
+          CURRENT_HEAD: ${{ steps.latest.outputs.head }}
+          RUN_HEAD: ${{ github.event.pull_request.head.sha }}
           NEEDS: ${{ toJSON(needs) }}
         run: |
           set -euo pipefail
+          # A manual cancellation on the current head must still block merging.
+          if [[ "${CURRENT_HEAD:-}" =~ ^[0-9a-f]{40}$ && "$CURRENT_HEAD" != "$RUN_HEAD" ]] &&
+             jq -e 'any(.[]; .result == "cancelled") and all(.[]; .result != "failure")' <<< "$NEEDS" >/dev/null; then
+            echo "Superseded by $CURRENT_HEAD" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
           failed=false
           if [[ "$(jq -r '.changes.result' <<< "$NEEDS")" != success ]]; then
             echo '::error::Change detection did not succeed.'
@@ -394,12 +471,12 @@ jobs:
             echo "| $job | $selected | $result |" >> "$GITHUB_STEP_SUMMARY"
             if [[ "$selected" != true && "$selected" != false ]] ||
                [[ "$result" != success && "$result" != skipped ]] ||
-               [[ "$selected" == true && "$result" != success ]] ||
-               [[ "$job" == publish && "$result" != success ]]; then
+               [[ "$selected" == true && "$result" != success ]]; then
               echo "::error::Job $job returned $result with selected=$selected."
               failed=true
             fi
           done <<'JOBS'
+          nvim nvim
           bun bun
           rust-test rust
           clippy rust

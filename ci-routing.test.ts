@@ -31,10 +31,10 @@ const cases: [string, string[], string[]][] = [
       "justfile",
       "windows/sharex/sharex.test.ts",
     ],
-    ["bun", "rust"],
+    ["bun", "validate"],
   ],
-  ["Bun dependency", ["bun.lock"], ["bun"]],
-  ["release scripts", ["herdr-release/publish.ts"], ["bun"]],
+  ["Bun dependency", ["bun.lock"], ["bun", "validate"]],
+  ["release scripts", ["herdr-release/publish.ts"], ["bun", "validate"]],
   ["Claude config docs", ["claude/README.md"], ["bun"]],
   ["ordinary docs", ["README.md", "AGENTS.md"], []],
   ["Herdr docs", ["herdr/docs/guide.md"], ["herdr_test"]],
@@ -105,10 +105,13 @@ const cases: [string, string[], string[]][] = [
     [".github/actions/herdr-zig-cache/action.yml"],
     ["herdr_native", "herdr_test"],
   ],
-  ["Rust shell helper", ["linux/bash/bashlib.sh", "linux/zsh/ud/shell.sh"], ["bun", "rust"]],
+  ["Rust shell helper", ["linux/bash/bashlib.sh", "linux/zsh/ud/shell.sh"], ["bun", "rust", "nvim"]],
   ["legacy clipboard helper", ["bin/legacy-pbcopy"], ["bun", "rust"]],
-  ["root orchestrator", [".github/workflows/ci.yml"], Object.keys(filters)],
-  ["shared filters", [".github/filters.yml"], Object.keys(filters)],
+  ["root orchestrator", [".github/workflows/ci.yml"],
+    Object.keys(filters).filter((key) => key !== "routing")],
+  ["editor", ["nvim/lua/core/bun-lsp.lua"], ["nvim"]],
+  ["recipes", ["justfile"], ["bun"]],
+  ["shared filters", [".github/filters.yml"], ["routing"]],
 ]
 for (const [name, paths, domains] of cases) {
   test(`CI routes ${name}`, () => expect(affected(paths)).toEqual(domains))
@@ -133,15 +136,16 @@ const workflow = Bun.YAML.parse(
 const routing = workflow.jobs.changes.steps.find(
   (step: any) => step.id === "decision",
 )
-const gate = workflow.jobs.result.steps[0]
+const gate = workflow.jobs.result.steps.at(-1)
 
 // Execute the workflow's real shell scripts, including output and summary writes.
-async function runStep(script: string, env: Record<string, string>) {
+async function runStep(script: string, env: Record<string, string>, cwd = ".") {
   const dir = await mkdtemp(join(tmpdir(), "dotfiles-ci-"))
   try {
     const output = join(dir, "output")
     const summary = join(dir, "summary")
     const result = Bun.spawnSync(["bash", "-c", script], {
+      cwd,
       env: {
         ...process.env,
         ...env,
@@ -169,8 +173,10 @@ async function decide(
   domains: string[] = [],
   repository = "Unique-Divine/dotfiles",
   manualSuite = "",
+  temp = "",
 ) {
   const env: Record<string, string> = {
+    RUNNER_TEMP: temp,
     EVENT_NAME: event,
     REF: ref,
     REPOSITORY: repository,
@@ -194,6 +200,7 @@ const off = {
   platforms: "linux",
   prepare: "false",
   bun: "false",
+  nvim: "false",
   rust: "false",
   herdr_native: "false",
   herdr_test: "false",
@@ -204,6 +211,9 @@ const off = {
 }
 
 test("PRs and main pushes use component decisions and cross-dependencies", async () => {
+  expect(
+    await decide("pull_request", "refs/pull/65/merge", affected(["justfile"])),
+  ).toEqual({ ...off, bun: "true" })
   expect(
     await decide("pull_request", "refs/pull/65/merge", affected(["bun.lock"])),
   ).toEqual({ ...off, bun: "true", validate: "true" })
@@ -258,17 +268,61 @@ test("tag pushes run only the release pipeline and restrict publication to this 
   ).toMatchObject({ publish: "false" })
 })
 
+test("missing or misspelled routing rules fail before path detection", async () => {
+  const steps = workflow.jobs.changes.steps
+  const index = steps.findIndex((step: any) => step.id === "paths")
+  const guard = steps[index - 1]
+  expect(guard.id).toBe("verify-routing")
+  expect(guard.if).toBe(steps[index].if)
+  expect((await runStep(guard.run, {})).code).toBe(0)
+  const dir = await mkdtemp(join(tmpdir(), "dotfiles-filter-"))
+  try {
+    await mkdir(join(dir, ".github"))
+    for (const routing of [undefined, [".github/filter.yml"]]) {
+      await writeFile(join(dir, ".github/filters.yml"),
+        JSON.stringify({ ...filters, routing }))
+      const result = await runStep(guard.run, {}, dir)
+      expect(result.code).not.toBe(0)
+      expect(result.stderr).toContain("routing must match exactly")
+    }
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
+})
+
+test("filter edits select changed rules plus real path matches", async () => {
+  const temp = await mkdtemp(join(tmpdir(), "dotfiles-rules-"))
+  const run = (paths: string[] = []) =>
+    decide("pull_request", "refs/pull/109/merge",
+      affected([".github/filters.yml", ...paths]), undefined, "", temp)
+  try {
+    const base = join(temp, "base.yml")
+    await writeFile(base, JSON.stringify(filters))
+    expect(await run()).toEqual(off)
+    await writeFile(base, JSON.stringify({ ...filters, bun: ["bun.lock"] }))
+    expect(await run()).toEqual({ ...off, bun: "true" })
+    expect(await run(["herdr/src/main.rs"])).toEqual({
+      ...off, bun: "true", herdr_native: "true", herdr_test: "true", validate: "true",
+    })
+    await writeFile(base, JSON.stringify({ ...filters, herdr_tmux: [] }))
+    expect(await run()).toEqual({ ...off, herdr_tmux: "true" })
+  } finally {
+    await rm(temp, { recursive: true, force: true })
+  }
+})
+
 test("shared CI inputs stay Linux-only on pull requests and main pushes", async () => {
   for (const [event, ref] of [
     ["pull_request", "refs/pull/335/merge"],
     ["push", "refs/heads/main"],
   ] as const) {
-    expect(await decide(event, ref, affected([".github/filters.yml"]))).toMatchObject({
+    expect(await decide(event, ref, affected([".github/workflows/ci.yml"]))).toMatchObject({
       platforms: "linux",
       herdr_native: "true",
       herdr_tmux: "true",
       windows_verify: "false",
-          prepare: "false",
+      nvim: "true",
+      prepare: "false",
     })
   }
 })
@@ -324,6 +378,7 @@ test("the legacy plugin branch selects only affected plugin checks", async () =>
 
 const selectors: Record<string, keyof typeof off> = {
   bun: "bun",
+  nvim: "nvim",
   "rust-test": "rust",
   clippy: "rust",
   "herdr-test": "herdr_test",
@@ -343,7 +398,7 @@ function results(selected: Record<string, string>) {
         job,
         {
           result:
-            job === "publish" || selected[component] === "true"
+            selected[component] === "true"
               ? "success"
               : "skipped",
         },
@@ -377,7 +432,8 @@ for (const [job, status, selected] of [
   ["windows-setup", "skipped", { ...off, windows_verify: "true" }],
   ["build", "cancelled", { ...off, herdr_native: "true" }],
   ["prepare", "skipped", { ...off, prepare: "true" }],
-  ["publish", "skipped", off],
+  ["nvim", "skipped", { ...off, nvim: "true" }],
+  ["publish", "skipped", { ...off, publish: "true" }],
   ["publish", "failure", { ...off, publish: "true" }],
 ] as const) {
   test(`aggregate rejects ${job} ${status}`, async () => {
@@ -427,7 +483,6 @@ test("one event entry point owns path detection and the complete dependency grap
       .toSorted(),
   )
   for (const [job, component] of Object.entries(selectors)) {
-    if (["prepare", "publish"].includes(job)) continue
     expect(workflow.jobs[job].if).toBe(
       `needs.changes.outputs.${component} == 'true'`,
     )
@@ -529,12 +584,19 @@ test("macOS build setup installs only missing or mismatched pinned tools", async
   }
 })
 
-test("non-release publication passes with only its internal no-op step", async () => {
-  const [noop, ...steps] = workflow.jobs.publish.steps
-  expect(noop.if).toBe("needs.changes.outputs.publish != 'true'")
-  expect(noop.uses).toBeUndefined()
-  expect((await runStep(noop.run, {})).code).toBe(0)
-  for (const step of steps) {
-    expect(step.if).toBe("needs.changes.outputs.publish == 'true'")
-  }
+test("only cancellation on a superseded PR head can pass", async () => {
+  const needs = results({ ...off, bun: "true" })
+  needs.bun!.result = "cancelled"
+  const run = (current: string) => runStep(gate.run, {
+    NEEDS: JSON.stringify(needs),
+    RUN_HEAD: "a".repeat(40),
+    CURRENT_HEAD: current,
+  })
+  expect((await run("a".repeat(40))).code).not.toBe(0)
+  expect((await run("")).code).not.toBe(0)
+  const superseded = await run("b".repeat(40))
+  expect(superseded.code).toBe(0)
+  expect(superseded.summary).toContain("Superseded")
+  needs.nvim!.result = "failure"
+  expect((await run("b".repeat(40))).code).not.toBe(0)
 })

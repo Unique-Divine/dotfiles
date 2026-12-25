@@ -369,19 +369,7 @@ test("native release checks prepare all five assets while only tag pushes publis
     "validate",
     "prepare",
   ])
-  expect(workflow.jobs.publish.if).toContain("!cancelled()")
-  expect(workflow.jobs.publish.if).toContain(
-    "needs.changes.result == 'success'",
-  )
-  expect(workflow.jobs.publish.if).toContain(
-    "needs.prepare.result == 'success'",
-  )
-  const [noop, ...publication] = workflow.jobs.publish.steps
-  expect(noop.if).toBe("needs.changes.outputs.publish != 'true'")
-  expect(noop.run).toContain("Publication only runs")
-  for (const step of publication) {
-    expect(step.if).toBe("needs.changes.outputs.publish == 'true'")
-  }
+  expect(workflow.jobs.publish.if).toBe("needs.changes.outputs.publish == 'true'")
   const matrixOutput = join(await temp(), "matrix")
   const selection = Bun.spawnSync(
     ["bash", "-c", native.jobs.targets.steps[0].run],

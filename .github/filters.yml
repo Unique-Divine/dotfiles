@@ -19,7 +19,6 @@ bun:
   - 'justfile'
   - 'herdr-release/**'
   - '.github/workflows/herdr-tmux-{package,release}.yml'
-  - '.github/filters.yml'
   - '.github/workflows/ci.yml'
 rust:
   - 'Cargo.{toml,lock}'
@@ -30,8 +29,6 @@ rust:
   - 'bin/legacy-pb{copy,paste}'
   - 'linux/bash/bashlib.sh'
   - 'linux/zsh/{quick.sh,ud/shell.sh}'
-  - 'justfile'
-  - '.github/filters.yml'
   - '.github/workflows/ci.yml'
 herdr_native:
   - 'herdr/Cargo.{toml,lock}'
@@ -50,12 +47,10 @@ herdr_native:
   - 'herdr/scripts/test_build_provenance.py'
   - '.github/workflows/herdr-native-build.yml'
   - '.github/actions/herdr-zig-cache/**'
-  - '.github/filters.yml'
   - '.github/workflows/ci.yml'
 herdr_test:
   - 'herdr/**'
   - '.github/actions/herdr-zig-cache/**'
-  - '.github/filters.yml'
   - '.github/workflows/ci.yml'
 herdr_tmux:
   - 'herdr-tmux/{src,tests,fixtures,assets}/**'
@@ -64,5 +59,18 @@ herdr_tmux:
   - 'herdr-tmux/.cargo/**'
   - 'herdr-tmux/{README.md,LICENSE,CHANGELOG.md,RELEASING.md,herdr-plugin.toml,justfile}'
   - '.github/workflows/herdr-tmux-{package,release}.yml'
-  - '.github/filters.yml'
   - '.github/workflows/ci.yml'
+nvim:
+  - 'nvim/**'
+  - 'mise/mise.lock'
+  - 'linux/zsh/{aliases.sh,quick.sh,zshenv}'
+  - 'linux/bash/{shell-env.sh,bashlib.sh}'
+  - '.github/workflows/ci.yml'
+validate:
+  - 'herdr-release/**'
+  - 'package.json'
+  - 'bun.lock'
+  - '.bun-version'
+  - '.github/workflows/ci.yml'
+routing:
+  - '.github/filters.yml'
