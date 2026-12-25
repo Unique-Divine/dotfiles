@@ -102,7 +102,7 @@ herdr server reload-config
 
 The configuration key `keys.detach` uses `prefix+d`, matching tmux. Bindings
 `prefix+q` and `prefix+a` invoke the pane and agent picker actions in the
-`unique-divine.herdr-tmux` plugin.
+`unique-divine.herdr-jiyuu` plugin.
 
 Press `:q` from the result list to close the agent picker (`prefix+a`),
 Go to Agent (`prefix+A`), or Go To (`prefix+g`). Press Tab to leave the
@@ -146,37 +146,31 @@ without a full sync, run these recipes from the dotfiles root.
 
 ```bash
 just mise-install
-just herdr-tmux-register
+just herdr-jiyuu-register
 ```
 
-See the [prebuilt release instructions](https://github.com/Unique-Divine/dotfiles/blob/herdr-tmux/v0.3.1/herdr-tmux/README.md#prebuilt-release)
+See the [prebuilt release instructions](../herdr-jiyuu/README.md#prebuilt-release)
 for installation without a dotfiles checkout.
 
-Recipe `herdr-tmux-register` creates a fresh registration or refreshes an
-enabled registration whose commands already use the mise release. Source,
-Cargo, manually installed, GitHub, and disabled registrations need an
-explicit switch. To move from a local `herdr-jiyuu` build back to mise, restore
-the managed key bindings in `config.toml`, then run these commands from a
-running Herdr session.
+Recipe `herdr-jiyuu-register` creates a fresh registration or refreshes an
+enabled registration whose commands already use the mise release. It also
+removes the `herdr-tmux` registration that older versions of this recipe
+created. Source, Cargo, manually installed, GitHub, and disabled registrations
+need an explicit switch. To move an enabled local registration to mise, install
+the pinned release first, then run these commands from a running Herdr session.
 
 ```bash
-just mise-install
 herdr plugin unlink unique-divine.herdr-jiyuu
-just herdr-tmux-register
-herdr server reload-config
+just herdr-jiyuu-register
 ```
 
 To return to the local build, unlink the release registration and run the
 source build and link recipe from the dotfiles root.
 
 ```bash
-herdr plugin unlink unique-divine.herdr-tmux
+herdr plugin unlink unique-divine.herdr-jiyuu
 just --justfile herdr-jiyuu/justfile plugin-link
 ```
-
-The source build registers as `unique-divine.herdr-jiyuu`, so follow
-[Upgrade from herdr-tmux](../herdr-jiyuu/README.md#upgrade-from-herdr-tmux) to
-update the key bindings.
 
 If the release registration fails after unlinking the source, run the source
 build and link recipe to restore it.
@@ -232,7 +226,7 @@ from both the client and the endpoint.
 
 If `Ctrl-b a` appears to do nothing even from a standalone terminal, run these
 commands on the endpoint. The action list should include
-`unique-divine.herdr-tmux.focus-agent`. The numbered picker closes immediately
+`unique-divine.herdr-jiyuu.focus-agent`. The numbered picker closes immediately
 when the session has no agents. The native `Ctrl-b A` picker displays an empty
 list in the same session.
 
@@ -241,7 +235,7 @@ herdr --session googlebox plugin action list
 herdr --session googlebox agent list
 ```
 
-With the managed herdr-tmux 0.3.0 plugin registered on the endpoint,
+With the managed `herdr-jiyuu` plugin registered on the endpoint,
 `Ctrl-b t` opens the tab editor.
 [Tab Editor Verification](https://github.com/Unique-Divine/dotfiles/issues/226)
 

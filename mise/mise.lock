@@ -194,63 +194,63 @@ url_api = "https://api.github.com/repos/cli/cli/releases/assets/679195693"
 provenance = "github-attestations"
 
 [[tools."github:Unique-Divine/dotfiles"]]
-version = "0.3.1"
+version = "0.4.0"
 backend = "github:Unique-Divine/dotfiles"
-specifiers = ["0.3.1"]
+specifiers = ["0.4.0"]
 
 [tools."github:Unique-Divine/dotfiles".options]
-asset_pattern = "herdr-tmux-v{{ version }}-aarch64-unknown-linux-musl.tar.gz"
-version_prefix = "herdr-tmux/v"
+asset_pattern = "herdr-jiyuu-v{{ version }}-aarch64-unknown-linux-musl.tar.gz"
+version_prefix = "herdr-jiyuu/v"
 
 [tools."github:Unique-Divine/dotfiles"."platforms.linux-arm64"]
-checksum = "sha256:8d33c3e0fb43d1dd87d0e68984e2369e80afc5d71cf169ac4dbc9f36cd044e36"
-url = "https://github.com/Unique-Divine/dotfiles/releases/download/herdr-tmux/v0.3.1/herdr-tmux-v0.3.1-aarch64-unknown-linux-musl.tar.gz"
-url_api = "https://api.github.com/repos/Unique-Divine/dotfiles/releases/assets/829446707"
+checksum = "sha256:1538b2ab506b70156fa3bd5c0263378edd74c5db2bf6fa6a632229301569dc47"
+url = "https://github.com/Unique-Divine/dotfiles/releases/download/herdr-jiyuu/v0.4.0/herdr-jiyuu-v0.4.0-aarch64-unknown-linux-musl.tar.gz"
+url_api = "https://api.github.com/repos/Unique-Divine/dotfiles/releases/assets/941850874"
 provenance = "github-attestations"
 
 [[tools."github:Unique-Divine/dotfiles"]]
-version = "0.3.1"
+version = "0.4.0"
 backend = "github:Unique-Divine/dotfiles"
-specifiers = ["0.3.1"]
+specifiers = ["0.4.0"]
 
 [tools."github:Unique-Divine/dotfiles".options]
-asset_pattern = "herdr-tmux-v{{ version }}-x86_64-unknown-linux-musl.tar.gz"
-version_prefix = "herdr-tmux/v"
+asset_pattern = "herdr-jiyuu-v{{ version }}-x86_64-unknown-linux-musl.tar.gz"
+version_prefix = "herdr-jiyuu/v"
 
 [tools."github:Unique-Divine/dotfiles"."platforms.linux-x64"]
-checksum = "sha256:60a6f0be52406f78120810ba598ec44dfc88cbf82c42cbef573a91864ff86ac8"
-url = "https://github.com/Unique-Divine/dotfiles/releases/download/herdr-tmux/v0.3.1/herdr-tmux-v0.3.1-x86_64-unknown-linux-musl.tar.gz"
-url_api = "https://api.github.com/repos/Unique-Divine/dotfiles/releases/assets/829446701"
+checksum = "sha256:3480c9bff5a3501d177c5acfe6a3629cbaaf3116c00873f09f5488aa8d6238de"
+url = "https://github.com/Unique-Divine/dotfiles/releases/download/herdr-jiyuu/v0.4.0/herdr-jiyuu-v0.4.0-x86_64-unknown-linux-musl.tar.gz"
+url_api = "https://api.github.com/repos/Unique-Divine/dotfiles/releases/assets/941850877"
 provenance = "github-attestations"
 
 [[tools."github:Unique-Divine/dotfiles"]]
-version = "0.3.1"
+version = "0.4.0"
 backend = "github:Unique-Divine/dotfiles"
-specifiers = ["0.3.1"]
+specifiers = ["0.4.0"]
 
 [tools."github:Unique-Divine/dotfiles".options]
-asset_pattern = "herdr-tmux-v{{ version }}-aarch64-apple-darwin.tar.gz"
-version_prefix = "herdr-tmux/v"
+asset_pattern = "herdr-jiyuu-v{{ version }}-aarch64-apple-darwin.tar.gz"
+version_prefix = "herdr-jiyuu/v"
 
 [tools."github:Unique-Divine/dotfiles"."platforms.macos-arm64"]
-checksum = "sha256:ec0ba11075d11ba669e2f3ecb4952a5346a63ae24e14e385995853222f561a95"
-url = "https://github.com/Unique-Divine/dotfiles/releases/download/herdr-tmux/v0.3.1/herdr-tmux-v0.3.1-aarch64-apple-darwin.tar.gz"
-url_api = "https://api.github.com/repos/Unique-Divine/dotfiles/releases/assets/829446697"
+checksum = "sha256:b54d0525a1620356bc60607734e13064d0ac43217d38a04e6fed4442850e971a"
+url = "https://github.com/Unique-Divine/dotfiles/releases/download/herdr-jiyuu/v0.4.0/herdr-jiyuu-v0.4.0-aarch64-apple-darwin.tar.gz"
+url_api = "https://api.github.com/repos/Unique-Divine/dotfiles/releases/assets/941850876"
 provenance = "github-attestations"
 
 [[tools."github:Unique-Divine/dotfiles"]]
-version = "0.3.1"
+version = "0.4.0"
 backend = "github:Unique-Divine/dotfiles"
-specifiers = ["0.3.1"]
+specifiers = ["0.4.0"]
 
 [tools."github:Unique-Divine/dotfiles".options]
-asset_pattern = "herdr-tmux-v{{ version }}-x86_64-apple-darwin.tar.gz"
-version_prefix = "herdr-tmux/v"
+asset_pattern = "herdr-jiyuu-v{{ version }}-x86_64-apple-darwin.tar.gz"
+version_prefix = "herdr-jiyuu/v"
 
 [tools."github:Unique-Divine/dotfiles"."platforms.macos-x64"]
-checksum = "sha256:2b8157c721f968275473312b27e465c1303cd0afaf0da5cedc1f14a39d79a263"
-url = "https://github.com/Unique-Divine/dotfiles/releases/download/herdr-tmux/v0.3.1/herdr-tmux-v0.3.1-x86_64-apple-darwin.tar.gz"
-url_api = "https://api.github.com/repos/Unique-Divine/dotfiles/releases/assets/829446699"
+checksum = "sha256:0e04acac32a9ac655dfb6521cdb2a19e83c02c011151b965066d254aef6c7815"
+url = "https://github.com/Unique-Divine/dotfiles/releases/download/herdr-jiyuu/v0.4.0/herdr-jiyuu-v0.4.0-x86_64-apple-darwin.tar.gz"
+url_api = "https://api.github.com/repos/Unique-Divine/dotfiles/releases/assets/941850871"
 provenance = "github-attestations"
 
 [[tools."github:Unique-Divine/jiyuu"]]

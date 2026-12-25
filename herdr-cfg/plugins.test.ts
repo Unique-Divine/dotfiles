@@ -45,7 +45,7 @@ function plugin(
   overrides: Partial<HerdrPlugin> = {},
 ): HerdrPlugin {
   return {
-    plugin_id: "unique-divine.herdr-tmux",
+    plugin_id: "unique-divine.herdr-jiyuu",
     enabled: true,
     plugin_root: root,
     source: { kind: "local" },
@@ -55,17 +55,17 @@ function plugin(
     actions: [
       {
         id: "even-vertical",
-        command: ["./target/release/herdr-tmux", "layout", "even-vertical"],
+        command: ["./target/release/herdr-jiyuu", "layout", "even-vertical"],
       },
       {
         id: "focus-pane",
-        command: ["./target/release/herdr-tmux", "plugin", "open", "pane"],
+        command: ["./target/release/herdr-jiyuu", "plugin", "open", "pane"],
       },
     ],
     panes: [
       {
         id: "pane-picker",
-        command: ["./target/release/herdr-tmux", "focus-pane"],
+        command: ["./target/release/herdr-jiyuu", "focus-pane"],
       },
     ],
     ...overrides,
@@ -82,7 +82,7 @@ describe("parsePluginList", () => {
       },
     })
     expect(parsePluginList(text).map((p) => p.plugin_id)).toEqual([
-      "unique-divine.herdr-tmux",
+      "unique-divine.herdr-jiyuu",
     ])
   })
 
@@ -123,24 +123,24 @@ describe("findMissingExecutables", () => {
       "action:focus-pane",
       "pane:pane-picker",
     ])
-    expect(missing[0]!.executable).toBe(join(root, "target/release/herdr-tmux"))
+    expect(missing[0]!.executable).toBe(join(root, "target/release/herdr-jiyuu"))
   })
 
   test("passes once the built executable exists", async () => {
     const root = await pluginRoot()
-    await executable(join(root, "target", "release", "herdr-tmux"))
+    await executable(join(root, "target", "release", "herdr-jiyuu"))
     expect(await findMissingExecutables([plugin(root)], {})).toEqual([])
   })
 
   test("reports a file without execute permission", async () => {
     const root = await pluginRoot()
-    await executable(join(root, "target", "release", "herdr-tmux"), 0o644)
+    await executable(join(root, "target", "release", "herdr-jiyuu"), 0o644)
     expect(await findMissingExecutables([plugin(root)], {})).toHaveLength(3)
   })
 
   test("reports a directory at the executable path", async () => {
     const root = await pluginRoot()
-    await mkdir(join(root, "target", "release", "herdr-tmux"), {
+    await mkdir(join(root, "target", "release", "herdr-jiyuu"), {
       recursive: true,
     })
     expect(await findMissingExecutables([plugin(root)], {})).toHaveLength(3)
@@ -231,17 +231,17 @@ describe("findMissingExecutables", () => {
 })
 
 describe("repairHint and formatProblems", () => {
-  test("reinstall a missing binary from the pinned herdr-tmux release", () => {
-    const root = "/data/herdr-tmux/plugin"
+  test("reinstall a missing binary from the pinned herdr-jiyuu release", () => {
+    const root = "/data/herdr-jiyuu/plugin"
     const executable =
-      "/data/mise/installs/github-unique-divine-dotfiles/" + "0.2.0/herdr-tmux"
+      "/data/mise/installs/github-unique-divine-dotfiles/" + "0.2.0/herdr-jiyuu"
     const generated = plugin(root, {
       build: [],
       actions: [{ id: "focus-agent", command: [executable] }],
       panes: [{ id: "agent-picker", command: [executable] }],
     })
     expect(repairHint(generated, "linux", { XDG_DATA_HOME: "/data" })).toBe(
-      "just mise-install && just herdr-tmux-register",
+      "just mise-install && just herdr-jiyuu-register",
     )
     expect(repairHint(generated, "linux", { XDG_DATA_HOME: "/other" })).toBe(
       `rebuild the plugin in ${root}`,
@@ -250,12 +250,12 @@ describe("repairHint and formatProblems", () => {
     const manual = plugin(root, {
       build: [],
       actions: [
-        { id: "focus-agent", command: ["/home/u/.cargo/bin/herdr-tmux"] },
+        { id: "focus-agent", command: ["/home/u/.cargo/bin/herdr-jiyuu"] },
       ],
       panes: [],
     })
     expect(repairHint(manual, "linux", { XDG_DATA_HOME: "/data" })).toBe(
-      "restore the herdr-tmux binary used by this registration",
+      "restore the herdr-jiyuu binary used by this registration",
     )
   })
 
@@ -272,44 +272,44 @@ describe("repairHint and formatProblems", () => {
     await mkdir(backend)
     await symlink(dataDir, dataAlias)
     await symlink(backend, backendAlias)
-    const executable = join(backend, "0.2.0/herdr-tmux")
-    const generated = plugin(join(dataDir, "herdr-tmux/plugin"), {
+    const executable = join(backend, "0.2.0/herdr-jiyuu")
+    const generated = plugin(join(dataDir, "herdr-jiyuu/plugin"), {
       build: [],
       actions: [{ id: "focus-agent", command: [executable] }],
       panes: [{ id: "agent-picker", command: [executable] }],
     })
     expect(repairHint(generated, "linux", { XDG_DATA_HOME: dataAlias })).toBe(
-      "just mise-install && just herdr-tmux-register",
+      "just mise-install && just herdr-jiyuu-register",
     )
   })
 
   test("requires each command to name the binary directly in a version directory", () => {
     const installRoot = "/data/mise/installs/github-unique-divine-dotfiles"
     for (const path of [
-      `${installRoot}/0.2.0/bin/herdr-tmux`,
+      `${installRoot}/0.2.0/bin/herdr-jiyuu`,
       `${installRoot}/0.2.0/wrapper`,
-      `${installRoot}/../herdr-tmux`,
-      `${installRoot}-sibling/0.2.0/herdr-tmux`,
+      `${installRoot}/../herdr-jiyuu`,
+      `${installRoot}-sibling/0.2.0/herdr-jiyuu`,
     ]) {
-      const generated = plugin("/data/herdr-tmux/plugin", {
+      const generated = plugin("/data/herdr-jiyuu/plugin", {
         build: [],
         actions: [
           {
             id: "focus-agent",
-            command: [`${installRoot}/0.2.0/herdr-tmux`],
+            command: [`${installRoot}/0.2.0/herdr-jiyuu`],
           },
         ],
         panes: [{ id: "agent-picker", command: [path] }],
       })
       expect(repairHint(generated, "linux", { XDG_DATA_HOME: "/data" })).toBe(
-        "restore the herdr-tmux binary used by this registration",
+        "restore the herdr-jiyuu binary used by this registration",
       )
     }
   })
 
   test("local plugins repair with their manifest build commands", () => {
-    expect(repairHint(plugin("/dot files/herdr-tmux"))).toBe(
-      "cd '/dot files/herdr-tmux' && " +
+    expect(repairHint(plugin("/dot files/herdr-jiyuu"))).toBe(
+      "cd '/dot files/herdr-jiyuu' && " +
         "cargo build --release --target-dir target",
     )
   })
@@ -333,7 +333,7 @@ describe("repairHint and formatProblems", () => {
 
   test("installed plugins repair by reinstalling", () => {
     expect(repairHint(plugin("/p", { source: { kind: "github" } }))).toContain(
-      "herdr plugin uninstall unique-divine.herdr-tmux",
+      "herdr plugin uninstall unique-divine.herdr-jiyuu",
     )
   })
 
@@ -348,7 +348,7 @@ describe("repairHint and formatProblems", () => {
         "pane pane-picker",
     )
     expect(problems[0]).toContain(
-      `missing executable ${join(root, "target/release/herdr-tmux")} `,
+      `missing executable ${join(root, "target/release/herdr-jiyuu")} `,
     )
     expect(problems[0]).toContain("(repair: cd ")
   })

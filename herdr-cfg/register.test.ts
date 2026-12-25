@@ -14,18 +14,23 @@ test("register upgrades only an enabled local mise manifest", async () => {
   const home = await realpath(await mkdtemp(join(tmpdir(), "herdr register ")))
   try {
     const data = join(home, "data")
-    const root = join(data, "herdr-tmux/plugin")
+    const root = join(data, "herdr-jiyuu/plugin")
     const packageDir = join(home, "mise/installs/github-unique-divine-dotfiles")
     const install = join(packageDir, "0.3.1")
-    const previous = join(packageDir, "0.3.0/herdr-tmux")
+    const previous = join(packageDir, "0.3.0/herdr-jiyuu")
     // The resolved binary can be nested inside the selected install directory.
-    const current = join(install, "bin/herdr-tmux")
+    const current = join(install, "bin/herdr-jiyuu")
     const herdr = join(home, "herdr")
     const mise = join(home, ".local/bin/mise")
     const receipt = join(home, "registered")
     const listing = join(home, "listing.json")
+    const oldListing = join(home, "old.json")
+    const unlinked = join(home, "unlinked")
     for (const [file, script] of [
-      [herdr, 'cat "$TEST_PLUGIN_LIST"'],
+      [
+        herdr,
+        'case "$*" in *unlink*) echo "$*" > "$TEST_UNLINKED";; *herdr-tmux*) cat "$TEST_OLD_LIST";; *) cat "$TEST_PLUGIN_LIST";; esac',
+      ],
       [
         mise,
         'case "$1" in which) printf "%s\\n" "$TEST_CURRENT";; where) printf "%s\\n" "$TEST_INSTALL";; *) exit 2;; esac',
@@ -45,13 +50,21 @@ test("register upgrades only an enabled local mise manifest", async () => {
       actions: [{ command: [program] }],
       panes: [{ command: [paneProgram] }],
     })
-    const unrelated = join(packageDir, "custom/herdr-tmux")
-    const cases: [string, object[], boolean][] = [
+    const unrelated = join(packageDir, "custom/herdr-jiyuu")
+    const old = (plugin_root: string) => ({
+      plugin_root,
+      source: { kind: "local" },
+    })
+    const ours = old(join(data, "herdr-tmux/plugin"))
+    const cases: [string, object[], boolean, object?][] = [
       ["fresh install", [], true],
+      ["replaces our herdr-tmux", [], true, ours],
+      ["keeps another herdr-tmux", [], true, old(join(home, "plugin"))],
+      ["keeps herdr-tmux without a new plugin", [entry(unrelated)], false, ours],
       ["pruned prior install", [entry(previous)], true],
       [
         "older prior install",
-        [entry(join(packageDir, "0.2.0/herdr-tmux"))],
+        [entry(join(packageDir, "0.2.0/herdr-jiyuu"))],
         true,
       ],
       ["current install", [entry(current)], true],
@@ -69,16 +82,23 @@ test("register upgrades only an enabled local mise manifest", async () => {
       ],
       ["disabled", [{ ...entry(previous), enabled: false }], false],
     ]
-    for (const [label, plugins, registers] of cases) {
+    for (const [label, plugins, registers, oldPlugin] of cases) {
       await writeFile(listing, JSON.stringify({ result: { plugins } }))
+      await writeFile(
+        oldListing,
+        JSON.stringify({ result: { plugins: oldPlugin ? [oldPlugin] : [] } }),
+      )
       await rm(receipt, { force: true })
-      const result = Bun.spawnSync(["just", "herdr-tmux-register"], {
+      await rm(unlinked, { force: true })
+      const result = Bun.spawnSync(["just", "herdr-jiyuu-register"], {
         env: {
           ...process.env,
           HOME: home,
           XDG_DATA_HOME: data,
           HERDR_BIN_PATH: herdr,
           TEST_PLUGIN_LIST: listing,
+          TEST_OLD_LIST: oldListing,
+          TEST_UNLINKED: unlinked,
           TEST_CURRENT: current,
           TEST_INSTALL: install,
           TEST_RECEIPT: receipt,
@@ -87,6 +107,11 @@ test("register upgrades only an enabled local mise manifest", async () => {
       expect(result.exitCode, `${label}: ${result.stderr}`).toBe(0)
       expect(await readFile(receipt, "utf8").catch(() => ""), label).toBe(
         registers ? `${data}\n` : "",
+      )
+      expect(await readFile(unlinked, "utf8").catch(() => ""), label).toBe(
+        registers && oldPlugin === ours
+          ? "plugin unlink unique-divine.herdr-tmux\n"
+          : "",
       )
     }
   } finally {
