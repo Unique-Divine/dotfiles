@@ -110,6 +110,12 @@ search field. In the native pickers, Backspace on an already empty
 search also returns to the list. Go to Agent shows the exact CLI pane ID
 to the left of the harness.
 
+Both native pickers head each workspace with its ID and name, such as
+`w1=human`. With saved machines, the heading also names the machine:
+`w1=human, machine=Local`. A machine with no workspace to show gets its own
+`machine=googlebox` row in Go To. Panes are indented once, because Herdr has
+no nesting below a workspace's tabs and their panes.
+
 ### Light and Dark Themes
 
 Herdr uses its `terminal` theme, which draws with the terminal's own palette.

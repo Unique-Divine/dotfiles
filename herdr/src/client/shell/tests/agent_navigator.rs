@@ -259,6 +259,8 @@ fn agent_navigator_renders_digit_badges_and_survives_narrow_resizes() {
             .join("\n");
         assert!(text.contains("Go to agent"));
         assert!(text.contains("0 "));
+        assert!(text.contains("ws_1="));
+        assert!(!text.contains("├─") && !text.contains("└─ "));
         if width >= 50 {
             assert!(text
                 .lines()

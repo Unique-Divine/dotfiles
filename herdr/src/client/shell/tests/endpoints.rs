@@ -2068,7 +2068,7 @@ fn local_direct_graphics_accept_server_ids_across_endpoint_switches_and_restarts
 }
 
 #[test]
-fn navigator_uses_machine_parents_only_for_federated_clients() {
+fn navigator_names_machines_on_workspace_rows_only_for_federated_clients() {
     let (mut state, _) = state_with_remote();
     state.open_navigator_overlay();
     let ClientShellOverlay::Navigator(navigator) = state.overlay.as_ref().expect("navigator")
@@ -2081,34 +2081,30 @@ fn navigator_uses_machine_parents_only_for_federated_clients() {
         navigator,
         state.config.keybinds.keybinds.tab_display_index_base(),
     );
-    let machines = rows
+    let headings = rows
         .iter()
-        .filter(|row| matches!(row.target, ClientNavigatorTarget::Machine { .. }))
+        .filter(|row| matches!(row.target, ClientNavigatorTarget::Workspace { .. }))
+        .map(|row| row.label.as_str())
         .collect::<Vec<_>>();
-    assert_eq!(
-        machines
-            .iter()
-            .map(|row| row.label.as_str())
-            .collect::<Vec<_>>(),
-        vec!["Local", "Build"]
-    );
-    assert!(rows.iter().all(|row| {
-        matches!(row.target, ClientNavigatorTarget::Machine { .. })
-            || (!row.label.contains("Local ·") && !row.label.contains("Build ·"))
-    }));
+    assert!(headings
+        .iter()
+        .any(|label| label.starts_with("ws_1=") && label.ends_with(", machine=Local")));
+    assert!(headings
+        .iter()
+        .any(|label| label.starts_with("ws_1=") && label.ends_with(", machine=Build")));
     assert!(rows.iter().all(|row| match row.target {
-        ClientNavigatorTarget::Machine { .. } => row.depth == 0 && row.status.is_none(),
-        ClientNavigatorTarget::Workspace { .. } => row.depth == 1 && row.status.is_none(),
-        ClientNavigatorTarget::Pane { .. } => row.depth == 2 && row.status.is_some(),
+        ClientNavigatorTarget::Machine { .. } => false,
+        ClientNavigatorTarget::Workspace { .. } => row.depth == 0 && row.status.is_none(),
+        ClientNavigatorTarget::Pane { .. } => row.depth == 1 && row.status.is_some(),
     }));
     assert_eq!(rows.iter().filter(|row| row.current).count(), 1);
 
     let frame = state.compose(106, 30).expect("federated navigator");
     for (rect, target) in &state.hits.navigator_rows {
         let expected = match target {
-            ClientNavigatorTarget::Machine { .. } => " ",
-            ClientNavigatorTarget::Workspace { .. } => "   ",
-            ClientNavigatorTarget::Pane { .. } => "   └─ ",
+            ClientNavigatorTarget::Machine { .. } => " machine=",
+            ClientNavigatorTarget::Workspace { .. } => " ws_1=",
+            ClientNavigatorTarget::Pane { .. } => "   ",
         };
         let prefix = frame.cells[rect.y as usize * frame.width as usize + rect.x as usize..]
             .iter()
@@ -2182,7 +2178,7 @@ fn navigator_keeps_saved_machine_visible_before_metadata_arrives() {
         matches!(
             &row.target,
             ClientNavigatorTarget::Machine { endpoint_id: target } if target == &endpoint_id
-        ) && row.label == "Build"
+        ) && row.label == "machine=Build"
             && row.stale
     }));
     assert!(!rows.iter().any(|row| match &row.target {
@@ -2201,6 +2197,16 @@ fn navigator_keeps_saved_machine_visible_before_metadata_arrives() {
 #[test]
 fn navigator_machine_selection_opens_its_remembered_view() {
     let (mut state, endpoint_id) = state_with_remote();
+    let remote = state
+        .endpoints
+        .iter_mut()
+        .find(|endpoint| endpoint.endpoint_id == endpoint_id)
+        .expect("saved remote endpoint");
+    let mut empty = snapshot();
+    empty.workspaces.clear();
+    empty.tabs.clear();
+    empty.panes.clear();
+    remote.snapshot = Some(Box::new(empty));
     state.open_navigator_overlay();
     let selected = {
         let ClientShellOverlay::Navigator(navigator) = state.overlay.as_ref().expect("navigator")
@@ -2394,16 +2400,16 @@ fn cached_offline_navigator_and_mobile_targets_are_dimmed_and_disabled() {
             navigator,
             state.config.keybinds.keybinds.tab_display_index_base(),
         );
-        let machine = rows
+        let workspace = rows
             .iter()
             .find(|row| {
                 matches!(
                     &row.target,
-                    ClientNavigatorTarget::Machine { endpoint_id: target } if target == &endpoint_id
+                    ClientNavigatorTarget::Workspace { endpoint_id: target, .. } if target == &endpoint_id
                 )
             })
-            .expect("cached remote machine row");
-        assert!(machine.stale);
+            .expect("cached remote workspace row");
+        assert!(workspace.stale);
         let row = rows
             .iter()
             .find(|row| {

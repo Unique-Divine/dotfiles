@@ -26,6 +26,10 @@ The previous snapshot came from fork commit
 - Codex managed starts and restores pass `--no-daemon` so session hooks use
   the launching pane's environment. The Zsh wrapper covers manual launches
   inside Herdr. The shared daemon can otherwise report another pane's session.
+- Go To and Go to Agent head workspaces with `<id>=<name>`, adding
+  `, machine=<label>` when machines are saved. A machine has its own row only
+  when it has no workspace to show. Pane rows use blank indentation instead of
+  upstream's tree connectors.
 - The local `justfile` omits upstream installer and release-workflow tests,
   whose packaging and CI files are excluded. The manifest-check tests use the
   exact v0.9.3 published Grok manifest saved as a test fixture.

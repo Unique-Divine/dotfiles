@@ -1030,10 +1030,15 @@ fn navigator_renders_every_terminal_in_workspace_sections() {
     };
     let visible = visible_rows(&mut state, 30);
     assert_eq!(visible.len(), 7);
-    for (row, prefix) in visible
-        .iter()
-        .zip([" client", " ├─ ", " ├─ ", " ├─ ", " └─ ", " second", " └─ "])
-    {
+    for (row, prefix) in visible.iter().zip([
+        " ws_1=client",
+        "   ",
+        "   ",
+        "   ",
+        "   ",
+        " ws_2=second",
+        "   ",
+    ]) {
         assert!(
             row.starts_with(prefix),
             "{row:?} should start with {prefix:?}"
@@ -1050,7 +1055,7 @@ fn navigator_renders_every_terminal_in_workspace_sections() {
     ]) {
         assert!(row.contains(label), "{row:?} should contain {label}");
         assert!(!row.contains("/repo"));
-        assert!(!row.contains("──"));
+        assert!(!row.contains('─'));
     }
 
     let Some(ClientShellOverlay::Navigator(navigator)) = state.overlay.as_mut() else {
@@ -1064,8 +1069,8 @@ fn navigator_renders_every_terminal_in_workspace_sections() {
     let visible = visible_rows(&mut state, 11);
     assert_eq!(visible.len(), 2);
     assert!(visible.iter().any(|row| row.contains("editor · shell · 2")));
-    assert!(visible[0].starts_with(" ├─ "));
-    assert!(visible[1].starts_with(" ├─ "));
+    assert!(visible[0].starts_with("   "));
+    assert!(visible[1].starts_with("   "));
 
     // Filtering retains the section and the exact split destination.
     let Some(ClientShellOverlay::Navigator(navigator)) = state.overlay.as_mut() else {
@@ -1075,7 +1080,7 @@ fn navigator_renders_every_terminal_in_workspace_sections() {
     navigator.scroll = 0;
     let visible = visible_rows(&mut state, 30);
     assert_eq!(visible.len(), 2);
-    assert!(visible[1].starts_with(" └─ "));
+    assert!(visible[1].starts_with("   "));
     assert!(visible.iter().any(|row| row.contains("editor · shell · 2")));
     assert!(visible.iter().all(|row| !row.contains("second")));
 }
