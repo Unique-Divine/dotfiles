@@ -99,11 +99,11 @@ const cases: [string, string[], string[]][] = [
   [
     "native workflow",
     [".github/workflows/herdr-native-build.yml"],
-    ["herdr_native"],
+    ["herdr_native", "herdr_test"],
   ],
   [
-    "Zig cache",
-    [".github/actions/herdr-zig-cache/action.yml"],
+    "Herdr cache",
+    [".github/actions/herdr-cache/action.yml"],
     ["herdr_native", "herdr_test"],
   ],
   ["Rust shell helper", ["linux/bash/bashlib.sh", "linux/zsh/ud/shell.sh"], ["bun", "rust"]],
@@ -303,13 +303,19 @@ for (const [file, linux, nonLinux] of [
     expect(reusable.on.workflow_call.inputs.platforms.default).toBe("all")
     expect(reusable.jobs.build.strategy.matrix).toContain("needs.targets.outputs.matrix")
     const select = reusable.jobs.targets.steps.find((step: any) => step.id === "select")
-    async function targets(platforms: string) {
-      const result = await runStep(select.run, { PLATFORMS: platforms })
+    async function targets(platforms: string, event = "push") {
+      const result = await runStep(select.run, {
+        PLATFORMS: platforms,
+        EVENT_NAME: event,
+      })
       expect(result.code).toBe(0)
       const matrix = JSON.parse(result.output.trim().slice("matrix=".length))
       return matrix.include.map((row: { target: string }) => row.target)
     }
     const routine = await targets("linux")
+    expect(await targets("linux", "pull_request")).toEqual(
+      file === "herdr-native-build.yml" ? ["x86_64-unknown-linux-musl"] : routine,
+    )
     expect(routine).toHaveLength(linux)
     expect(routine.every((target: string) => target.includes("-linux-"))).toBe(true)
     const weekly = await targets("non-linux")
@@ -318,6 +324,19 @@ for (const [file, linux, nonLinux] of [
     expect((await targets("all")).sort()).toEqual([...routine, ...weekly].sort())
   })
 }
+
+test("only same-repo PRs may use the verified Herdr profile", async () => {
+  const step = workflow.jobs.changes.steps.find((s: any) => s.id === "runner")
+  expect(step.if).toBe(
+    "github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository",
+  )
+  const profile = "namespace-profile-ud-4cpu-8gbram"
+  for (const value of ["", "namespace-profile-unknown", profile]) {
+    const result = await runStep(step.run, { PROFILE: value })
+    expect(result.code).toBe(0)
+    expect(result.output.trim()).toBe(value === profile ? `profile=${profile}` : "")
+  }
+})
 
 test("the legacy plugin branch selects only affected plugin checks", async () => {
   expect(

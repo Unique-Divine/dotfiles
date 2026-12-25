@@ -357,6 +357,7 @@ test("native release checks prepare all five assets while only tag pushes publis
     "./.github/workflows/herdr-native-build.yml",
   )
   expect(workflow.jobs.build.with).toEqual({
+    profile: "${{ needs.changes.outputs.herdr_runner }}",
     source_sha: "${{ needs.validate.outputs.source_sha }}",
     release_tag: "${{ needs.validate.outputs.tag }}",
     platforms: "${{ needs.changes.outputs.platforms }}",

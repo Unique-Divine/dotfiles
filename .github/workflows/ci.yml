@@ -27,6 +27,7 @@ jobs:
     outputs:
       bun: ${{ steps.decision.outputs.bun }}
       rust: ${{ steps.decision.outputs.rust }}
+      herdr_runner: ${{ steps.runner.outputs.profile }}
       herdr_native: ${{ steps.decision.outputs.herdr_native }}
       herdr_test: ${{ steps.decision.outputs.herdr_test }}
       herdr_tmux: ${{ steps.decision.outputs.herdr_tmux }}
@@ -47,6 +48,15 @@ jobs:
           filters: .github/filters.yml
           # PRs use the PR API; branch pushes compare with the previous commit.
           base: ${{ github.event_name == 'push' && github.event.before || github.event.repository.default_branch }}
+      - name: Select Herdr PR runner
+        id: runner
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+        env:
+          PROFILE: ${{ vars.HERDR_PR_RUNNER }}
+        run: |
+          if [[ "$PROFILE" == namespace-profile-ud-4cpu-8gbram ]]; then
+            echo "profile=$PROFILE" >> "$GITHUB_OUTPUT"
+          fi
       - name: Decide checks and explain selections
         id: decision
         env:
@@ -201,7 +211,10 @@ jobs:
     name: Herdr tests
     needs: changes
     if: needs.changes.outputs.herdr_test == 'true'
-    runs-on: ubuntu-24.04
+    runs-on: >-
+      ${{ needs.changes.outputs.herdr_runner &&
+          format('{0};overrides.cache-tag=dotfiles-{1}-herdr-test', needs.changes.outputs.herdr_runner, github.repository_id) ||
+          'ubuntu-24.04' }}
     defaults:
       run:
         working-directory: herdr
@@ -215,12 +228,10 @@ jobs:
       - uses: vercel-labs/setup-zig@v1.0.2
         with:
           version: 0.16.0
-      - uses: Swatinem/rust-cache@v2
+      - uses: ./.github/actions/herdr-cache
         with:
-          workspaces: herdr
-          key: herdr-test
-      - uses: ./.github/actions/herdr-zig-cache
-        with:
+          profile: ${{ needs.changes.outputs.herdr_runner }}
+          rust-key: herdr-test
           target: x86_64-unknown-linux-gnu
       - uses: taiki-e/install-action@nextest
       # Herdr's own runner (herdr/justfile): it runs each test in its own
@@ -349,6 +360,7 @@ jobs:
     if: needs.changes.outputs.herdr_native == 'true'
     uses: ./.github/workflows/herdr-native-build.yml
     with:
+      profile: ${{ needs.changes.outputs.herdr_runner }}
       source_sha: ${{ needs.validate.outputs.source_sha }}
       release_tag: ${{ needs.validate.outputs.tag }}
       platforms: ${{ needs.changes.outputs.platforms }}
