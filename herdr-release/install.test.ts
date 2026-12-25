@@ -280,6 +280,14 @@ test("prepare CLI records the candidate commit without publishing", async () => 
   const note = Bun.file(new URL(`./notes/${version}.md`, import.meta.url))
   if (await note.exists()) expect(body).toContain((await note.text()).trim())
 })
+test("source install lets Cargo select the Ghostty library", () => {
+  const result = Bun.spawnSync(["just", "--dry-run", "herdr-install-source"])
+  expect(result.exitCode).toBe(0)
+  const recipe = result.stdout.toString() + result.stderr.toString()
+  expect(recipe).toContain("cargo install --path herdr --locked")
+  expect(recipe).not.toMatch(/zig|LIBGHOSTTY_VT_SOURCE/i)
+})
+
 test("just forwards flags", async () => {
   for (const args of [
     [],
@@ -400,11 +408,11 @@ test("native release checks prepare all five assets while only tag pushes publis
       (step: any) => step.uses === "dtolnay/rust-toolchain@stable",
     ).with.toolchain,
   ).toBe("1.96.1")
-  expect(
-    native.jobs.build.steps.find(
-      (step: any) => step.uses === "vercel-labs/setup-zig@v1.0.2",
-    ).with.version,
-  ).toBe("0.16.0")
+  const guard = workflow.jobs.validate.steps.find(
+    (step: any) => step.run === "python3 herdr/scripts/ghostty_inputs.py --check-pin",
+  )
+  expect(guard.if).toBe("needs.changes.outputs.publish == 'true'")
+  expect(workflow.jobs.build.needs).toContain("validate")
   for (const name of ["prepare", "publish"]) {
     const checkout = workflow.jobs[name].steps.find((step: { uses?: string }) =>
       step.uses?.startsWith("actions/checkout@"),

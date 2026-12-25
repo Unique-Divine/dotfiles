@@ -285,9 +285,6 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           toolchain: 1.96.1
-      - uses: vercel-labs/setup-zig@v1.0.2
-        with:
-          version: 0.16.0
       - uses: ./.github/actions/herdr-cache
         with:
           profile: ${{ needs.changes.outputs.herdr_runner }}
@@ -374,6 +371,9 @@ jobs:
         with:
           bun-version: "1.4.3"
       - run: bun install --frozen-lockfile
+      - name: Require current libghostty-vt pin for publication
+        if: needs.changes.outputs.publish == 'true'
+        run: python3 herdr/scripts/ghostty_inputs.py --check-pin
       - name: Validate release candidate and Cargo versions
         id: candidate
         env:

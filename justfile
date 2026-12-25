@@ -156,15 +156,7 @@ herdr-install-source:
     echo "cargo is required to build vendored Herdr" >&2
     exit 1
   fi
-  herdr_zig="${ZIG:-}"
-  if [[ -z "$herdr_zig" ]]; then
-    herdr_zig="$("$HOME/.local/bin/mise" which zig 2>/dev/null || true)"
-  fi
-  if [[ -z "$herdr_zig" ]] || [[ "$("$herdr_zig" version)" != 0.16.0 ]]; then
-    echo "Zig 0.16.0 is required; run just mise-install or set ZIG" >&2
-    exit 1
-  fi
-  ZIG="$herdr_zig" cargo install --path herdr --locked --root "$HOME/.local" --force
+  cargo install --path herdr --locked --root "$HOME/.local" --force
 
 # Run the WSL clipboard bridge from the source workspace.
 clipboard *ARGS:

@@ -51,6 +51,16 @@ const cases: [string, string[], string[]][] = [
     ["herdr/src/integration/assets/herdr-agent-state.ts"],
     ["bun", "herdr_native", "herdr_test"],
   ],
+  [
+    "Ghostty inputs",
+    ["herdr/scripts/ghostty_inputs.py"],
+    ["herdr_native", "herdr_test"],
+  ],
+  [
+    "Ghostty install",
+    ["herdr/scripts/install_libghostty_vt.py"],
+    ["herdr_native", "herdr_test"],
+  ],
   ["native Cargo", ["herdr/Cargo.lock"], ["herdr_native", "herdr_test"]],
   ["native provenance", ["herdr/UPSTREAM.md"], ["herdr_native", "herdr_test"]],
   [
@@ -150,6 +160,7 @@ async function runStep(script: string, env: Record<string, string>, cwd = ".") {
         ...process.env,
         ...env,
         GITHUB_OUTPUT: output,
+        GITHUB_ENV: join(dir, "env"),
         GITHUB_STEP_SUMMARY: summary,
       },
       stdout: "pipe",
@@ -159,6 +170,7 @@ async function runStep(script: string, env: Record<string, string>, cwd = ".") {
       code: result.exitCode,
       stdout: result.stdout.toString(),
       stderr: result.stderr.toString(),
+      environment: await readFile(join(dir, "env"), "utf8").catch(() => ""),
       output: await readFile(output, "utf8").catch(() => ""),
       summary: await readFile(summary, "utf8").catch(() => ""),
     }
@@ -388,44 +400,41 @@ test("only same-repo PRs may use the verified Herdr profile", async () => {
   }
 })
 
-test("a vendored Zig change misses a warm Namespace archive", async () => {
+test("Herdr installs Zig only for a stale Ghostty pin", async () => {
+  const native = Bun.YAML.parse(
+    await Bun.file(".github/workflows/herdr-native-build.yml").text(),
+  ) as any
+  for (const job of [workflow.jobs["herdr-test"], native.jobs.build]) {
+    expect(
+      job.steps.some((s: any) => s.uses === "./.github/actions/herdr-cache"),
+    ).toBe(true)
+    expect(JSON.stringify(job)).not.toMatch(/setup-zig|LIBGHOSTTY_VT_(OPTIMIZE|SIMD)/)
+  }
   const cache = Bun.YAML.parse(
     await Bun.file(".github/actions/herdr-cache/action.yml").text(),
   ) as any
-  const paths = cache.runs.steps.find((s: any) => s.id === "paths")
-  expect(paths.env.SOURCE_HASH).toContain("herdr/vendor/libghostty-vt/**")
-  const root = await mkdtemp(join(tmpdir(), "herdr-cache-"))
-  try {
-    async function archive(source: string) {
+  const steps = cache.runs.steps
+  const check = steps.find((s: any) => s.id === "ghostty")
+  const setup = steps.find((s: any) => s.uses?.includes("setup-zig"))
+  expect(setup.if).toBe("steps.ghostty.outputs.source == 'true'")
+  expect(setup.with.version).toBe("0.16.0")
+  for (const os of ["Linux", "macOS", "Windows"]) {
+    const command = os === "Windows" ? "python" : "python3"
+    for (const status of [0, 1, 2]) {
       const result = await runStep(
-        `zig() { echo 0.16.0; }
-${paths.run}
-source "$GITHUB_ENV"
-${cache.runs.steps.at(-1).run}`,
-        {
-          PROFILE: "namespace-profile-ud-4cpu-8gbram",
-          PROVIDER: "Namespace",
-          GITHUB_ENV: join(root, "env"),
-          GITHUB_WORKSPACE: root,
-          RUNNER_TEMP: root,
-          RUNNER_OS: "Linux",
-          BUILD_TARGET: "x86_64-unknown-linux-musl",
-          SOURCE_HASH: new Bun.CryptoHasher("sha256").update(source).digest("hex"),
-        },
+        `${command}() {
+          [[ "$*" == "herdr/scripts/ghostty_inputs.py --check-pin" ]] || return 99
+          return ${status}
+        }
+        ${check.run}`,
+        { RUNNER_OS: os },
       )
-      expect(result.code, result.stderr).toBe(0)
-      return result
+      expect(result.code, result.stderr).toBe(status === 2 ? 2 : 0)
+      expect(result.output.trim()).toBe(status === 1 ? "source=true" : "")
+      expect(result.environment.trim()).toBe(
+        status === 1 ? "LIBGHOSTTY_VT_SOURCE=1" : "",
+      )
     }
-    const cold = await archive("before")
-    expect(cold.summary).toContain("archive miss")
-    const key = cold.output.match(/^archive_key=(.+)$/m)![1]!
-    const dir = join(root, "herdr/target", key)
-    await mkdir(dir, { recursive: true })
-    await writeFile(join(dir, "libghostty-vt.a"), "fixture")
-    expect((await archive("before")).summary).toContain("archive hit")
-    expect((await archive("after")).summary).toContain("archive miss")
-  } finally {
-    await rm(root, { recursive: true, force: true })
   }
 })
 

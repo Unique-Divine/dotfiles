@@ -63,8 +63,6 @@ jobs:
       run:
         working-directory: herdr
     env:
-      LIBGHOSTTY_VT_OPTIMIZE: ReleaseFast
-      LIBGHOSTTY_VT_SIMD: "true"
       HERDR_BUILD_COMMIT: ${{ inputs.source_sha }}
       HERDR_CMAKE_VERSION: '4.4.3'
       HERDR_NINJA_VERSION: '1.13.2'
@@ -77,17 +75,22 @@ jobs:
         with:
           toolchain: 1.96.1
           targets: ${{ matrix.target }}
-      - uses: vercel-labs/setup-zig@v1.0.2
+      - uses: ./.github/actions/herdr-cache
         with:
-          version: 0.16.0
+          profile: ${{ inputs.profile }}
+          rust-key: herdr-release-${{ matrix.target }}
+          target: ${{ matrix.target }}
       - name: Linux build tools
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y cmake ninja-build musl-tools
+          sudo apt-get install -y musl-tools
+          if [[ "${LIBGHOSTTY_VT_SOURCE:-}" == 1 ]]; then
+            sudo apt-get install -y cmake ninja-build
+          fi
       - name: Check pinned macOS build tools
         id: macos-tools
-        if: runner.os == 'macOS'
+        if: runner.os == 'macOS' && env.LIBGHOSTTY_VT_SOURCE == '1'
         shell: bash
         run: |
           set -euo pipefail
@@ -102,7 +105,7 @@ jobs:
           fi
           echo "install_args=$tools" >> "$GITHUB_OUTPUT"
       - name: Install pinned macOS binaries
-        if: runner.os == 'macOS' && steps.macos-tools.outputs.install_args != ''
+        if: runner.os == 'macOS' && env.LIBGHOSTTY_VT_SOURCE == '1' && steps.macos-tools.outputs.install_args != ''
         uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5
         with:
           version: '2026.11.5'
@@ -112,7 +115,7 @@ jobs:
           cache: false
           export_path: false
       - name: Verify pinned macOS build tools
-        if: runner.os == 'macOS'
+        if: runner.os == 'macOS' && env.LIBGHOSTTY_VT_SOURCE == '1'
         shell: bash
         env:
           INSTALL_ARGS: ${{ steps.macos-tools.outputs.install_args }}
@@ -139,11 +142,6 @@ jobs:
             echo "::error::Expected CMake $HERDR_CMAKE_VERSION and Ninja $HERDR_NINJA_VERSION."
             exit 1
           fi
-      - uses: ./.github/actions/herdr-cache
-        with:
-          profile: ${{ inputs.profile }}
-          rust-key: herdr-release-${{ matrix.target }}
-          target: ${{ matrix.target }}
       - name: Verify source provenance behavior
         if: matrix.target == 'x86_64-unknown-linux-musl'
         run: python3 -m unittest scripts.test_build_provenance
