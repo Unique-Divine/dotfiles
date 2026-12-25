@@ -1781,7 +1781,7 @@ fn navigator_owns_search_mouse_selection_and_stable_target_focus() {
         .as_ref()
         .is_some_and(|cursor| cursor.visible));
 
-    state.handle_input_bytes(b"\x1b");
+    state.handle_input_bytes(b"\t");
     state.handle_input_bytes(b"a");
     state.compose(106, 30).expect("navigator rows");
     let pane_target = {
