@@ -345,12 +345,22 @@ herdr-jiyuu-register:
             (ltrimstr($installs) | test("^[0-9]+[.][0-9]+[.][0-9]+/herdr-jiyuu$")))))
     ' <<<"$existing" >/dev/null; then
       XDG_DATA_HOME="$plugin_data" "$herdr_jiyuu" plugin register
-      # herdr-jiyuu replaced herdr-tmux in 0.4.0. Remove only our old copy.
-      if "${HERDR_BIN_PATH:-herdr}" plugin list \
+      # herdr-jiyuu replaced herdr-tmux in 0.4.0. Remove only a copy that this
+      # recipe registered, after the running session loads the new bindings.
+      old=$("${HERDR_BIN_PATH:-herdr}" plugin list \
         --plugin unique-divine.herdr-tmux --json |
-        jq -e --arg root "${plugin_data%/}/herdr-tmux/plugin" '
-          .result.plugins | any(.plugin_root == $root and .source.kind == "local")
-        ' >/dev/null; then
+        jq -ce '.result.plugins | arrays')
+      if jq -e --arg root "${plugin_data%/}/herdr-tmux/plugin" \
+        --arg installs "$managed_installs" '
+        length == 1 and (.[0]
+          | .plugin_root == $root and .source.kind == "local" and
+            .enabled == true and
+            ([(.actions // [])[], (.panes // [])[] | .command[0]]
+              | unique | length == 1 and (.[0] | type == "string" and
+                startswith($installs) and (ltrimstr($installs)
+                  | test("^[0-9]+[.][0-9]+[.][0-9]+/herdr-tmux$")))))
+      ' <<<"$old" >/dev/null; then
+        "${HERDR_BIN_PATH:-herdr}" server reload-config
         "${HERDR_BIN_PATH:-herdr}" plugin unlink unique-divine.herdr-tmux
       fi
       exit 0

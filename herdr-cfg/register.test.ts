@@ -29,7 +29,7 @@ test("register upgrades only an enabled local mise manifest", async () => {
     for (const [file, script] of [
       [
         herdr,
-        'case "$*" in *unlink*) echo "$*" > "$TEST_UNLINKED";; *herdr-tmux*) cat "$TEST_OLD_LIST";; *) cat "$TEST_PLUGIN_LIST";; esac',
+        'case "$*" in *unlink*|*reload*) echo "$*" >> "$TEST_UNLINKED";; *herdr-tmux*) cat "$TEST_OLD_LIST";; *) cat "$TEST_PLUGIN_LIST";; esac',
       ],
       [
         mise,
@@ -51,15 +51,25 @@ test("register upgrades only an enabled local mise manifest", async () => {
       panes: [{ command: [paneProgram] }],
     })
     const unrelated = join(packageDir, "custom/herdr-jiyuu")
-    const old = (plugin_root: string) => ({
-      plugin_root,
-      source: { kind: "local" },
+    const old = (program: string, paneProgram = program) => ({
+      ...entry(program, paneProgram),
+      plugin_root: join(data, "herdr-tmux/plugin"),
     })
-    const ours = old(join(data, "herdr-tmux/plugin"))
+    const oldBinary = join(packageDir, "0.3.1/herdr-tmux")
+    const ours = old(oldBinary)
+    const cargo = join(home, ".cargo/bin/herdr-tmux")
     const cases: [string, object[], boolean, object?][] = [
       ["fresh install", [], true],
       ["replaces our herdr-tmux", [], true, ours],
-      ["keeps another herdr-tmux", [], true, old(join(home, "plugin"))],
+      [
+        "keeps herdr-tmux from another root",
+        [],
+        true,
+        { ...ours, plugin_root: join(home, "plugin") },
+      ],
+      ["keeps a Cargo herdr-tmux", [], true, old(cargo)],
+      ["keeps a mixed herdr-tmux", [], true, old(oldBinary, cargo)],
+      ["keeps a disabled herdr-tmux", [], true, { ...ours, enabled: false }],
       ["keeps herdr-tmux without a new plugin", [entry(unrelated)], false, ours],
       ["pruned prior install", [entry(previous)], true],
       [
@@ -110,7 +120,7 @@ test("register upgrades only an enabled local mise manifest", async () => {
       )
       expect(await readFile(unlinked, "utf8").catch(() => ""), label).toBe(
         registers && oldPlugin === ours
-          ? "plugin unlink unique-divine.herdr-tmux\n"
+          ? "server reload-config\nplugin unlink unique-divine.herdr-tmux\n"
           : "",
       )
     }
