@@ -13,8 +13,8 @@ package. Both must come from the same commit.
 Releasing version 0.4.0 took three manual steps after its PR merged: push tag
 `herdr-jiyuu/v0.4.0`, wait for workflow `Herdr Jiyuu release`, then run command
 `cargo publish` on a workstation with a saved crates.io login. Each step could be
-forgotten or run from the wrong commit. The saved login was also a long-lived
-credential that could publish any crate the account owns.
+forgotten or run from the wrong commit. The 0.4.0 crate and its GitHub archives
+record different commits, although the plugin source is identical.
 
 Four constraints shape the automation.
 
@@ -29,8 +29,8 @@ Four constraints shape the automation.
   archive with `gh attestation verify --source-ref refs/tags/herdr-jiyuu/vX.Y.Z`.
   A release built from a branch fails that check.
 - **GitHub does not chain workflows by default.** A tag created with
-  `GITHUB_TOKEN` does not start workflows that listen for tag pushes. Events
-  `workflow_dispatch` and `repository_dispatch` are the exceptions.
+  `GITHUB_TOKEN` does not start workflows that listen for tag pushes. The same
+  token can start a workflow through event `workflow_dispatch`.
 
 ## Decision
 
@@ -54,7 +54,7 @@ job tag-jiyuu ............. tag exists? stop
 herdr-jiyuu-release.yml ... build 4 targets -> attest -> GitHub release
   |  published
   v
-job crate ................. on crates.io? stop
+job crate ................. on crates.io from this commit? stop
                             missing? OIDC token -> cargo publish
 ```
 
@@ -115,22 +115,23 @@ The default token stays read-only. Each job that needs more asks for it.
 - **Start the release with event `workflow_run`.** crates.io rejects Trusted
   Publishing tokens from `workflow_run` and `pull_request_target`.
 - **Store a crates.io token as a repository secret.** This is less setup than
-  Trusted Publishing, but the token is long-lived and usable outside CI if it
-  leaks.
+  Trusted Publishing, but the repository would hold a credential that works
+  outside this workflow if it leaks.
 
 ## Consequences
 
 A release needs one reviewed PR and no workstation login. The tag, the archives,
-and the crate share a commit. Changes to the crate that keep the version release
-nothing, so several PRs can merge before a version goes out.
+and the crate share a commit. Once a version has a tag, further merges with that
+version release nothing, so several PRs can merge before the next version.
 
 Merging a version change publishes it. Reviewers must treat a changed
 `package.version` as approval to publish permanently. Anyone who can push to
 `main` can therefore release the crate.
 
-crates.io trusts repository `Unique-Divine/dotfiles` and workflow filename
-`herdr-jiyuu-release.yml`. Renaming either one stops crate publishing until an
-owner updates the crate's settings. Trusted Publishing also requires an existing
+An owner must first register the workflow as a trusted publisher in the crate's
+settings: repository `Unique-Divine/dotfiles` and workflow filename
+`herdr-jiyuu-release.yml`. Renaming either one stops crate publishing until the
+registration is updated. Trusted Publishing also requires an existing
 crate, so the first version of any new crate is published by hand.
 
 Each stage can be retried without publishing twice.
@@ -140,10 +141,13 @@ Each stage can be retried without publishing twice.
 - **The tag exists, but the release did not start:** later pushes find the tag and
   stop. Start the release by hand with
   `gh workflow run herdr-jiyuu-release.yml --ref herdr-jiyuu/vX.Y.Z`.
-- **A build or the GitHub release fails:** rerun the failed jobs. The draft
-  release resumes only when its contents match the build.
-- **The crate job fails:** rerun that job. It stops if crates.io already has the
-  version.
+- **A build or the GitHub release fails:** rerun the failed jobs. A draft or
+  public release is accepted only when its source commit and archive digests
+  match the build.
+- **The crate job fails:** rerun that job. If crates.io already has the version,
+  the job passes only when that package was built from the same commit.
+- **The run is too old to rerun:** GitHub allows reruns for 30 days. After that,
+  raise the version, because rebuilt archives can have different digests.
 - **The tagged source is wrong:** raise the version and merge again. Do not move
   the tag.
 

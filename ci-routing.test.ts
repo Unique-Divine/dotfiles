@@ -659,6 +659,72 @@ test("a passing main push tags and releases only a new herdr-jiyuu version", asy
   }
 })
 
+test("a Herdr Jiyuu release retry accepts only output from the same commit", async () => {
+  const release = Bun.YAML.parse(
+    await Bun.file(".github/workflows/herdr-jiyuu-release.yml").text(),
+  ) as any
+  const publish = release.jobs.publish.steps.at(-1).run
+  const registry = release.jobs.crate.steps.find((step: any) => step.id === "registry").run
+  const dir = await mkdtemp(join(tmpdir(), "jiyuu-retry-"))
+  const log = join(dir, "log")
+  const sh = (script: string) => Bun.spawnSync(["bash", "-ec", script], { cwd: dir })
+  try {
+    sh(`mkdir assets herdr-jiyuu-9.9.9
+      echo '{"git":{"sha1":"abc"}}' > herdr-jiyuu-9.9.9/.cargo_vcs_info.json
+      tar -czf crate herdr-jiyuu-9.9.9
+      cd assets; echo one > a.tar.gz; sha256sum a.tar.gz > SHA256SUMS`)
+    const stubs = {
+      git: 'printf "abc\\t%s\\n" "$4"',
+      curl: 'while [ "$1" != -o ]; do shift; done; cp "$CRATE" "$2"; printf "%s" "$STATUS"',
+      gh: 'case "$*" in *PATCH*) echo patch >> "$LOG";; *slurp*) echo "[[$RELEASE]]";; *) echo "$RELEASE";; esac',
+    }
+    for (const [name, script] of Object.entries(stubs)) {
+      await writeFile(join(dir, name), `#!/bin/sh\n${script}\n`, { mode: 0o755 })
+    }
+    const env = {
+      PATH: `${dir}:${process.env.PATH}`,
+      LC_ALL: "C",
+      LOG: log,
+      CRATE: join(dir, "crate"),
+      GH_REPO: "o/r",
+      RELEASE_TAG: "herdr-jiyuu/v9.9.9",
+      GITHUB_REF_NAME: "herdr-jiyuu/v9.9.9",
+      SOURCE_SHA: "abc",
+    }
+    const crate = async (STATUS: string, SOURCE_SHA = "abc") => {
+      const { code, output } = await runStep(registry, { ...env, STATUS, SOURCE_SHA })
+      return [code, output]
+    }
+    expect(await crate("404")).toEqual([0, ""])
+    expect(await crate("200")).toEqual([0, "published=true\n"])
+    expect(await crate("200", "def")).toEqual([1, ""])
+    expect(await crate("503")).toEqual([1, ""])
+
+    const digest = (file: string) =>
+      sh(`sha256sum assets/${file}`).stdout.toString().split(" ")[0]
+    const github = async (draft: boolean, archive = digest("a.tar.gz")) => {
+      await writeFile(log, "")
+      const RELEASE = JSON.stringify({
+        id: 1,
+        draft,
+        tag_name: env.RELEASE_TAG,
+        body: "Built from [dotfiles commit abc](https://github.com/o/r/commit/abc).",
+        assets: [
+          { name: "a.tar.gz", digest: `sha256:${archive}` },
+          { name: "SHA256SUMS", digest: `sha256:${digest("SHA256SUMS")}` },
+        ],
+      })
+      const { code } = await runStep(publish, { ...env, RELEASE }, join(dir, "assets"))
+      return [code, await readFile(log, "utf8")]
+    }
+    expect(await github(true)).toEqual([0, "patch\n"])
+    expect(await github(false)).toEqual([0, ""])
+    expect(await github(false, "other")).toEqual([1, ""])
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
+})
+
 test("macOS build setup installs only missing or mismatched pinned tools", async () => {
   const native = Bun.YAML.parse(
     await Bun.file(".github/workflows/herdr-native-build.yml").text(),
