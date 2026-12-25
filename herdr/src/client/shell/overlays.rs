@@ -1081,7 +1081,7 @@ fn render_navigator_overlay(
         } else if n.agents_only {
             " :q close · enter open · 0-9 ready · ↑↓/j/k rows · gg/G top/bottom · ←→ workspace · / search · a/b/w/i/d filter"
         } else {
-            " :q close · enter open · ↑↓/j/k rows · ←→ workspace · / search · a/b/w/i/d filter"
+            " :q close · enter open · ↑↓/j/k rows · gg/G top/bottom · ←→ workspace · / search · a/b/w/i/d filter"
         },
         Style::default().fg(p.overlay0).bg(p.panel_bg),
     );

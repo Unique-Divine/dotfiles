@@ -116,7 +116,7 @@ fn agent_navigator_numbers_only_ready_noncurrent_rows_without_reordering() {
 }
 
 #[test]
-fn agent_navigator_vim_jumps_respect_search_and_overlay_scope() {
+fn navigator_vim_jumps_work_in_both_scopes_and_respect_search() {
     let mut state = state_with_agents(&[Some(AgentStatus::Idle); 3]);
     let selected_pane = |state: &ClientShellState| {
         let Some(ClientShellOverlay::Navigator(navigator)) = state.overlay.as_ref() else {
@@ -152,6 +152,10 @@ fn agent_navigator_vim_jumps_respect_search_and_overlay_scope() {
 
     state.open_navigator_overlay();
     state.handle_input_bytes(shifted_g);
+    assert_eq!(selected_pane(&state), "pane_2");
+    state.handle_input_bytes(b"g");
+    assert_eq!(selected_pane(&state), "pane_2");
+    state.handle_input_bytes(b"g");
     assert_eq!(selected_pane(&state), "pane_0");
     // A bare G byte decodes with Shift. CSI-u can send uppercase G unmodified.
     state.handle_input_bytes(b"\x1b[71u");

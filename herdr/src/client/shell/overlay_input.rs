@@ -709,7 +709,6 @@ impl ClientShellState {
         }
         if let Some(ClientShellOverlay::Navigator(navigator)) = self.overlay.as_mut() {
             let (code, modifiers) = crate::config::normalize_key_combo((key.code, key.modifiers));
-            let agents_only = navigator.agents_only;
             let search_focused = navigator.search_focused;
             let pending_colon = std::mem::take(&mut navigator.pending_colon);
             if !search_focused {
@@ -727,10 +726,7 @@ impl ClientShellState {
                     return;
                 }
             }
-            let is_g = agents_only
-                && !search_focused
-                && code == KeyCode::Char('g')
-                && modifiers.is_empty();
+            let is_g = !search_focused && code == KeyCode::Char('g') && modifiers.is_empty();
             let jump_to_first = is_g && navigator.pending_g;
             navigator.pending_g = is_g && !jump_to_first;
             if navigator.pending_g {
@@ -809,11 +805,10 @@ impl ClientShellState {
                 return;
             }
             if matches!(code, KeyCode::End | KeyCode::Char('G')) && modifiers.is_empty()
-                || agents_only
-                    && crate::config::terminal_key_matches_combo(
-                        key,
-                        (KeyCode::Char('g'), KeyModifiers::SHIFT),
-                    )
+                || crate::config::terminal_key_matches_combo(
+                    key,
+                    (KeyCode::Char('g'), KeyModifiers::SHIFT),
+                )
             {
                 let last = self.overlay.as_ref().and_then(|overlay| match overlay {
                     ClientShellOverlay::Navigator(navigator) => render::client_navigator_rows(
