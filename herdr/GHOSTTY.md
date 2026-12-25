@@ -13,13 +13,19 @@ CARGO_NET_OFFLINE=true cargo test --locked
 For an offline build, prefetch both the library and Rust dependencies with
 `just install-libghostty-vt` and `cargo fetch --locked`. Set
 `CARGO_NET_OFFLINE=true` so both Cargo and the downloader see the setting.
-Cargo does not pass its standalone `--offline` flag to build scripts.
+Cargo does not export `--offline` or `--frozen` to build scripts. The installer
+recognizes those flags on Linux when it can read Cargo's arguments in
+`/proc`. Use the environment variable for wrappers, other platforms or
+Cargo config settings. To check the cache alone, run
+`just install-libghostty-vt --offline`. Zig manages its own source downloads.
 
 The [pin](vendor/libghostty-vt.release.json) records the source revision,
 patched input fingerprint, build settings and SHA-256 for each target.
 The installer checks the archive against that target's digest. The user
 cache stores each version and target separately. On Linux the default path
-is `~/.cache/herdr/libghostty-vt/VERSION/TARGET/`.
+is `~/.cache/herdr/libghostty-vt/VERSION/TARGET/`. macOS uses
+`~/Library/Caches` and Windows uses `%LOCALAPPDATA%\Cache` as the cache root.
+For a cross build, prefetch with `just install-libghostty-vt --target TRIPLE`.
 
 ## Build From Source
 
@@ -30,7 +36,7 @@ just build-libghostty-vt                 # Standalone vendored build
 LIBGHOSTTY_VT_SOURCE=1 cargo build       # Build and link in Cargo's OUT_DIR
 ```
 
-Cargo builds from source when the vendor tree or local patches change, or
+Cargo builds from source when the vendor tree, patches or Zig recipe change, or
 when the release lacks a supported cross target. Set `ZIG` to select the
 compiler. Explicit `LIBGHOSTTY_VT_OPTIMIZE`, `LIBGHOSTTY_VT_SIMD`,
 `LIBGHOSTTY_VT_ZIG_SYSTEM_DIR` and `LIBGHOSTTY_VT_WINDOWS_LIBC` overrides
@@ -63,10 +69,14 @@ also select source builds. Unset overrides to resume using the pin.
 
 5. Check the run's commit, seven builds and publication result. Create a
    pin PR from that revision. Download the generated manifest and compare
-   the target hashes with the release checksums and provenance.
+   the target hashes with the release checksums and provenance. Confirm
+   `provenance.json` names the reviewed commit. From the repository root,
+   run `gh release download "libghostty-vt/$version" -D "$tmp"` with
+   `tmp=$(mktemp -d)`, then `(cd "$tmp" && sha256sum -c SHA256SUMS)`.
+   Back inside `herdr/`, install the verified pin.
 
    ```sh
-   gh release download "libghostty-vt/$version" -p libghostty-vt.release.json -D vendor --clobber
+   cp "$tmp/libghostty-vt.release.json" vendor/
    python3 scripts/ghostty_inputs.py --check-pin
    just install-libghostty-vt --force
    just test

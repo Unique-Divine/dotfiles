@@ -140,13 +140,14 @@ just check              # formatting check + cargo nextest + maintenance script 
 
 Run `just check` before committing unless Can explicitly accepts narrower validation. Do not bypass failing checks; fix the failure or explain exactly why a narrower check is enough.
 
-Windows MSVC cross-compilation from Unix requires SDK/CRT headers and libraries.
+Windows lint on Unix uses the pinned MSVC archive. Cross-compiling Ghostty
+from source requires SDK/CRT headers and libraries.
 Install `xwin` with `cargo install xwin --locked`, then run
 `just setup-windows-cross` once and accept Microsoft's SDK license when prompted.
 This downloads the SDK directly from Microsoft; no Windows machine is required.
 The SDK and Zig libc configuration live at `~/.local/share/herdr/windows-cross/`,
 shared by worktrees. `just windows-lint` and the Windows stage of `just check`
-use this configuration automatically. To use another SDK, set
+use this configuration for source builds. To use another SDK, set
 `LIBGHOSTTY_VT_WINDOWS_LIBC` to its Zig libc configuration file.
 Setup accepts `--accept-license` for explicit noninteractive license acceptance;
 normal checks never download the SDK. Native Windows builds auto-detect their

@@ -120,7 +120,8 @@ just ci
 The checks must pass. Make sure the tests exercise the reported failure and would fail without the fix.
 
 Maintainers also run `just check`, which includes Windows cross-compilation on
-Linux/macOS. Set up that target once:
+Linux/macOS. The [pinned archive](GHOSTTY.md) covers ordinary Windows lint.
+To compile Ghostty itself for Windows, set up the SDK once.
 
 ```bash
 cargo install xwin --locked
@@ -131,7 +132,7 @@ just setup-windows-cross
 acceptance. No Windows machine is needed. For noninteractive setup, pass
 `just setup-windows-cross --accept-license` only after accepting that license.
 The SDK is stored in `~/.local/share/herdr/windows-cross/` and reused across
-worktrees; subsequent `just check` and `just windows-lint` runs use it automatically.
+worktrees. Windows lint uses it when compiling Ghostty from source.
 An existing SDK can be selected with `LIBGHOSTTY_VT_WINDOWS_LIBC`, pointing to its
 Zig libc configuration file. Ordinary native Linux/macOS builds do not need this
 setup. Native Windows builds use the SDK installed with Visual Studio Build Tools.
