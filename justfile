@@ -360,8 +360,10 @@ herdr-jiyuu-register:
                 startswith($installs) and (ltrimstr($installs)
                   | test("^[0-9]+[.][0-9]+[.][0-9]+/herdr-tmux$")))))
       ' <<<"$old" >/dev/null; then
-        "${HERDR_BIN_PATH:-herdr}" server reload-config
-        "${HERDR_BIN_PATH:-herdr}" plugin unlink unique-divine.herdr-tmux
+        # Both commands need a running server. Without one, the next run retries.
+        if "${HERDR_BIN_PATH:-herdr}" server reload-config; then
+          "${HERDR_BIN_PATH:-herdr}" plugin unlink unique-divine.herdr-tmux
+        fi
       fi
       exit 0
     fi
