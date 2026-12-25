@@ -1,0 +1,57 @@
+{
+  "discovery": "\nherdr-remote-output-ready:1\n/fixture/bin/herdr\n",
+  "ping": {
+    "request": {
+      "id": "api-client:status",
+      "method": "ping",
+      "params": {}
+    },
+    "response": {
+      "id": "api-client:status",
+      "result": {
+        "type": "pong",
+        "version": "0.9.11",
+        "protocol": 22,
+        "capabilities": {
+          "live_handoff": true,
+          "detached_server_daemon": false,
+          "endpoint_protocol_generation": 1,
+          "surface_interest": true,
+          "health_check": true,
+          "ssh_agent_registration": true,
+          "agent_prompt_guard": true
+        }
+      }
+    }
+  },
+  "agent.list": {
+    "request": {
+      "id": "cli:agent:list",
+      "method": "agent.list",
+      "params": {}
+    },
+    "response": {
+      "id": "cli:agent:list",
+      "result": {
+        "type": "agent_list",
+        "agents": []
+      }
+    }
+  },
+  "pane.get": {
+    "request": {
+      "id": "cli:pane:get",
+      "method": "pane.get",
+      "params": {
+        "pane_id": "w99:p99"
+      }
+    },
+    "response": {
+      "id": "cli:pane:get",
+      "error": {
+        "code": "pane_not_found",
+        "message": "pane w99:p99 not found"
+      }
+    }
+  }
+}

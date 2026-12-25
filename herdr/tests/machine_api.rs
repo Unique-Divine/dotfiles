@@ -18,11 +18,26 @@ for arg do
     last=$arg
     printf '%s\n' "$arg" >> "$TEST_ROOT/ssh-args"
 done
+PATH="$TEST_ROOT/remote bin"
 case "$last" in
     '/bin/sh -c '*)
         if [ "$TEST_MODE" = offline ]; then echo 'test remote connection failed' >&2; exit 255; fi
         printf 'login banner\n'
-        PATH="$TEST_ROOT/remote bin:/usr/bin:/bin" exec /bin/sh -c "$last" ;;
+        if [ "$TEST_MODE" = replay ]; then
+            case "$last" in
+                *'command -v herdr'*) printf '%s' "$DISCOVERY" ;;
+                *'/fixture/bin/herdr '*)
+                    IFS= read -r request || exit 2
+                    if [ -f "$TEST_ROOT/requests" ]; then reply=$REPLY; else reply=$PONG; fi
+                    printf '%s\n' "$request" >> "$TEST_ROOT/requests"
+                    printf '\nherdr-remote-output-ready:1\n%s\n' "$reply" ;;
+                *) exit 2 ;;
+            esac
+            exit 0
+        fi
+        # Only HOME-relative emit calls belong to this fake machine.
+        last=$(printf '%s\n' "$last" | sed 's|^[[:space:]]*emit "/.*|:|') || exit 2
+        exec /bin/sh -c "$last" ;;
     '/bin/sh -s')
         script=$(cat)
         printf 'login banner\nherdr-remote-output-ready:1\n'
@@ -64,6 +79,13 @@ impl Harness {
         fs::set_permissions(root.join("bin/ssh"), fs::Permissions::from_mode(0o700)).unwrap();
         std::os::unix::fs::symlink(env!("CARGO_BIN_EXE_herdr"), root.join("remote herdr")).unwrap();
         fs::create_dir_all(root.join("remote bin")).unwrap();
+        for tool in ["cat", "sed", "uname"] {
+            std::os::unix::fs::symlink(
+                PathBuf::from("/usr/bin").join(tool),
+                root.join("remote bin").join(tool),
+            )
+            .unwrap();
+        }
         let remote_wrapper = root.join("remote bin/herdr");
         fs::write(
             &remote_wrapper,
@@ -103,14 +125,29 @@ exec "$TEST_REMOTE_HERDR" "$@"
         }
     }
 
+    fn plant_decoy(&self) {
+        let decoy = self.root.join("bin/herdr");
+        fs::write(
+            &decoy,
+            r#"#!/bin/sh
+echo called >> "$TEST_ROOT/decoy-calls"
+if [ "$3" = remote-api-bridge ] && [ "$4" = --check ]; then
+    echo herdr-api-bridge-v1
+    exit 0
+fi
+echo 'installed decoy ran' >&2
+exit 1
+"#,
+        )
+        .unwrap();
+        fs::set_permissions(decoy, fs::Permissions::from_mode(0o700)).unwrap();
+    }
+
     fn command(&self, args: &[&str]) -> Command {
         let mut command = Command::new(env!("CARGO_BIN_EXE_herdr"));
         command
             .args(args)
-            .env(
-                "PATH",
-                format!("{}:/usr/bin:/bin", self.root.join("bin").display()),
-            )
+            .env("PATH", self.root.join("bin"))
             .env("HOME", &self.root)
             .env("XDG_CONFIG_HOME", self.root.join("config"))
             .env("XDG_STATE_HOME", self.root.join("state"))
@@ -346,8 +383,40 @@ fn machine_api_reuses_discovery_across_commands_without_rewriting_profiles() {
 }
 
 #[test]
+fn machine_api_ignores_installed_binaries() {
+    let harness = Harness::new();
+    harness.plant_decoy();
+    // Simulate absolute candidates even on hosts without an installation.
+    let probe = format!(
+        r#"/bin/sh -c '
+emit() {{ "$TEST_ROOT/bin/herdr"; }}
+emit "/usr/local/bin/herdr"
+emit "{}/bin/herdr"
+'"#,
+        harness.root.display()
+    );
+    let status = Command::new(harness.root.join("bin/ssh"))
+        .arg(probe)
+        .env("TEST_ROOT", &harness.root)
+        .status()
+        .unwrap();
+    assert!(status.success());
+    fs::remove_file(harness.root.join("remote bin/herdr")).unwrap();
+    let output = harness
+        .command(&["--machine", "mac", "agent", "list"])
+        .output()
+        .unwrap();
+    assert!(!harness.root.join("decoy-calls").exists());
+    assert!(!output.status.success());
+    let error = String::from_utf8_lossy(&output.stderr);
+    assert!(error.contains("update Herdr"), "{error}");
+    harness.assert_local_untouched();
+}
+
+#[test]
 fn machine_api_recovers_a_stale_path_before_sending_a_mutation() {
     let harness = Harness::new();
+    harness.plant_decoy();
     harness.warm_metadata();
     fs::remove_file(harness.root.join("remote bin/herdr")).unwrap();
     fs::create_dir_all(harness.root.join(".local/bin")).unwrap();
@@ -364,6 +433,7 @@ fn machine_api_recovers_a_stale_path_before_sending_a_mutation() {
             .output()
             .unwrap(),
     );
+    assert!(!harness.root.join("decoy-calls").exists());
     assert_eq!(server.join().unwrap()["method"], "pane.close");
     assert_eq!(
         harness.ssh_calls() - before,
@@ -651,4 +721,49 @@ fn machine_api_protocol_mismatch_never_sends_the_mutation() {
     assert!(error.contains("machine 'mac'"), "{error}");
     assert!(!error.contains("HERDR_SOCKET_PATH="), "{error}");
     harness.assert_local_untouched();
+}
+
+#[test]
+fn machine_api_replays_recorded_ssh_exchange() {
+    let exchange: Value =
+        serde_json::from_str(include_str!("fixtures/machine_api/exchange.json")).unwrap();
+    for (method, args, code) in [
+        ("agent.list", &["agent", "list"][..], 0),
+        ("pane.get", &["pane", "get", "w99:p99"][..], 1),
+    ] {
+        let harness = Harness::new();
+        let mut command = harness.command(&["--machine", "mac"]);
+        let output = command
+            .args(args)
+            .env("TEST_MODE", "replay")
+            .env("DISCOVERY", exchange["discovery"].as_str().unwrap())
+            .env("PONG", exchange["ping"]["response"].to_string())
+            .env("REPLY", exchange[method]["response"].to_string())
+            .output()
+            .unwrap();
+        assert_eq!(output.status.code(), Some(code), "{output:?}");
+        let requests = fs::read_to_string(harness.root.join("requests")).unwrap();
+        let requests: Vec<Value> = requests
+            .lines()
+            .map(|s| serde_json::from_str(s).unwrap())
+            .collect();
+        assert_eq!(
+            requests,
+            [
+                exchange["ping"]["request"].clone(),
+                exchange[method]["request"].clone()
+            ]
+        );
+        let reply = if code == 0 {
+            output.stdout
+        } else {
+            output.stderr
+        };
+        assert_eq!(
+            serde_json::from_slice::<Value>(&reply).unwrap(),
+            exchange[method]["response"]
+        );
+        assert_eq!(harness.ssh_calls(), 4);
+        harness.assert_local_untouched();
+    }
 }
