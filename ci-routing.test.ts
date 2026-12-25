@@ -83,17 +83,17 @@ const cases: [string, string[], string[]][] = [
     ["herdr/.cargo/config.toml"],
     ["herdr_native", "herdr_test"],
   ],
-  ["plugin source", ["herdr-tmux/src/main.rs"], ["herdr_tmux"]],
-  ["plugin metadata", ["herdr-tmux/herdr-plugin.toml"], ["herdr_tmux"]],
+  ["plugin source", ["herdr-jiyuu/src/main.rs"], ["herdr_jiyuu", "nvim"]],
+  ["plugin metadata", ["herdr-jiyuu/herdr-plugin.toml"], ["herdr_jiyuu"]],
   [
     "plugin packaging workflow",
-    [".github/workflows/herdr-tmux-package.yml"],
-    ["bun", "herdr_tmux"],
+    [".github/workflows/herdr-jiyuu-package.yml"],
+    ["bun", "herdr_jiyuu"],
   ],
   [
     "plugin release workflow",
-    [".github/workflows/herdr-tmux-release.yml"],
-    ["bun", "herdr_tmux"],
+    [".github/workflows/herdr-jiyuu-release.yml"],
+    ["bun", "herdr_jiyuu"],
   ],
   [
     "native workflow",
@@ -204,7 +204,7 @@ const off = {
   rust: "false",
   herdr_native: "false",
   herdr_test: "false",
-  herdr_tmux: "false",
+  herdr_jiyuu: "false",
   windows_verify: "false",
   validate: "false",
   publish: "false",
@@ -304,8 +304,8 @@ test("filter edits select changed rules plus real path matches", async () => {
     expect(await run(["herdr/src/main.rs"])).toEqual({
       ...off, bun: "true", herdr_native: "true", herdr_test: "true", validate: "true",
     })
-    await writeFile(base, JSON.stringify({ ...filters, herdr_tmux: [] }))
-    expect(await run()).toEqual({ ...off, herdr_tmux: "true" })
+    await writeFile(base, JSON.stringify({ ...filters, herdr_jiyuu: [] }))
+    expect(await run()).toEqual({ ...off, herdr_jiyuu: "true" })
   } finally {
     await rm(temp, { recursive: true, force: true })
   }
@@ -319,7 +319,7 @@ test("shared CI inputs stay Linux-only on pull requests and main pushes", async 
     expect(await decide(event, ref, affected([".github/workflows/ci.yml"]))).toMatchObject({
       platforms: "linux",
       herdr_native: "true",
-      herdr_tmux: "true",
+      herdr_jiyuu: "true",
       windows_verify: "false",
       nvim: "true",
       prepare: "false",
@@ -332,7 +332,7 @@ test("scheduled and manual weekly runs select macOS and Windows without publishi
     ...off,
     platforms: "non-linux",
     herdr_native: "true",
-    herdr_tmux: "true",
+    herdr_jiyuu: "true",
     validate: "true",
     windows_verify: "true",
   }
@@ -344,7 +344,7 @@ test("scheduled and manual weekly runs select macOS and Windows without publishi
 
 for (const [file, linux, nonLinux] of [
   ["herdr-native-build.yml", 2, 3],
-  ["herdr-tmux-package.yml", 2, 2],
+  ["herdr-jiyuu-package.yml", 2, 2],
 ] as const) {
   test(`${file} builds the selected targets and releases retain the full set`, async () => {
     const reusable = Bun.YAML.parse(
@@ -431,9 +431,9 @@ ${cache.runs.steps.at(-1).run}`,
 
 test("the legacy plugin branch selects only affected plugin checks", async () => {
   expect(
-    await decide("push", "refs/heads/ud/herdr-tmux", Object.keys(filters)),
-  ).toEqual({ ...off, herdr_tmux: "true" })
-  expect(await decide("push", "refs/heads/ud/herdr-tmux", ["bun"])).toEqual(off)
+    await decide("push", "refs/heads/ud/herdr-jiyuu", Object.keys(filters)),
+  ).toEqual({ ...off, herdr_jiyuu: "true" })
+  expect(await decide("push", "refs/heads/ud/herdr-jiyuu", ["bun"])).toEqual(off)
 })
 
 const selectors: Record<string, keyof typeof off> = {
@@ -442,8 +442,8 @@ const selectors: Record<string, keyof typeof off> = {
   "rust-test": "rust",
   clippy: "rust",
   "herdr-test": "herdr_test",
-  tmux: "herdr_tmux",
-  "tmux-release-build": "herdr_tmux",
+  jiyuu: "herdr_jiyuu",
+  "jiyuu-release-build": "herdr_jiyuu",
   "windows-setup": "windows_verify",
   validate: "validate",
   build: "herdr_native",
@@ -486,8 +486,8 @@ for (const [job, status, selected] of [
   ["changes", "failure", off],
   ["changes", "cancelled", off],
   ["bun", "failure", { ...off, bun: "true" }],
-  ["tmux-release-build", "failure", { ...off, herdr_tmux: "true" }],
-  ["tmux-release-build", "skipped", { ...off, herdr_tmux: "true" }],
+  ["jiyuu-release-build", "failure", { ...off, herdr_jiyuu: "true" }],
+  ["jiyuu-release-build", "skipped", { ...off, herdr_jiyuu: "true" }],
   ["windows-setup", "failure", { ...off, windows_verify: "true" }],
   ["windows-setup", "skipped", { ...off, windows_verify: "true" }],
   ["build", "cancelled", { ...off, herdr_native: "true" }],
@@ -522,7 +522,7 @@ test("only Ghostty source verification runs separately from the PR graph", async
   expect(dependency.on.pull_request.paths).toContain("herdr/crates/ghostty-vt/source.rs")
   expect(dependency.on.pull_request.paths).not.toContain("herdr/**")
   expect(dependency.jobs.publish.if).toContain("github.event_name == 'workflow_dispatch'")
-  expect(workflow.on.push.branches).toEqual(["main", "ud/herdr-tmux"])
+  expect(workflow.on.push.branches).toEqual(["main", "ud/herdr-jiyuu"])
   expect(workflow.on.push.tags).toEqual(["herdr-ud/*"])
   expect(workflow.on.schedule).toEqual([{ cron: "23 2 * * 0" }])
   expect(workflow.on.workflow_dispatch.inputs.suite.options).toEqual(["full", "weekly"])
@@ -557,17 +557,17 @@ test("only Ghostty source verification runs separately from the PR graph", async
   expect(workflow.jobs.prepare.if).toBe("needs.changes.outputs.prepare == 'true'")
 })
 
-test("tmux package and native Herdr artifacts stay separate in shared CI", async () => {
-  const packageFile = ".github/workflows/herdr-tmux-package.yml"
-  const releaseFile = ".github/workflows/herdr-tmux-release.yml"
+test("Herdr Jiyuu package and native Herdr artifacts stay separate in shared CI", async () => {
+  const packageFile = ".github/workflows/herdr-jiyuu-package.yml"
+  const releaseFile = ".github/workflows/herdr-jiyuu-release.yml"
   const [packaging, release] = await Promise.all(
     [packageFile, releaseFile].map(
       async (file) => Bun.YAML.parse(await Bun.file(file).text()) as any,
     ),
   )
-  expect(workflow.jobs["tmux-release-build"].uses).toBe(`./${packageFile}`)
+  expect(workflow.jobs["jiyuu-release-build"].uses).toBe(`./${packageFile}`)
   expect(release.jobs.package.uses).toBe(`./${packageFile}`)
-  expect(release.on.push.tags).toEqual(["herdr-tmux/v*"])
+  expect(release.on.push.tags).toEqual(["herdr-jiyuu/v*"])
   expect(packaging.permissions).toEqual({ contents: "read" })
   expect(packaging.jobs.bundle.if).toBe("inputs.platforms == 'all'")
   const nativeDownload = workflow.jobs.prepare.steps.find(

@@ -1,17 +1,17 @@
-name: Herdr tmux release
+name: Herdr Jiyuu release
 on:
   push:
-    tags: ["herdr-tmux/v*"]
+    tags: ["herdr-jiyuu/v*"]
 permissions:
   contents: read
 concurrency:
-  group: herdr-tmux-release-${{ github.ref }}
+  group: herdr-jiyuu-release-${{ github.ref }}
 jobs:
   package:
-    uses: ./.github/workflows/herdr-tmux-package.yml
+    uses: ./.github/workflows/herdr-jiyuu-package.yml
   publish:
     name: Publish verified GitHub release
-    if: github.repository == 'Unique-Divine/dotfiles' && github.event_name == 'push' && startsWith(github.ref, 'refs/tags/herdr-tmux/v')
+    if: github.repository == 'Unique-Divine/dotfiles' && github.event_name == 'push' && startsWith(github.ref, 'refs/tags/herdr-jiyuu/v')
     needs: package
     runs-on: ubuntu-24.04
     permissions:
@@ -26,7 +26,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
-          name: tmux-plugin-release-bundle
+          name: jiyuu-plugin-release-bundle
           path: release-assets
       - name: Attest release archives
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4
@@ -73,7 +73,7 @@ jobs:
             printf '%s\n' "$notes" > "$RUNNER_TEMP/release-notes.md"
             verify_live_tag
             gh release create "$RELEASE_TAG" --verify-tag --draft --latest=false \
-              --title "herdr-tmux ${RELEASE_TAG#herdr-tmux/v}" --notes-file "$RUNNER_TEMP/release-notes.md" \
+              --title "herdr-jiyuu ${RELEASE_TAG#herdr-jiyuu/v}" --notes-file "$RUNNER_TEMP/release-notes.md" \
               ./*.tar.gz SHA256SUMS
             release="$(find_release)"
           fi
