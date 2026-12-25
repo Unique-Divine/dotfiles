@@ -566,12 +566,12 @@ test("only Ghostty source verification runs separately from the PR graph", async
   expect(workflow.jobs.result.if).toBe("always()")
   expect(workflow.jobs.result.needs.toSorted()).toEqual(
     Object.keys(workflow.jobs)
-      .filter((job) => job !== "result")
+      .filter((job) => !["result", "tag-jiyuu"].includes(job))
       .toSorted(),
   )
   expect(Object.keys(selectors).toSorted()).toEqual(
     Object.keys(workflow.jobs)
-      .filter((job) => !["changes", "result"].includes(job))
+      .filter((job) => !["changes", "result", "tag-jiyuu"].includes(job))
       .toSorted(),
   )
   for (const [job, component] of Object.entries(selectors)) {
@@ -595,6 +595,9 @@ test("Herdr Jiyuu package and native Herdr artifacts stay separate in shared CI"
   expect(workflow.jobs["jiyuu-release-build"].uses).toBe(`./${packageFile}`)
   expect(release.jobs.package.uses).toBe(`./${packageFile}`)
   expect(release.on.push.tags).toEqual(["herdr-jiyuu/v*"])
+  expect(release.on).toHaveProperty("workflow_dispatch")
+  expect(release.jobs.publish.if).toContain("startsWith(github.ref, 'refs/tags/herdr-jiyuu/v')")
+  expect(release.jobs.crate.needs).toEqual(["package", "publish"])
   expect(packaging.permissions).toEqual({ contents: "read" })
   expect(packaging.jobs.bundle.if).toBe("inputs.platforms == 'all'")
   const nativeDownload = workflow.jobs.prepare.steps.find(
@@ -606,6 +609,53 @@ test("Herdr Jiyuu package and native Herdr artifacts stay separate in shared CI"
       step.uses?.startsWith("actions/upload-artifact@"),
     )
     expect(nativeArtifact(upload.with.name)).toBe(false)
+  }
+})
+
+test("a passing main push tags and releases only a new herdr-jiyuu version", async () => {
+  const job = workflow.jobs["tag-jiyuu"]
+  expect(job.needs).toBe("result")
+  for (const condition of [
+    "needs.result.result == 'success'",
+    "github.event_name == 'push'",
+    "github.ref == 'refs/heads/main'",
+  ]) {
+    expect(job.if).toContain(condition)
+  }
+  const { version } = (
+    Bun.TOML.parse(await Bun.file("herdr-jiyuu/Cargo.toml").text()) as any
+  ).package
+  const tag = `herdr-jiyuu/v${version}`
+  const bin = await mkdtemp(join(tmpdir(), "tag-jiyuu-"))
+  const log = join(bin, "log")
+  try {
+    await writeFile(
+      join(bin, "gh"),
+      '#!/bin/sh\ncase "$*" in *matching-refs*) printf "%s" "$REFS"; exit "$LOOKUP";; esac\necho "$*" >> "$LOG"\n',
+      { mode: 0o755 },
+    )
+    const run = async (refs: string, lookup = "0") => {
+      await writeFile(log, "")
+      const { code } = await runStep(job.steps[1].run, {
+        PATH: `${bin}:${process.env.PATH}`,
+        GH_REPO: "o/r",
+        GITHUB_SHA: "abc",
+        LOG: log,
+        REFS: refs,
+        LOOKUP: lookup,
+      })
+      return [code, await readFile(log, "utf8")]
+    }
+    const released =
+      `api repos/o/r/git/refs -f ref=refs/tags/${tag} -f sha=abc --silent\n` +
+      `workflow run herdr-jiyuu-release.yml --ref ${tag}\n`
+    expect(await run("")).toEqual([0, released])
+    // A longer version shares the prefix that GitHub matches.
+    expect(await run(`refs/tags/${tag}0\n`)).toEqual([0, released])
+    expect(await run(`refs/tags/${tag}\n`)).toEqual([0, ""])
+    expect(await run("", "1")).toEqual([1, ""])
+  } finally {
+    await rm(bin, { recursive: true, force: true })
   }
 })
 

@@ -1,0 +1,160 @@
+# Release herdr-jiyuu When Its Version Changes on Main
+
+## Status
+
+Accepted
+
+## Context
+
+Crate `herdr-jiyuu` is released in two places. GitHub hosts four prebuilt
+archives that mise installs on each workstation, and crates.io hosts the source
+package. Both must come from the same commit.
+
+Releasing version 0.4.0 took three manual steps after its PR merged: push tag
+`herdr-jiyuu/v0.4.0`, wait for workflow `Herdr Jiyuu release`, then run command
+`cargo publish` on a workstation with a saved crates.io login. Each step could be
+forgotten or run from the wrong commit. The saved login was also a long-lived
+credential that could publish any crate the account owns.
+
+Four constraints shape the automation.
+
+- **A crate version is permanent.** crates.io never replaces a published
+  version. Yanking hides a version from new dependency resolution, but does not
+  free the number.
+- **The version is written in three files.** `Cargo.toml`, `Cargo.lock`, and
+  `herdr-plugin.toml` must agree. Test
+  `plugin::tests::manifest_versions_and_paths_match` and the `--locked` builds
+  fail when they don't.
+- **Published signatures name the tag.** The README tells users to verify an
+  archive with `gh attestation verify --source-ref refs/tags/herdr-jiyuu/vX.Y.Z`.
+  A release built from a branch fails that check.
+- **GitHub does not chain workflows by default.** A tag created with
+  `GITHUB_TOKEN` does not start workflows that listen for tag pushes. Events
+  `workflow_dispatch` and `repository_dispatch` are the exceptions.
+
+## Decision
+
+Release `herdr-jiyuu` when a commit on `main` carries a version that has no tag.
+Field `package.version` in file `herdr-jiyuu/Cargo.toml` is the source of truth.
+CI creates the tag from it, and the tag identifies the commit that both
+registries publish. Merging a PR that changes the version is the release
+decision.
+
+```text
+PR changes the version, merges to main
+  |
+  v
+ci.yml on main ............ selected checks, then job "CI result"
+  |  passes
+  v
+job tag-jiyuu ............. tag exists? stop
+  |  no tag                 tag missing? create it at this commit
+  |  workflow_dispatch on the tag
+  v
+herdr-jiyuu-release.yml ... build 4 targets -> attest -> GitHub release
+  |  published
+  v
+job crate ................. on crates.io? stop
+                            missing? OIDC token -> cargo publish
+```
+
+### Tagging
+
+Job `tag-jiyuu` in file `.github/workflows/ci.yml` runs only for a push to
+`main`, after job `CI result` succeeds. It compares the version with the tags on
+GitHub instead of looking at which files changed. If CI fails on the commit that
+changed the version, a later commit that passes still releases it.
+
+A failed tag lookup fails the job. It never counts as a missing tag.
+
+The job starts the release with `gh workflow run --ref TAG`. The release
+workflow then runs on the tag, as it does for a tag pushed by hand. The archive
+signatures name the tag, and the existing checks still confirm that the tag is on
+`main` and matches the crate version.
+
+### Publishing
+
+Job `crate` in file `.github/workflows/herdr-jiyuu-release.yml` runs after the
+GitHub release is public. It checks out the commit that built the archives and
+runs `cargo publish --locked`. The GitHub release goes first because its failures
+can be retried, while a crates.io version is final.
+
+The job signs in with crates.io
+[Trusted Publishing](https://crates.io/docs/trusted-publishing). GitHub issues an
+OpenID Connect (OIDC) token that identifies the repository and workflow file.
+crates.io exchanges it for a publishing token that expires after 30 minutes.
+The repository stores no crates.io token.
+
+### Permissions
+
+The default token stays read-only. Each job that needs more asks for it.
+
+- **Job `tag-jiyuu`:** `contents: write` to create the tag, and `actions: write`
+  to start the release.
+- **Job `publish`:** `contents: write` for the GitHub release, plus
+  `id-token: write` and `attestations: write` for the signatures.
+- **Job `crate`:** `id-token: write` to sign in to crates.io. It cannot write to
+  the repository.
+
+## Considered Options
+
+- **Push a tag by hand.** The tag is an explicit release action, but it repeats
+  the version that the PR already set, and it can point to the wrong commit. This
+  path still works for recovery.
+- **Choose the next version automatically.** The IaC repository does this for
+  Terraform modules: each merged module change gets the next semantic version tag.
+  That fits modules, which have no version file. For this crate, CI would have to
+  commit three files back to `main`, and a README fix would use up a permanent
+  crates.io version.
+- **Push the tag with a personal or bot token.** The IaC repository does this
+  too. The pushed tag would start the release without a dispatch, but the
+  repository would have to store and rotate a token with write access.
+- **Build the release directly from the push to `main`.** This needs no dispatch.
+  The signatures would name `refs/heads/main`, which breaks the documented
+  verification command.
+- **Start the release with event `workflow_run`.** crates.io rejects Trusted
+  Publishing tokens from `workflow_run` and `pull_request_target`.
+- **Store a crates.io token as a repository secret.** This is less setup than
+  Trusted Publishing, but the token is long-lived and usable outside CI if it
+  leaks.
+
+## Consequences
+
+A release needs one reviewed PR and no workstation login. The tag, the archives,
+and the crate share a commit. Changes to the crate that keep the version release
+nothing, so several PRs can merge before a version goes out.
+
+Merging a version change publishes it. Reviewers must treat a changed
+`package.version` as approval to publish permanently. Anyone who can push to
+`main` can therefore release the crate.
+
+crates.io trusts repository `Unique-Divine/dotfiles` and workflow filename
+`herdr-jiyuu-release.yml`. Renaming either one stops crate publishing until an
+owner updates the crate's settings. Trusted Publishing also requires an existing
+crate, so the first version of any new crate is published by hand.
+
+Each stage can be retried without publishing twice.
+
+- **CI fails on `main`:** no tag exists. Fix `main`, and the next passing push
+  creates the tag.
+- **The tag exists, but the release did not start:** later pushes find the tag and
+  stop. Start the release by hand with
+  `gh workflow run herdr-jiyuu-release.yml --ref herdr-jiyuu/vX.Y.Z`.
+- **A build or the GitHub release fails:** rerun the failed jobs. The draft
+  release resumes only when its contents match the build.
+- **The crate job fails:** rerun that job. It stops if crates.io already has the
+  version.
+- **The tagged source is wrong:** raise the version and merge again. Do not move
+  the tag.
+
+Workstations do not upgrade on release. File `mise/mise.lock` pins the archive
+checksums, so a separate PR adopts each version, as
+[ADR 03](03-mise-binary-versions.md) describes.
+
+This decision covers `herdr-jiyuu` only. Herdr UD still releases from
+`herdr-ud/v*` tags pushed by hand.
+
+- [Release guide](../herdr-jiyuu/RELEASING.md)
+- [Automatic publishing issue](https://github.com/Unique-Divine/dotfiles/issues/361)
+- [IaC module tag ADR](https://github.com/NibiruChain/iac/blob/main/docs/01-terraform-modules-from-git-tags.md)
+- [crates.io Trusted Publishing RFC](https://rust-lang.github.io/rfcs/3691-trusted-publishing-cratesio.html)
