@@ -227,6 +227,9 @@ jobs:
       # process, so a test that closes a pipe cannot kill the whole binary.
       - name: Unit and integration tests
         run: NEXTEST_TEST_THREADS=4 cargo nextest run --locked --failure-output final
+      # This suite opts out by default because it needs a private dbus-daemon.
+      - name: Host shutdown integration test
+        run: cargo nextest run --locked --test host_shutdown --run-ignored only
   tmux:
     name: Herdr tmux (${{ matrix.os }})
     needs: changes
