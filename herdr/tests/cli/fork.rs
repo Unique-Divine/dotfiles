@@ -98,10 +98,12 @@ fn preview_channel_cannot_change_the_stable_fork_config() {
     let base = unique_test_dir();
     let config = base.join("config");
     let runtime = base.join("runtime");
-    let output = run_named_cli(&config, &runtime, &["channel", "set", "preview"]);
+    let path = config.join(app_dir_name()).join("config.toml");
+    let env = [("HERDR_CONFIG_PATH", path.as_path())];
+    let output = run_named_cli_with_env(&config, &runtime, &["channel", "set", "preview"], &env);
     assert_eq!(output.status.code(), Some(1), "{output:?}");
-    assert!(!config.join(app_dir_name()).join("config.toml").exists());
-    let channel = run_named_cli(&config, &runtime, &["channel", "show"]);
+    assert!(!path.try_exists().unwrap());
+    let channel = run_named_cli_with_env(&config, &runtime, &["channel", "show"], &env);
     assert!(channel.status.success());
     assert_eq!(channel.stdout, b"stable\n");
     cleanup_test_base(&base);
