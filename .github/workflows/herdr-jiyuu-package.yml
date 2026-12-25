@@ -1,4 +1,4 @@
-name: Herdr tmux package
+name: Herdr Jiyuu package
 on:
   workflow_call:
     inputs:
@@ -45,7 +45,7 @@ jobs:
       source_sha: ${{ steps.version.outputs.source_sha }}
     defaults:
       run:
-        working-directory: herdr-tmux
+        working-directory: herdr-jiyuu
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -67,10 +67,10 @@ jobs:
         run: |
           set -euo pipefail
           version="$(cargo metadata --format-version 1 --no-deps --locked |
-            jq -er '.packages[] | select(.name == "herdr-tmux") | .version')"
+            jq -er '.packages[] | select(.name == "herdr-jiyuu") | .version')"
           [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
-          if [[ -n "$RELEASE_TAG" && "$RELEASE_TAG" != "herdr-tmux/v$version" ]]; then
-            echo "::error::Tag $RELEASE_TAG does not match herdr-tmux/v$version."
+          if [[ -n "$RELEASE_TAG" && "$RELEASE_TAG" != "herdr-jiyuu/v$version" ]]; then
+            echo "::error::Tag $RELEASE_TAG does not match herdr-jiyuu/v$version."
             exit 1
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
@@ -78,7 +78,7 @@ jobs:
       - name: Check plugin manifest version and executable paths
         run: cargo test --locked plugin::tests::manifest_versions_and_paths_match
   build:
-    name: Package Herdr tmux (${{ matrix.target }})
+    name: Package Herdr Jiyuu (${{ matrix.target }})
     needs: [validate, targets]
     strategy:
       fail-fast: false
@@ -86,7 +86,7 @@ jobs:
     runs-on: ${{ matrix.runner }}
     defaults:
       run:
-        working-directory: herdr-tmux
+        working-directory: herdr-jiyuu
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -108,17 +108,17 @@ jobs:
         run: |
           set -euo pipefail
           cargo build --release --locked --target "$BUILD_TARGET"
-          archive="$RUNNER_TEMP/herdr-tmux-v$VERSION-$BUILD_TARGET.tar.gz"
-          tar -czf "$archive" -C "target/$BUILD_TARGET/release" herdr-tmux
-          test "$(tar -tzf "$archive")" = herdr-tmux
+          archive="$RUNNER_TEMP/herdr-jiyuu-v$VERSION-$BUILD_TARGET.tar.gz"
+          tar -czf "$archive" -C "target/$BUILD_TARGET/release" herdr-jiyuu
+          test "$(tar -tzf "$archive")" = herdr-jiyuu
           smoke_dir="$(mktemp -d)"
           tar -xzf "$archive" -C "$smoke_dir"
-          test "$("$smoke_dir/herdr-tmux" --version)" = "herdr-tmux $VERSION"
-          "$smoke_dir/herdr-tmux" plugin register --help >/dev/null
+          test "$("$smoke_dir/herdr-jiyuu" --version)" = "herdr-jiyuu $VERSION"
+          "$smoke_dir/herdr-jiyuu" plugin register --help >/dev/null
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: tmux-plugin-target-${{ matrix.target }}
-          path: ${{ runner.temp }}/herdr-tmux-v${{ needs.validate.outputs.version }}-${{ matrix.target }}.tar.gz
+          name: jiyuu-plugin-target-${{ matrix.target }}
+          path: ${{ runner.temp }}/herdr-jiyuu-v${{ needs.validate.outputs.version }}-${{ matrix.target }}.tar.gz
           if-no-files-found: error
           overwrite: true
   bundle:
@@ -129,7 +129,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
-          pattern: tmux-plugin-target-*
+          pattern: jiyuu-plugin-target-*
           path: release-assets
           merge-multiple: true
       - name: Verify archive names and write checksums
@@ -139,10 +139,10 @@ jobs:
         run: |
           set -euo pipefail
           archives=(
-            "herdr-tmux-v$VERSION-aarch64-apple-darwin.tar.gz"
-            "herdr-tmux-v$VERSION-aarch64-unknown-linux-musl.tar.gz"
-            "herdr-tmux-v$VERSION-x86_64-apple-darwin.tar.gz"
-            "herdr-tmux-v$VERSION-x86_64-unknown-linux-musl.tar.gz"
+            "herdr-jiyuu-v$VERSION-aarch64-apple-darwin.tar.gz"
+            "herdr-jiyuu-v$VERSION-aarch64-unknown-linux-musl.tar.gz"
+            "herdr-jiyuu-v$VERSION-x86_64-apple-darwin.tar.gz"
+            "herdr-jiyuu-v$VERSION-x86_64-unknown-linux-musl.tar.gz"
           )
           files=(*)
           test "${#files[@]}" -eq "${#archives[@]}"
@@ -150,7 +150,7 @@ jobs:
           sha256sum --check SHA256SUMS
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: tmux-plugin-release-bundle
+          name: jiyuu-plugin-release-bundle
           path: release-assets/
           if-no-files-found: error
           overwrite: true
