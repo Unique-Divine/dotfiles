@@ -413,10 +413,28 @@ pub(super) fn navigator_rows(
                                 depth: 1,
                                 label,
                                 meta: meta.to_owned(),
-                                detail: format!(
-                                    "{} / {} / {}",
-                                    workspace.label, tab_display_label, pane.pane_id
-                                ),
+                                detail: if navigator.agents_only {
+                                    format!(
+                                        "{} ({}) / tab={} / pane={}",
+                                        workspace.label,
+                                        endpoint.label,
+                                        tab_display_label,
+                                        pane.pane_id
+                                    )
+                                } else {
+                                    format!(
+                                        "{} / {} / {}",
+                                        workspace.label, tab_display_label, pane.pane_id
+                                    )
+                                },
+                                pr: navigator.prs.as_ref().and_then(|prs| {
+                                    let agent = agent?;
+                                    let summary = prs.get(&pane.pane_id)?;
+                                    (endpoint.endpoint_id.is_local()
+                                        && !stale
+                                        && summary.matches(agent))
+                                    .then_some(summary.counts)
+                                }),
                                 agent: agent_kind.map(str::to_owned),
                                 status: Some(status),
                                 stale,
@@ -450,6 +468,7 @@ pub(super) fn navigator_rows(
                         },
                         meta: workspace.branch.clone().unwrap_or_default(),
                         detail: workspace.new_workspace_cwd.clone(),
+                        pr: None,
                         agent: None,
                         status: None,
                         stale,
@@ -475,6 +494,7 @@ pub(super) fn navigator_rows(
                     label: format!("machine={}", endpoint.label),
                     meta: String::new(),
                     detail: String::new(),
+                    pr: None,
                     agent: None,
                     status: None,
                     stale,

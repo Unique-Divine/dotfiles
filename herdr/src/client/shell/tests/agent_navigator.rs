@@ -1,5 +1,6 @@
 use super::*;
 use crate::client::endpoint::{ClientEndpointId, ClientEndpointStatus, SavedSshEndpoint};
+mod preview;
 
 fn projection(statuses: &[Option<AgentStatus>]) -> ClientShellSnapshot {
     let mut projected = snapshot();
@@ -239,7 +240,10 @@ fn agent_navigator_shortcuts_route_colliding_remote_ids_and_skip_disconnected_ta
     let frame = state.compose(106, 30).expect("remote shortcut frame");
     assert!(frame.cells.chunks(frame.width as usize).any(|row| {
         let text: String = row.iter().map(|cell| cell.symbol.as_str()).collect();
-        text.contains("0 ") && text.contains("pane_0") && text.contains("codex")
+        text.contains("0 ")
+            && !text.contains("pane_0")
+            && text.contains("! blocked")
+            && text.contains("codex")
     }));
     let accept = state.handle_input_bytes(b"0");
     assert!(matches!(accept.actions.as_slice(),
@@ -271,9 +275,9 @@ fn agent_navigator_renders_digit_badges_and_survives_narrow_resizes() {
         assert!(text.contains("ws_1="));
         assert!(!text.contains("├─") && !text.contains("└─ "));
         if width >= 50 {
-            assert!(text
-                .lines()
-                .any(|line| line.contains("0 ") && line.contains("pane_1")));
+            assert!(text.lines().any(|line| line.contains("0 ")
+                && line.contains(". idle")
+                && !line.contains("pane_1")));
         }
     }
 }
@@ -291,7 +295,7 @@ fn narrow_agent_navigator_keeps_selected_pane_id_visible() {
     let frame = state.compose(24, 12).expect("narrow agent navigator");
     assert!(frame.cells.chunks(frame.width as usize).any(|row| {
         let text: String = row.iter().map(|cell| cell.symbol.as_str()).collect();
-        text.contains("pane_0 /")
+        text.contains("pane=pane_0")
     }));
 }
 
@@ -489,7 +493,7 @@ fn agent_navigator_digits_focus_the_rendered_pane() {
             .map(|cell| cell.symbol.as_str())
             .collect();
         assert!(text.starts_with(&digit.to_string()), "{text}");
-        assert!(text.split_whitespace().any(|word| word == pane), "{text}");
+        assert!(!text.split_whitespace().any(|word| word == pane), "{text}");
         let outcome = state.handle_input_bytes(&[b'0' + digit]);
         assert!(outcome.actions.iter().any(|action| matches!(action,
             ClientShellAction::Endpoint { request, .. }
