@@ -9,19 +9,19 @@ fn sample(count: usize) -> ClientShellState {
     let statuses: Vec<_> = pattern.into_iter().cycle().take(count).map(Some).collect();
     let mut snapshot = projection(&statuses);
     let names = [
-        "nibi-web-571-review",
-        "Implement approved plan | boku",
-        "release-herdr-jiyuu",
+        "web-review",
+        "Update search results",
+        "release-desktop",
         "rpc-storage",
-        "Automate Eris admin calls",
-        "nibi-recipient-review",
+        "Automate nightly build",
+        "review-api",
         "review58",
         "rpc-production",
         "rpc-cpu",
         "rpc-review",
     ];
     snapshot.workspaces[0].label = "human".into();
-    snapshot.workspaces[0].branch = Some("ud/userbox".into());
+    snapshot.workspaces[0].branch = Some("dev/topic".into());
     let tab = snapshot.tabs[0].clone();
     snapshot.tabs.clear();
     for (i, (pane, agent)) in snapshot
@@ -37,7 +37,7 @@ fn sample(count: usize) -> ClientShellState {
                 tab_id: tab_id.clone(),
                 label: format!(
                     "{group}-{}",
-                    ["nibiru", "linux", "sai", "deals", "rpc"][group % 5]
+                    ["portal", "linux", "api", "tools", "rpc"][group % 5]
                 ),
                 custom_label: true,
                 focused: i == 0,
@@ -146,7 +146,7 @@ fn responsive_agent_rows_and_footer() {
             assert!(text.contains("pane=pane_0"), "{text}");
             if width >= 106 {
                 assert!(
-                    text.contains("human (Local) / tab=1-nibiru / pane=pane_0"),
+                    text.contains("human (Local) / tab=1-portal / pane=pane_0"),
                     "{text}"
                 );
                 assert!(text.contains("↻ working"));

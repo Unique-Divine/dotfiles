@@ -1,4 +1,4 @@
-//! Opt-in client-local preview. Only a private display file crosses the worker boundary.
+//! Optional local PR counts. Only a private display file crosses the worker boundary.
 use super::*;
 use serde::Deserialize;
 use std::{
@@ -36,7 +36,6 @@ pub(super) type Counts = Arc<HashMap<String, Binding>>;
 #[derive(Default)]
 pub(super) struct View {
     current: Counts,
-    open_on_start: bool,
     updates: Option<mpsc::Receiver<Counts>>,
 }
 
@@ -68,10 +67,17 @@ impl View {
 
 impl ClientShellState {
     pub(crate) fn start_pr_view(&mut self) {
-        let Some(path) = std::env::var_os("HERDR_PR_VIEW") else {
+        let Some(home) = std::env::var_os("HOME").map(std::path::PathBuf::from) else {
             return;
         };
-        self.pr_view.open_on_start = std::env::var_os("HERDR_PREVIEW_NAVIGATOR").is_some();
+        // Only the default local server owns this projection.
+        let path = home.join(".local/state/gh-watch/navigator/display.json");
+        if crate::server::socket_paths::client_socket_path()
+            != home.join(".config/herdr/herdr-client.sock")
+            || !path.with_file_name("enabled").is_file()
+        {
+            return;
+        }
         let (tx, rx) = mpsc::sync_channel(1);
         self.pr_view.updates = Some(rx);
         std::thread::spawn(move || loop {
@@ -90,14 +96,6 @@ impl ClientShellState {
         let Ok(next) = rx.try_recv() else {
             return false;
         };
-        if self.pr_view.open_on_start && self.snapshot.is_some() {
-            self.pr_view.open_on_start = false;
-            if self.overlay.is_none() {
-                self.pr_view.current = next;
-                self.open_agent_navigator_overlay();
-                return true;
-            }
-        }
         if self.pr_view.current == next {
             return false;
         }
