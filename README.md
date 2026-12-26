@@ -429,7 +429,8 @@ See the [Codex skills documentation](https://developers.openai.com/codex/concept
 
 ### Terminal Environment: tmux, zsh, bun
 
-- Tmux with Dracula theme and plugin manager
+- Tmux with Dracula theme and plugin manager. The config links to
+  `~/.config/tmux/tmux.conf`, replacing the one Omarchy ships there.
 - Zsh configured for Node.js, Rust, Go, and Python development
 - Bun JavaScript/TypeScript runtime integration
 - `tree-sitter-cli` support for Neovim parser installation on the `main` branch
