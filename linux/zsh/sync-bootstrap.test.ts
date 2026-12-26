@@ -193,6 +193,13 @@ esac
       )
       expect(await readlink(clockLink)).toBe(join(dotfiles, clockPlugin))
       expect(await readlink(manaLink)).toBe(join(dotfiles, manaPlugin))
+
+      // Omarchy ignores XDG_CONFIG_HOME, so its file is replaced regardless.
+      await writeFile(tmuxOverride, "stock\n")
+      expect(sync({ XDG_CONFIG_HOME: join(root, "xdg") })).toContain(
+        "Replaced Omarchy's tmux config. Restart tmux if it is running.",
+      )
+      expect(await readFile(tmuxOverride, "utf8")).not.toBe("stock\n")
     }
 
     const zsh = Bun.spawnSync(
