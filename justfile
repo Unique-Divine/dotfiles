@@ -203,7 +203,7 @@ sync:
   runlog_trap_signals
   i_bash_stamp="${XDG_CACHE_HOME:-$HOME/.cache}/dotfiles/i-bash.stamp"
   i_bash_max_age_seconds=$((24 * 60 * 60))
-  if is_omarchy || [[ ! -f "$i_bash_stamp" || ! -x /usr/bin/bwrap ]] || (( $(date +%s) \
+  if is_omarchy || [[ ! -f "$i_bash_stamp" || ! -x /usr/bin/bwrap || ! -x /usr/bin/protoc ]] || (( $(date +%s) \
     - $(stat --format='%Y' "$i_bash_stamp") >= i_bash_max_age_seconds )) ||
     bash codex/noble-apparmor.sh --needed; then
     runlog_step i-bash just i-bash
@@ -797,7 +797,7 @@ i-bash:
     sudo apt-get update
     sudo apt-get install -y "${missing[@]}"
   fi
-  if [[ ! -x /usr/bin/bwrap ]]; then
+  if [[ ! -x /usr/bin/bwrap || ! -x /usr/bin/protoc ]]; then
     echo "i-bash: repairing the Bubblewrap executable"
     sudo apt-get install -y --reinstall bubblewrap
     test -x /usr/bin/bwrap
