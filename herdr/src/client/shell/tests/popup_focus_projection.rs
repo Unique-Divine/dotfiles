@@ -78,6 +78,7 @@ fn modal_paste_target_requires_a_focused_editable_client_field() {
     assert!(state.modal_paste_target_active());
 
     state.overlay = Some(ClientShellOverlay::Navigator(ClientNavigatorOverlay {
+        prs: None,
         agents_only: false,
         pending_g: false,
         pending_colon: false,

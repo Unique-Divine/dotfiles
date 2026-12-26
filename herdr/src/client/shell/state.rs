@@ -349,6 +349,7 @@ pub(super) enum ClientNavigatorTarget {
 
 #[derive(Clone, Debug)]
 pub(super) struct ClientNavigatorRow {
+    pub(super) pr: Option<super::pr_view::Summary>,
     pub(super) depth: u8,
     pub(super) label: String,
     pub(super) meta: String,
@@ -363,6 +364,7 @@ pub(super) struct ClientNavigatorRow {
 
 #[derive(Debug)]
 pub(super) struct ClientNavigatorOverlay {
+    pub(super) prs: Option<super::pr_view::Counts>,
     pub(super) agents_only: bool,
     pub(super) pending_g: bool,
     pub(super) pending_colon: bool,
@@ -862,6 +864,7 @@ pub(super) struct ClientCopyModeState {
 }
 
 pub(crate) struct ClientShellState {
+    pub(super) pr_view: super::pr_view::View,
     pub(super) machine_diagnostics: super::machine_diagnostics::MachineDiagnostics,
     pub(super) config: ClientShellConfig,
     pub(super) snapshot: Option<Box<ClientShellSnapshot>>,
@@ -1036,6 +1039,7 @@ impl ClientShellState {
         }
         Self {
             machine_diagnostics: Default::default(),
+            pr_view: Default::default(),
             config,
             snapshot: None,
             active_snapshot_generation: None,
