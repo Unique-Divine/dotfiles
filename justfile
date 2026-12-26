@@ -228,13 +228,8 @@ sync:
     ! is_wsl >/dev/null; then
     runlog_step omarchy-clock bash "$DOTFILES/linux/omarchy/sync-clock.sh"
     runlog_step omarchy-input bash "$DOTFILES/linux/omarchy/sync-input.sh"
-    # Omarchy always writes to ~/.config, even with another XDG_CONFIG_HOME.
-    tmux_override="$HOME/.config/tmux/tmux.conf"
-    if ! cmp -s "$DOTFILES/linux/omarchy/tmux.conf" "$tmux_override"; then
-      install -D -m 644 --backup=numbered \
-        "$DOTFILES/linux/omarchy/tmux.conf" "$tmux_override"
-      echo "Replaced Omarchy's tmux config. Restart tmux if it is running."
-    fi
+    runlog_step omarchy-tmux \
+      "$DOTFILES/linux/omarchy/bin/omarchy-refresh-config" tmux/tmux.conf
   fi
   # Plugins are cosmetic, so a failed download must not stop the sync.
   runlog_step tmux-plugins just tmux-plugins || true
