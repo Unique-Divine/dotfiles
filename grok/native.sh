@@ -42,7 +42,10 @@ case "${1:---check}" in
     fi
     mkdir -p "$bin"
     for name in grok grok-yolo; do
-      ln -sfnT "$root/bin/grok" "$bin/$name"
+      if [[ -L "$bin/$name" && "$bin/$name" -ef "$root/bin/grok" ]]; then
+        continue
+      fi
+      ln --backup=numbered -sfnT "$root/bin/grok" "$bin/$name"
     done
     # Remove only the legacy dotfiles pin and its fork alias. Never follow
     # the alias into the installed fork directory.

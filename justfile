@@ -212,6 +212,10 @@ sync:
   fi
   runlog_step bun-bootstrap just bun-bootstrap
   runlog_step codex-install just codex-install
+  runlog_step rust-install just rust-install
+  if ! command -v cargo >/dev/null; then
+    export PATH="$HOME/.cargo/bin:$PATH"
+  fi
   runlog_step grok-install just grok-install
   runlog_step bun-install bun install
   # Functions and sourced files run unwrapped: wrapping them in runlog_step
@@ -226,10 +230,6 @@ sync:
     runlog_step omarchy-input bash "$DOTFILES/linux/omarchy/sync-input.sh"
   fi
   runlog_step mise-install just mise-install
-  runlog_step rust-install just rust-install
-  if ! command -v cargo >/dev/null; then
-    export PATH="$HOME/.cargo/bin:$PATH"
-  fi
   # Jiyuu provides gh-rev and the public skills that later steps install.
   runlog_step i-jiyuu just i-jiyuu
   runlog_step bun-sync just bun-sync
@@ -765,11 +765,11 @@ i-bash:
   # Ask for sudo only when a package is missing, so a set-up machine syncs
   # without a password prompt (and over SSH without a terminal).
   apt_packages=(build-essential openssh-server ca-certificates gnupg \
-    curl trash-cli clang-format sqlite3 pass unzip bubblewrap rsync zsh)
+    curl trash-cli clang-format protobuf-compiler sqlite3 pass unzip bubblewrap rsync zsh)
   source linux/bash/bashlib.sh
   if is_omarchy; then
     omarchy pkg add base-devel openssh mosh ca-certificates gnupg curl trash-cli \
-      clang sqlite pass unzip bubblewrap rsync zsh go kubectl ghostty tailscale \
+      clang protobuf sqlite pass unzip bubblewrap rsync zsh go kubectl ghostty tailscale \
       telegram-desktop
     bash linux/omarchy/sync-telegram.sh
     just bun-bootstrap
