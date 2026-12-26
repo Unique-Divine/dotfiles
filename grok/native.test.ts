@@ -47,7 +47,7 @@ test("replace a stock link, keep the profile, and reuse the pinned fork", async 
   expect(await readFile(join(old, "config.toml"), "utf8")).toBe("kept")
   for (const tool of ["grok", "grok-yolo"]) {
     expect(run([tool, "login"]).stdout.toString().trim().split("\n")).toEqual([
-      join(home, ".grok-yolo"), "1", "login", "--oauth", "--device-auth",
+      join(home, ".grok-yolo"), "1", "login", "--device-auth",
     ])
     expect(run([tool, "one argument", "two"], { GROK_HOME: home }).stdout.toString())
       .toBe(`${home}\n1\none argument\ntwo\n`)
