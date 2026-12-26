@@ -1,7 +1,7 @@
 # Grok Config
 
 `config.ts` maintains portable defaults for the Grok CLI. It writes
-`$HOME/.grok/config.toml` and `$HOME/.grok/pager.toml` while preserving local
+`$HOME/.grok-yolo/config.toml` and `$HOME/.grok-yolo/pager.toml` while preserving local
 state. `GROK_HOME` overrides the directory when it is set.
 
 The Codex `[mcp_servers]` table remains the MCP source for every tool. This
@@ -51,11 +51,9 @@ bun run grok/config.ts --run
 
 ## Install
 
-`native.sh` checks that `grok --version` runs. `--run` uses the xAI installer
-only when the command is missing. A working install, including one provided by
-mise, is left alone. The installer runs with `SHELL=/bin/sh` and
-`$HOME/.local/bin` on `PATH`, so it does not follow the managed `~/.zshrc`
-symlink into this repo.
+Both `grok` and `grok-yolo` run the [Grok YOLO fork](https://github.com/Unique-Divine/grok-build). The launcher selects `~/.grok-yolo`, honors `GROK_HOME` and disables upstream updates. Run `grok login` for device authentication. The fork reduces approval prompts. Use it only in workspaces you trust.
+
+`just grok-install` reuses the pinned binary under `~/.local/share/grok-yolo/grok` or builds it with Cargo for the local architecture. The first build requires Git, rustup, a C toolchain and protoc. Change the revision and expected version together in `native.sh` to upgrade. The check fails if another command takes precedence on PATH. Remove a stale mise installation with `mise uninstall grok@1.0.77` and run `mise reshim`. Keep the old `~/.grok` profile for its history.
 
 ```bash
 just grok-install
@@ -64,7 +62,7 @@ bash grok/native.sh --check
 
 `just sync` runs the installer and then `grok/config.ts --run`. `just health`
 runs both checks. `linux/zsh/managed-links.jsonl` links `AGENTS.md` to
-`$HOME/.grok/AGENTS.md`. That file is only the unslop instruction. Grok already
+`$HOME/.grok-yolo/AGENTS.md`. That file is only the unslop instruction. Grok already
 loads `$HOME/.claude/CLAUDE.md`, so those rules are not copied here.
 
 `just herdr-integrations` then runs `herdr integration install grok` when that

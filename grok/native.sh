@@ -1,43 +1,67 @@
 #!/usr/bin/env bash
-# Install or verify the Grok CLI.
-#   --check  report whether grok runs (default)
-#   --run    install it with the xAI installer when it's missing
-# Installer: https://x.ai/cli/install.sh
+# Keep Stark and interactive shells on the same pinned Grok YOLO build.
 set -Eeuo pipefail
+revision=3d59666b541a9254345f133dcc9d873d5b8eb0b3
+root="$(cd "$(dirname "$0")/.." && pwd -P)"
+bin="$HOME/.local/bin"
+fork="$HOME/.local/share/grok-yolo/grok"
 
-mode="${1:---check}"
-install_url="${GROK_INSTALL_URL:-https://x.ai/cli/install.sh}"
-
-grok_ok() {
-  local bin
-  bin="$(command -v grok || true)"
-  if [[ -z "$bin" && -x "$HOME/.local/bin/grok" ]]; then
-    bin="$HOME/.local/bin/grok"
-  fi
-  if [[ -z "$bin" && -x "$HOME/.grok/bin/grok" ]]; then
-    bin="$HOME/.grok/bin/grok"
-  fi
-  [[ -n "$bin" && -x "$bin" ]] && "$bin" --version >/dev/null 2>&1
+matches() {
+  [[ -x "$1" ]] && [[ "$(GROK_DISABLE_AUTOUPDATER=1 "$1" --version)" == "grok 1.0.45 (${revision:0:12})" ]]
 }
 
-case "$mode" in
+build_fork() (
+  set -e
+  mkdir -p "$(dirname "$fork")"
+  work="$(mktemp -d "$(dirname "$fork")/build.XXXXXXXX")"
+  trap 'rm -rf "$work"' EXIT
+  git init -q "$work"
+  cd "$work"
+  git fetch --depth=1 https://github.com/Unique-Divine/grok-build.git "$revision"
+  git checkout -q --detach "$revision"
+  if command -v protoc >/dev/null; then
+    export PROTOC="${PROTOC:-$(command -v protoc)}"
+  fi
+  CARGO_BUILD_JOBS="${CARGO_BUILD_JOBS:-4}" cargo build --locked --release -p xai-grok-pager-bin --target-dir target
+  matches target/release/xai-grok-pager || { echo "Unexpected Grok fork build" >&2; exit 1; }
+  mv -fT target/release/xai-grok-pager "$fork"
+)
+
+case "${1:---check}" in
   --run)
-    if ! grok_ok; then
-      # SHELL=/bin/sh keeps the installer off ~/.zshrc. That file is a
-      # managed symlink, and the installer follows it into this repo.
-      mkdir -p "$HOME/.local/bin"
-      (
-        export SHELL=/bin/sh
-        export PATH="$HOME/.local/bin:$PATH"
-        curl -fsSL "$install_url" | bash
-      )
+    if ! matches "$fork"; then
+      build_fork
+    fi
+    mkdir -p "$bin"
+    for name in grok grok-yolo; do
+      ln -sfnT "$root/bin/grok" "$bin/$name"
+    done
+    # Remove only the legacy dotfiles pin and its fork alias. Never follow
+    # the alias into the installed fork directory.
+    tools="${MISE_DATA_DIR:-$HOME/.local/share/mise}/installs/grok"
+    if [[ -d "$tools/1.0.77" || -L "$tools/yolo" ]]; then
+      if [[ -L "$tools/yolo" && "$tools/yolo" -ef "$HOME/.local/share/grok-yolo/mise" ]]; then
+        unlink "$tools/yolo"
+      fi
+      if [[ -d "$tools/1.0.77" ]]; then
+        mise uninstall grok@1.0.77
+      fi
+      mise reshim
+      hash -r
     fi
     ;;
   --check) ;;
   *) echo "Usage: bash grok/native.sh [--check|--run]" >&2; exit 2 ;;
 esac
 
-if ! grok_ok; then
-  echo "Grok is missing or broken (repair: just grok-install)." >&2
+if ! matches "$fork"; then
+  echo "Missing or outdated Grok YOLO. Run just grok-install." >&2
   exit 1
 fi
+for name in grok grok-yolo; do
+  path="$(command -v "$name" || true)"
+  if [[ ! "$bin/$name" -ef "$root/bin/grok" || ! "$path" -ef "$bin/$name" ]]; then
+    echo "$name resolves to ${path:-nothing}. Check PATH and run just grok-install." >&2
+    exit 1
+  fi
+done
