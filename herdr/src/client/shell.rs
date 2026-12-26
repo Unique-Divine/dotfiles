@@ -27,6 +27,7 @@ mod mouse;
 mod notification_policy;
 mod notifications;
 mod overlay_input;
+mod pr_view;
 mod preferences;
 mod render;
 mod scroll;
