@@ -43,6 +43,8 @@ helm = "4.3.0"
 foundry = "1.10.1"
 yamlfmt = "0.21.0"
 taplo = "0.10.0"
+# Runs the Herdr test recipes in herdr/justfile.
+"aqua:nextest-rs/nextest/cargo-nextest" = "0.9.154"
 
 # Mori already uses the key for this repository, so the plugin has an alias.
 [tools.herdr-jiyuu]

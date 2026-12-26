@@ -43,7 +43,7 @@ part of `just health`, reports such shims. Fix one with
 
 ```bash
 mise use -g ripgrep@15.2.0      # edits config.toml in this directory
-mise lock --platform linux-arm64,linux-x64,macos-arm64
+mise lock --global --platform linux-arm64,linux-x64,macos-arm64
 just mise-install
 ```
 
