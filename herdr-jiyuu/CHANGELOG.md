@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Exit Codex and Claude chats before closing their panes in the tab editor. A
+  chat that does not exit in time is closed as before.
+- Close all deleted panes at the same time.
+
 ## 0.4.1
 
 - Publish the GitHub release and the Cargo crate from CI when a new version

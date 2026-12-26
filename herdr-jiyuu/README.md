@@ -222,6 +222,10 @@ a bold name. Terminals have a hollow dot and dimmed text.
   and `:q!` discards them. Saving asks for confirmation only when panes will
   close. Closing a pane ends its processes and cannot be undone.
 
+Deleted panes close at the same time. A Codex or Claude chat gets Ctrl+C to
+stop its turn and clear any draft, then `/exit`. Its pane closes once it exits,
+or after a few seconds if it does not.
+
 Use `/` to search. Yellow notes and the bottom bar show what saving will change.
 Keep workspace headings in order and one or more panes in each workspace. A tab
 closes when its last pane leaves. Pane order within a tab is not saved. Reopen
