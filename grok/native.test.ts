@@ -19,7 +19,11 @@ async function fixture() {
   await mkdir(dir, { recursive: true })
   const fork = join(dir, "grok")
   await writeFile(fork, `#!/bin/sh
-if [ "$1" = --version ]; then echo 'grok 1.0.45 (3d59666b541a)'; exit; fi
+if [ "$1" = --version ]; then
+  [ "$GROK_HOME" = "$HOME/.grok-yolo" ] || exit 1
+  echo 'grok 1.0.45 (3d59666b541a) [stable]'
+  exit
+fi
 printf '%s\\n' "$GROK_HOME" "$GROK_DISABLE_AUTOUPDATER" "$@"
 `, { mode: 0o755 })
   const run = (args: string[], env = {}) => Bun.spawnSync(args, {
