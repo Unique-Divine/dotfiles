@@ -133,6 +133,10 @@ gh-rev-install:
   cargo install --path "$gh_rev_dir" --locked --root "$HOME/.local"
   "$HOME/.local/bin/gh-rev" --help >/dev/null
 
+# Install the watcher that marks active agent panes in tmux window labels.
+tmux-agent-watch-install:
+  cargo install --path "${REPO:?}/boku/jiyuu/tmux-agent-watch" --locked --root "$HOME/.local"
+
 # Install Herdr source or a release, or check the managed release with --check.
 herdr-install *ARGS:
   bun run herdr-release/install.ts {{ARGS}}
@@ -248,6 +252,7 @@ sync:
   runlog_step herdr-jiyuu-register just herdr-jiyuu-register
   runlog_step i-zinit just i-zinit
   runlog_step gh-rev-install just gh-rev-install
+  runlog_step tmux-agent-watch-install just tmux-agent-watch-install || true
   if is_wsl >/dev/null; then
     runlog_step clipboard-install just clipboard-install
     runlog_step win-sync just win-sync
