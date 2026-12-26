@@ -701,6 +701,103 @@ fn render_rename_overlay(
     })
 }
 
+struct AgentColumns {
+    label: u16,
+    prs: bool,
+    provider: bool,
+    state: u16,
+}
+
+impl AgentColumns {
+    fn new(width: u16, has_prs: bool) -> Self {
+        // Keep the State icon even if there is no room for its text.
+        let state = if width >= 17 { 10 } else { width.min(2) };
+        let mut label = width - state;
+        let prs = has_prs && label >= 24 + 10;
+        if prs {
+            label -= 10;
+        }
+        let provider = label >= 24 + 12;
+        if provider {
+            label -= 12;
+        }
+        Self {
+            label,
+            prs,
+            provider,
+            state,
+        }
+    }
+
+    fn draw(
+        &self,
+        b: &mut Buffer,
+        rect: Rect,
+        row: &ClientNavigatorRow,
+        p: &Palette,
+        base: Style,
+        highlighted: bool,
+    ) {
+        use crate::api::schema::AgentStatus::*;
+        let Some(status) = row.status else { return };
+        let color = |fg| if highlighted { base } else { base.fg(fg) };
+        let icon = match status {
+            Working => "↻",
+            Idle => ".",
+            Done => "✓",
+            Blocked => "!",
+            Unknown => "?",
+        };
+        let mut x = rect.x + self.label;
+        if self.prs {
+            if let Some(pr) = row.pr {
+                for (offset, count, suffix, fg) in [
+                    (
+                        1,
+                        pr.open,
+                        if pr.attention { "!" } else { "↑" },
+                        if pr.attention { p.red } else { p.yellow },
+                    ),
+                    (6, pr.merged, "✓", p.teal),
+                ] {
+                    if count == 0 {
+                        continue;
+                    }
+                    let value = if count > 99 {
+                        format!("99+{suffix}")
+                    } else {
+                        format!("{count}{suffix}")
+                    };
+                    let style = if pr.stale {
+                        color(p.overlay0).add_modifier(Modifier::DIM)
+                    } else {
+                        color(fg)
+                    };
+                    put_text(b, x + offset, rect.y, 4, &value, style);
+                }
+            }
+            x += 10;
+        }
+        if self.provider {
+            put_text(
+                b,
+                x + 1,
+                rect.y,
+                11,
+                row.agent.as_deref().unwrap_or("terminal"),
+                color(p.overlay0),
+            );
+            x += 12;
+        }
+        let start = x + u16::from(self.state > 1);
+        let style = color(status_color(status, p));
+        put_text(b, start, rect.y, 1, icon, style);
+        if self.state >= 10 {
+            put_text(b, start + 2, rect.y, 7, status_text(status), style);
+        }
+    }
+}
+
 fn render_navigator_overlay(
     b: &mut Buffer,
     n: &ClientNavigatorOverlay,
@@ -843,17 +940,7 @@ fn render_navigator_overlay(
             Style::default().fg(p.overlay0).bg(p.panel_bg),
         );
     }
-    let pane_id_width = if n.agents_only {
-        rows.iter()
-            .filter_map(|row| match &row.target {
-                ClientNavigatorTarget::Pane { pane_id, .. } => Some(display_width(pane_id)),
-                _ => None,
-            })
-            .max()
-            .unwrap_or(0)
-    } else {
-        0
-    };
+    let columns = AgentColumns::new(row_width, n.prs.is_some());
     for (ix, r) in rows
         .iter()
         .enumerate()
@@ -899,36 +986,23 @@ fn render_navigator_overlay(
             st
         };
         b.set_style(rect, st);
-        let id_column = match &r.target {
-            ClientNavigatorTarget::Pane { pane_id, .. }
-                if pane_id_width > 0 && rect.width >= pane_id_width.saturating_add(13) =>
-            {
-                Some(pane_id)
-            }
-            _ => None,
+        let agent_row = n.agents_only && r.status.is_some();
+        let general_columns = match rect.width {
+            64.. if r.status.is_some() => 24,
+            36.. if r.status.is_some() => 12,
+            _ => 0,
         };
-        let id_space = if id_column.is_some() {
-            pane_id_width + 2
+        let label_width = if agent_row {
+            columns.label
         } else {
-            0
+            rect.width.saturating_sub(general_columns)
         };
-        let columns = if r.status.is_some() {
-            match rect.width.saturating_sub(id_space) {
-                64.. => 24,
-                36.. => 12,
-                _ => 0,
-            }
+        let label = if agent_row && display_width(&label) > label_width {
+            crate::ui::truncate_end(&label, label_width.into())
         } else {
-            0
+            label
         };
-        put_text(
-            b,
-            rect.x,
-            rect.y,
-            rect.width.saturating_sub(columns + id_space),
-            &label,
-            st,
-        );
+        put_text(b, rect.x, rect.y, label_width, &label, st);
         if let Some(digit) = r.quick_digit {
             let badge_style = if ix == selected {
                 st
@@ -965,39 +1039,33 @@ fn render_navigator_overlay(
             } else {
                 st.fg(p.overlay0)
             };
-            if let Some(pane_id) = id_column {
-                put_text(
-                    b,
-                    rect.right() - columns - id_space + 1,
-                    rect.y,
-                    pane_id_width,
-                    pane_id,
-                    meta_style,
-                );
-            }
-            if columns > 0 {
-                put_text(
-                    b,
-                    rect.right() - columns + 1,
-                    rect.y,
-                    11,
-                    r.agent.as_deref().unwrap_or("terminal"),
-                    meta_style,
-                );
-            }
-            if columns == 24 {
-                put_text(
-                    b,
-                    rect.right() - 11,
-                    rect.y,
-                    11,
-                    if r.agent.is_some() {
-                        status_text(status)
-                    } else {
-                        "shell"
-                    },
-                    meta_style,
-                );
+            if agent_row {
+                columns.draw(b, rect, r, p, st, ix == selected || r.stale);
+            } else {
+                if general_columns > 0 {
+                    put_text(
+                        b,
+                        rect.right() - general_columns + 1,
+                        rect.y,
+                        11,
+                        r.agent.as_deref().unwrap_or("terminal"),
+                        meta_style,
+                    );
+                }
+                if general_columns == 24 {
+                    put_text(
+                        b,
+                        rect.right() - 11,
+                        rect.y,
+                        11,
+                        if r.agent.is_some() {
+                            status_text(status)
+                        } else {
+                            "shell"
+                        },
+                        meta_style,
+                    );
+                }
             }
         }
         let machine_status = match &r.target {
@@ -1054,11 +1122,22 @@ fn render_navigator_overlay(
             ClientNavigatorTarget::Pane { pane_id, .. }
                 if n.agents_only && display_width(&r.detail) >= i.width =>
             {
+                let suffix = format!("pane={pane_id}");
                 let context = r
                     .detail
-                    .rsplit_once(" / ")
+                    .rsplit_once(" / pane=")
                     .map_or("", |(context, _)| context);
-                format!(" {pane_id} / {context}")
+                let room = i.width.saturating_sub(display_width(&suffix) + 4);
+                if room > 1 {
+                    format!(
+                        " {} / {suffix}",
+                        crate::ui::truncate_end(context, room.into())
+                    )
+                } else if display_width(&suffix) <= i.width {
+                    suffix
+                } else {
+                    pane_id.clone()
+                }
             }
             _ => format!(" {}", r.detail),
         };

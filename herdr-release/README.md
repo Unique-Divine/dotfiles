@@ -1,5 +1,8 @@
 # Herdr fork releases
 
+Herdr UD 0.9.13 keeps agent state visible and supports optional PR counts in
+Prefix A. See the [release note](notes/0.9.13.md).
+
 Herdr UD 0.9.12 brings in upstream v0.9.5 and 15 later fixes. It recovers
 stalled SSH connections, protects saved layouts during shutdown, and fixes
 a crash when moving a hyperlink across terminal pages. See the

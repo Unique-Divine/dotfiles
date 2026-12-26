@@ -679,6 +679,11 @@ async fn run_client_loop(
     );
     #[cfg(windows)]
     let mut stdin_open = true;
+    if !is_remote_client {
+        if let Some(shell) = state.shell.as_mut() {
+            shell.start_pr_view();
+        }
+    }
     while !should_quit.load(Ordering::Acquire) {
         if pending_activation.is_none() {
             if let Some(reload) = pending_catalog.take() {
@@ -2349,6 +2354,7 @@ async fn run_client_loop(
                         outcome.repaint |= notification_repaint
                             | shell.tick_copy_feedback(now)
                             | shell.tick_workspace_highlight(now)
+                            | shell.tick_pr_view()
                             | shell.tick_endpoint_error(now);
                         let frame = outcome
                             .repaint

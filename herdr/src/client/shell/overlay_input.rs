@@ -200,6 +200,7 @@ impl ClientShellState {
 
     fn open_navigator_overlay_with_scope(&mut self, agents_only: bool) {
         let mut navigator = ClientNavigatorOverlay {
+            prs: self.pr_view.on_open(agents_only),
             agents_only,
             pending_g: false,
             pending_colon: false,
