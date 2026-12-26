@@ -1,4 +1,5 @@
 use super::*;
+use crossterm::event::KeyEventKind;
 use ratatui::style::Color;
 
 const COLS: u16 = 120;
@@ -186,6 +187,67 @@ fn panes_past_nine_use_letters() {
     let rows = pane_rows(&state, &buffer, "pane_10", Color::Blue);
     assert_eq!(rows[2], "xxxxxxxx#x#####xxxxx");
     assert_eq!(rows[7], "xxxxxxxxxxxxxxaxxxxx");
+}
+
+#[test]
+fn a_pane_without_room_for_its_letter_uses_the_plain_label() {
+    let mut rects = (0..10).map(|row| (0, row, 20, 1)).collect::<Vec<_>>();
+    rects.push((0, 10, 12, 5));
+    let mut state = state_with_panes(&rects);
+    state.handle_input_bytes(b"\x02q");
+    let buffer = drawn(&mut state);
+    let rows = pane_rows(&state, &buffer, "pane_10", Color::Blue);
+    assert!(rows.concat().contains("10 a"), "{rows:?}");
+}
+
+#[test]
+fn shifted_digits_select_on_layouts_that_need_shift() {
+    let mut state = state_with_panes(TWO);
+    state.handle_input_bytes(b"\x02q");
+    // AZERTY: the key reports `&`, with `1` as its shifted character.
+    let outcome = state.handle_input_bytes(b"\x1b[38:49;2u");
+    assert_eq!(focused_by(&outcome), Some("pane_1"));
+}
+
+#[test]
+fn input_held_since_before_opening_sends_only_its_release() {
+    let mut state = state_with_panes(TWO);
+    let mut reporting = pane_surface(TWO);
+    reporting.surface_revision = 2;
+    reporting.panes[0].mouse_reporting = true;
+    state.set_pane_surface(reporting);
+    state.compose(COLS, ROWS).expect("reporting pane");
+    let area = state.hits.panes[0].inner_rect;
+    let mouse = |state: &mut ClientShellState, kind, column| {
+        let mut outcome = ClientShellInput::default();
+        state.handle_mouse(
+            MouseEvent {
+                kind,
+                column,
+                row: area.y,
+                modifiers: KeyModifiers::NONE,
+            },
+            &mut outcome,
+        );
+        outcome.requests.len()
+    };
+    let key = |state: &mut ClientShellState, kind| {
+        let key = crate::input::TerminalKey::new(KeyCode::Char('x'), KeyModifiers::NONE);
+        state
+            .handle_raw_events(vec![RawInputEvent::Key(key.with_kind(kind))])
+            .requests
+            .len()
+    };
+    let left = MouseButton::Left;
+    assert_eq!(mouse(&mut state, MouseEventKind::Down(left), area.x), 1);
+    assert_eq!(mouse(&mut state, MouseEventKind::Drag(left), area.x + 1), 1);
+    assert_eq!(key(&mut state, KeyEventKind::Press), 1);
+
+    state.open_pane_numbers_overlay();
+    assert_eq!(mouse(&mut state, MouseEventKind::Drag(left), area.x + 2), 0);
+    assert_eq!(key(&mut state, KeyEventKind::Repeat), 0);
+    assert_eq!(mouse(&mut state, MouseEventKind::Up(left), area.x + 2), 1);
+    assert_eq!(key(&mut state, KeyEventKind::Release), 1);
 }
 
 #[test]

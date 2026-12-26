@@ -1,5 +1,6 @@
 //! Large pane numbers for jumping by key, modeled on tmux's `display-panes`.
 use super::*;
+use crossterm::event::KeyModifiers;
 use ratatui::style::Color;
 
 const DIGIT_WIDTH: u16 = 5;
@@ -34,10 +35,9 @@ impl ClientPaneNumbersOverlay {
     }
 }
 
-fn target_index(key: char) -> Option<usize> {
-    key.to_digit(36)
-        .filter(|_| !key.is_ascii_uppercase())
-        .map(|index| index as usize)
+/// The key that selects the pane numbered `index`.
+fn target_key(index: usize) -> Option<char> {
+    char::from_digit(index as u32, 36)
 }
 
 impl ClientShellState {
@@ -64,21 +64,24 @@ impl ClientShellState {
         let Some(ClientShellOverlay::PaneNumbers(numbers)) = self.overlay.as_ref() else {
             return false;
         };
-        let (code, modifiers) = crate::config::normalize_key_combo((key.code, key.modifiers));
-        let KeyCode::Char(character) = code else {
-            return true;
+        let pressed = |character| {
+            crate::config::terminal_key_matches_combo(
+                key,
+                (KeyCode::Char(character), KeyModifiers::NONE),
+            )
         };
-        if !modifiers.is_empty() {
-            return true;
-        }
         // Other keys are ignored, so `:q` closes too.
-        if character == 'q' {
+        if pressed('q') {
             self.overlay = None;
             outcome.repaint = true;
             return true;
         }
-        let Some(pane_id) = target_index(character)
-            .and_then(|index| numbers.targets.get(index))
+        let Some(pane_id) = numbers
+            .targets
+            .iter()
+            .enumerate()
+            .find(|(index, _)| target_key(*index).is_some_and(&pressed))
+            .map(|(_, pane_id)| pane_id)
             .filter(|pane_id| self.hits.panes.iter().any(|hit| hit.pane_id == **pane_id))
             .cloned()
         else {
@@ -130,9 +133,7 @@ fn render_number(buffer: &mut Buffer, area: Rect, index: usize, color: Color) ->
     let label = index.to_string();
     let digits = label.len() as u16;
     // Only numbers past 9 need a separate key; the digit is its own key otherwise.
-    let key = (index > 9)
-        .then(|| char::from_digit(index as u32, 36))
-        .flatten();
+    let key = target_key(index).filter(|_| index > 9);
     let text_style = Style::reset().fg(color).add_modifier(Modifier::BOLD);
     let center = |width: u16, height: u16| {
         Rect::new(
@@ -143,7 +144,9 @@ fn render_number(buffer: &mut Buffer, area: Rect, index: usize, color: Color) ->
         )
     };
 
-    if area.width < digits * DIGIT_ADVANCE || area.height < DIGIT_HEIGHT {
+    // The separate key takes one more row below the digits.
+    let block_height = DIGIT_HEIGHT + u16::from(key.is_some());
+    if area.width < digits * DIGIT_ADVANCE || area.height < block_height {
         let text = key.map_or_else(|| label.clone(), |key| format!("{label} {key}"));
         let text = if text.len() as u16 <= area.width {
             text
@@ -175,7 +178,7 @@ fn render_number(buffer: &mut Buffer, area: Rect, index: usize, color: Color) ->
             }
         }
     }
-    if let Some(key) = key.filter(|_| cells.bottom() < area.bottom()) {
+    if let Some(key) = key {
         let (x, y) = (cells.right() - 1, cells.bottom());
         clear_split_wide_cell(buffer, x, y);
         buffer.set_string(x, y, key.to_string(), text_style);
