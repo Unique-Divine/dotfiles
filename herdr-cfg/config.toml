@@ -31,8 +31,17 @@ onboarding = false
 # red = "#ff6188"
 # green = "#a6e3a1"
 
-name = "nord"
+# Draw with the host terminal's palette, so Herdr matches every Omarchy theme.
+# Leave auto_switch off: Ghostty 1.4.0+omarchy.2 reports light mode even under
+# dark themes, which would put light menus in a dark terminal.
+name = "terminal"
 auto_switch = false
+
+[theme.custom]
+# Selected-row text. Omarchy sets ANSI black to the theme background, which
+# reads better on the accent color than the default dark gray.
+surface_dim = "black"
+
 [terminal]
 # Executable used for new interactive panes.
 # Empty means $SHELL, then /bin/sh.
@@ -143,39 +152,39 @@ split_horizontal = "prefix+shift+s"
 # width = "80%"
 # height = "80%"
 
-# The herdr-tmux plugin owns these layout actions and picker popups.
-# Install the pinned binary with just mise-install and just herdr-tmux-register.
+# The herdr-jiyuu plugin owns these layout actions and picker popups.
+# Install the pinned binary with just mise-install and just herdr-jiyuu-register.
 # Match tmux's select-layout bindings while preserving the existing live panes.
 # `=` stacks panes evenly top-to-bottom; `_` spreads them evenly left-to-right.
 [[keys.command]]
 key = "prefix+="
 type = "plugin_action"
-command = "unique-divine.herdr-tmux.even-vertical"
+command = "unique-divine.herdr-jiyuu.even-vertical"
 description = "even vertical pane layout"
 
 [[keys.command]]
 # Bind the literal character so mobile keyboards need no Shift modifier.
 key = "prefix+_"
 type = "plugin_action"
-command = "unique-divine.herdr-tmux.even-horizontal"
+command = "unique-divine.herdr-jiyuu.even-horizontal"
 description = "even horizontal pane layout"
 
 [[keys.command]]
 key = "prefix+q"
 type = "plugin_action"
-command = "unique-divine.herdr-tmux.focus-pane"
+command = "unique-divine.herdr-jiyuu.focus-pane"
 description = "select pane by number"
 
 [[keys.command]]
 key = "prefix+a"
 type = "plugin_action"
-command = "unique-divine.herdr-tmux.focus-agent"
+command = "unique-divine.herdr-jiyuu.focus-agent"
 description = "select agent by number"
 
 [[keys.command]]
 key = "prefix+t"
 type = "plugin_action"
-command = "unique-divine.herdr-tmux.reorder-tabs"
+command = "unique-divine.herdr-jiyuu.reorder-tabs"
 description = "reorder tabs"
 
 # Legacy indexed shortcut config is still parsed for compatibility.

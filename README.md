@@ -37,6 +37,7 @@ machines.
 - [02. Manage global JavaScript tools with Bun](adr/02-locked-bun-global-tools.md)
 - [03. Pin upstream CLI binaries with mise](adr/03-mise-binary-versions.md)
 - [04. Reconcile managed links with Bun](adr/04-bun-managed-links.md)
+- [05. Release herdr-jiyuu when its version changes on main](adr/05-version-driven-crate-releases.md)
 
 ## Benchmarks and Testing
 
@@ -61,25 +62,29 @@ bun test linux/zsh/clipboard.test.ts
 ```
 
 
-The [root CI workflow](.github/workflows/ci.yml) detects changes once using
-[shared path filters](.github/filters.yml) for four components:
+The [root CI workflow](.github/workflows/ci.yml) uses
+[shared path filters](.github/filters.yml) to select checks for PRs and
+`main` pushes. Editing a filter selects its component alongside any other
+matching paths. Changing the workflow itself selects every component.
 
 | Component | Checks |
 | --- | --- |
 | Bun and shell scripts | `just typecheck`, `just test-bun` |
+| Neovim | Headless Lua tests with the locked binary and no plugins |
 | Root Cargo workspace | `just test-rust`, Clippy |
-| Herdr native inputs | Five platform builds, smoke tests, release preparation |
-| herdr-tmux package | Linux and macOS format, tests, Clippy, package checks |
+| Herdr | Nextest and the private D-Bus shutdown test |
+| Herdr native inputs | Linux builds and smoke tests |
+| Herdr release scripts and native inputs | Candidate validation |
+| herdr-jiyuu package | Format, tests, Clippy, package checks |
 
-`just test` runs both local test suites. The routing summary explains which
-components run. `CI result` requires every selected job to pass and accepts
-intentional skips. The publish check passes without setup or publication on
-non-release events, using step-level conditions.
+`just test` runs the root Rust, Bun and Neovim suites. The CI summary lists
+selected jobs. `CI result` requires every selected job to pass on the current
+PR head. A cancellation on an older head reports the superseding commit.
 
-Manual CI runs force all component checks without publishing. PRs and main
-pushes use changed paths; pushes to `ud/herdr-tmux` check only affected plugin
-inputs. Herdr tag pushes run the release pipeline. Changes to the orchestrator
-or shared filters verify every component. See [Herdr release verification](herdr-release/README.md#verify-a-release-candidate-before-merge)
+Pushes to `ud/herdr-jiyuu` check only affected plugin inputs. Manual `full`
+runs check all components. The weekly suite verifies macOS and Windows.
+Only `herdr-ud/*` tag pushes in this repository run the publish job.
+See [Herdr release verification](herdr-release/README.md#verify-a-release-candidate-before-merge)
 for native build and publishing rules.
 
 

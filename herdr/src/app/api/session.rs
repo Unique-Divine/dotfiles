@@ -1,4 +1,4 @@
-use crate::api::schema::{ResponseResult, SessionSnapshot};
+use crate::api::schema::{PaneInfo, ResponseResult, SessionSnapshot};
 use crate::app::App;
 
 use super::responses::encode_success;
@@ -14,11 +14,19 @@ impl App {
     }
 
     pub(crate) fn session_snapshot(&self) -> SessionSnapshot {
-        self.session_snapshot_with_tab_index_base(self.state.keybinds.tab_display_index_base())
+        self.session_snapshot_with_pane_info(
+            Self::pane_info,
+            self.state.keybinds.tab_display_index_base(),
+        )
     }
 
-    pub(crate) fn session_snapshot_with_tab_index_base(
+    pub(crate) fn session_metadata_snapshot(&self) -> SessionSnapshot {
+        self.session_snapshot_with_pane_info(Self::pane_metadata, 1)
+    }
+
+    fn session_snapshot_with_pane_info(
         &self,
+        pane_info: fn(&Self, usize, crate::layout::PaneId) -> Option<PaneInfo>,
         index_base: usize,
     ) -> SessionSnapshot {
         let focused_workspace_id = self
@@ -37,6 +45,7 @@ impl App {
         let mut workspaces = Vec::new();
         let mut tabs = Vec::new();
         let mut layouts = Vec::new();
+        let mut panes = Vec::new();
         for (ws_idx, ws) in self.state.workspaces.iter().enumerate() {
             workspaces.push(self.workspace_info(ws_idx));
             for tab_idx in 0..ws.tabs.len() {
@@ -46,6 +55,13 @@ impl App {
                 if let Some(layout) = self.pane_layout_snapshot(ws_idx, tab_idx) {
                     layouts.push(layout);
                 }
+                panes.extend(
+                    ws.tabs[tab_idx]
+                        .layout
+                        .pane_ids()
+                        .into_iter()
+                        .filter_map(|pane_id| pane_info(self, ws_idx, pane_id)),
+                );
             }
         }
 
@@ -57,7 +73,7 @@ impl App {
             focused_pane_id,
             workspaces,
             tabs,
-            panes: self.collect_panes_for_workspace(None).unwrap_or_default(),
+            panes,
             layouts,
             agents: self.collect_agent_infos(),
         }

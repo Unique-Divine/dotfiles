@@ -116,7 +116,7 @@ fn agent_navigator_numbers_only_ready_noncurrent_rows_without_reordering() {
 }
 
 #[test]
-fn agent_navigator_vim_jumps_respect_search_and_overlay_scope() {
+fn navigator_vim_jumps_work_in_both_scopes_and_respect_search() {
     let mut state = state_with_agents(&[Some(AgentStatus::Idle); 3]);
     let selected_pane = |state: &ClientShellState| {
         let Some(ClientShellOverlay::Navigator(navigator)) = state.overlay.as_ref() else {
@@ -152,10 +152,19 @@ fn agent_navigator_vim_jumps_respect_search_and_overlay_scope() {
 
     state.open_navigator_overlay();
     state.handle_input_bytes(shifted_g);
+    assert_eq!(selected_pane(&state), "pane_2");
+    state.handle_input_bytes(b"g");
+    assert_eq!(selected_pane(&state), "pane_2");
+    state.handle_input_bytes(b"g");
     assert_eq!(selected_pane(&state), "pane_0");
     // A bare G byte decodes with Shift. CSI-u can send uppercase G unmodified.
     state.handle_input_bytes(b"\x1b[71u");
     assert_eq!(selected_pane(&state), "pane_2");
+    state.handle_input_bytes(b"/ggG");
+    let Some(ClientShellOverlay::Navigator(navigator)) = state.overlay.as_ref() else {
+        panic!("expected navigator");
+    };
+    assert_eq!(navigator.query.as_str(), "ggG");
     state.open_navigator_overlay();
     state.handle_input_bytes(b"\x1b[F");
     assert_eq!(selected_pane(&state), "pane_2");
@@ -259,6 +268,8 @@ fn agent_navigator_renders_digit_badges_and_survives_narrow_resizes() {
             .join("\n");
         assert!(text.contains("Go to agent"));
         assert!(text.contains("0 "));
+        assert!(text.contains("ws_1="));
+        assert!(!text.contains("├─") && !text.contains("└─ "));
         if width >= 50 {
             assert!(text
                 .lines()
@@ -454,4 +465,60 @@ fn agent_navigator_backspace_leaves_search_only_when_already_empty() {
     assert!(!navigator.search_focused);
     assert!(state.handle_input_bytes(b":q").actions.is_empty());
     assert!(state.overlay.is_none());
+}
+
+#[test]
+fn agent_navigator_digits_focus_the_rendered_pane() {
+    for digit in 0..=9 {
+        let mut state = state_with_agents(&[Some(AgentStatus::Idle); 11]);
+        let frame = state.compose(106, 36).unwrap();
+        let pane = format!("pane_{}", digit + 1);
+        let (rect, _) = state
+            .hits
+            .navigator_rows
+            .iter()
+            .find(|(_, target)| {
+                matches!(target,
+                    ClientNavigatorTarget::Pane { pane_id, .. } if pane_id == &pane
+                )
+            })
+            .expect("visible pane");
+        let start = (rect.y * frame.width + rect.x) as usize;
+        let text: String = frame.cells[start..start + rect.width as usize]
+            .iter()
+            .map(|cell| cell.symbol.as_str())
+            .collect();
+        assert!(text.starts_with(&digit.to_string()), "{text}");
+        assert!(text.split_whitespace().any(|word| word == pane), "{text}");
+        let outcome = state.handle_input_bytes(&[b'0' + digit]);
+        assert!(outcome.actions.iter().any(|action| matches!(action,
+            ClientShellAction::Endpoint { request, .. }
+                if matches!(&request.method, crate::api::schema::Method::PaneFocus(target) if target.pane_id == pane)
+        )));
+    }
+}
+
+#[test]
+fn agent_sidebar_uses_the_workspace_relative_tab_label() {
+    let mut config: Config = toml::from_str("[keys]\nswitch_tab = \"prefix+0..8\"\n").unwrap();
+    config.ui.sidebar.agents.rows = vec![vec![crate::config::AgentSidebarToken::Tab]];
+    let mut state = ClientShellState::new(ClientShellConfig::from_config(&config));
+    let mut projected = projection(&[Some(AgentStatus::Idle)]);
+    projected.tabs[0].custom_label = true;
+    projected.tabs[0].label = "7-review".into();
+    projected.tabs.insert(
+        0,
+        ClientShellTab {
+            tab_id: "other_tab".into(),
+            workspace_id: "other_workspace".into(),
+            focused: false,
+            ..projected.tabs[0].clone()
+        },
+    );
+    state.set_snapshot(Box::new(projected));
+    let mut frame = surface();
+    frame.panes[0].pane_id = "pane_0".into();
+    state.set_pane_surface(frame);
+    let frame = state.compose(120, 30).unwrap();
+    cell_symbol_position(&frame, state.hits.agents[0].0, "0-review");
 }

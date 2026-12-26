@@ -34,9 +34,6 @@ Open File Explorer, go to `%USERPROFILE%\dotfiles\windows`, and double-click the
   MP3, that survives a mic unplug. Install with
   `just audio-capture-install`. See its README.
 - `sharex/`: ShareX dual audio capture setup. See its README.
-- [`wsl-cross-hub/`](wsl-cross-hub/README.md): first-run diagnostics, boot
-  task setup, and a Windows worker that finishes probes after WSL callers
-  exit.
 - `terminal-profile/`: Ubuntu-24.04 in Windows Terminal and PowerShell history,
   completion, and editing keys. Run `terminal-profile\sync.cmd` to preview.
   See its [README](terminal-profile/README.md).
@@ -65,7 +62,7 @@ OAuth sessions, and server headers on the Linux side.
 Use `just windows-codex-sync --wsl-servers NAME` to preview an optional
 bridge for a named WSL stdio server. Add `--apply` to install the bridge.
 These entries can start WSL when Windows Codex starts. Keep them out of the
-Windows config if you need Codex to stay open during WSL Cross Hub compaction.
+Windows config if you need Codex to stay open during WSL disk compaction.
 The periodic job only copies skills and adds native HTTP entries.
 
 Check sync runs with

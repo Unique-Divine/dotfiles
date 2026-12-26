@@ -167,7 +167,7 @@ function main(): number {
   run(["bun", "run", "herdr-cfg/integrations.ts", "--check"])
   if (Bun.which("herdr")) run(["bun", "run", "herdr-cfg/plugins.ts", "--check"])
   else check(false, "herdr is missing from PATH (repair: just herdr-install)")
-  check(!!Bun.which("herdr-tmux"), "herdr-tmux is not installed; run: just mise-install")
+  check(!!Bun.which("herdr-jiyuu"), "herdr-jiyuu is not installed; run: just mise-install")
   if (wsl) {
     check(accessible(join(home, ".local/bin/wsl-clipboard"), constants.X_OK),
       "wsl-clipboard is not installed; run: just clipboard-install")

@@ -280,6 +280,14 @@ test("prepare CLI records the candidate commit without publishing", async () => 
   const note = Bun.file(new URL(`./notes/${version}.md`, import.meta.url))
   if (await note.exists()) expect(body).toContain((await note.text()).trim())
 })
+test("source install lets Cargo select the Ghostty library", () => {
+  const result = Bun.spawnSync(["just", "--dry-run", "herdr-install-source"])
+  expect(result.exitCode).toBe(0)
+  const recipe = result.stdout.toString() + result.stderr.toString()
+  expect(recipe).toContain("cargo install --path herdr --locked")
+  expect(recipe).not.toMatch(/zig|LIBGHOSTTY_VT_SOURCE/i)
+})
+
 test("just forwards flags", async () => {
   for (const args of [
     [],
@@ -357,6 +365,7 @@ test("native release checks prepare all five assets while only tag pushes publis
     "./.github/workflows/herdr-native-build.yml",
   )
   expect(workflow.jobs.build.with).toEqual({
+    profile: "${{ needs.changes.outputs.herdr_runner }}",
     source_sha: "${{ needs.validate.outputs.source_sha }}",
     release_tag: "${{ needs.validate.outputs.tag }}",
     platforms: "${{ needs.changes.outputs.platforms }}",
@@ -369,19 +378,7 @@ test("native release checks prepare all five assets while only tag pushes publis
     "validate",
     "prepare",
   ])
-  expect(workflow.jobs.publish.if).toContain("!cancelled()")
-  expect(workflow.jobs.publish.if).toContain(
-    "needs.changes.result == 'success'",
-  )
-  expect(workflow.jobs.publish.if).toContain(
-    "needs.prepare.result == 'success'",
-  )
-  const [noop, ...publication] = workflow.jobs.publish.steps
-  expect(noop.if).toBe("needs.changes.outputs.publish != 'true'")
-  expect(noop.run).toContain("Publication only runs")
-  for (const step of publication) {
-    expect(step.if).toBe("needs.changes.outputs.publish == 'true'")
-  }
+  expect(workflow.jobs.publish.if).toBe("needs.changes.outputs.publish == 'true'")
   const matrixOutput = join(await temp(), "matrix")
   const selection = Bun.spawnSync(
     ["bash", "-c", native.jobs.targets.steps[0].run],
@@ -411,11 +408,11 @@ test("native release checks prepare all five assets while only tag pushes publis
       (step: any) => step.uses === "dtolnay/rust-toolchain@stable",
     ).with.toolchain,
   ).toBe("1.96.1")
-  expect(
-    native.jobs.build.steps.find(
-      (step: any) => step.uses === "vercel-labs/setup-zig@v1.0.2",
-    ).with.version,
-  ).toBe("0.16.0")
+  const guard = workflow.jobs.validate.steps.find(
+    (step: any) => step.run === "python3 herdr/scripts/ghostty_inputs.py --check-pin",
+  )
+  expect(guard.if).toBe("needs.changes.outputs.publish == 'true'")
+  expect(workflow.jobs.build.needs).toContain("validate")
   for (const name of ["prepare", "publish"]) {
     const checkout = workflow.jobs[name].steps.find((step: { uses?: string }) =>
       step.uses?.startsWith("actions/checkout@"),

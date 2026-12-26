@@ -35,7 +35,6 @@ test-bun:
 # Neovim Lua unit tests; no plugins load.
 test-nvim:
   nvim --headless -u NONE -l nvim/tests/lsp_tooling_test.lua
-  nvim --headless -u NONE -l windows/wsl-cross-hub/nvim-cross-hub-test.lua
 
 alias t := test
 
@@ -157,15 +156,7 @@ herdr-install-source:
     echo "cargo is required to build vendored Herdr" >&2
     exit 1
   fi
-  herdr_zig="${ZIG:-}"
-  if [[ -z "$herdr_zig" ]]; then
-    herdr_zig="$("$HOME/.local/bin/mise" which zig 2>/dev/null || true)"
-  fi
-  if [[ -z "$herdr_zig" ]] || [[ "$("$herdr_zig" version)" != 0.16.0 ]]; then
-    echo "Zig 0.16.0 is required; run just mise-install or set ZIG" >&2
-    exit 1
-  fi
-  ZIG="$herdr_zig" cargo install --path herdr --locked --root "$HOME/.local" --force
+  cargo install --path herdr --locked --root "$HOME/.local" --force
 
 # Run the WSL clipboard bridge from the source workspace.
 clipboard *ARGS:
@@ -250,7 +241,7 @@ sync:
   runlog_step ud-install just ud-install
   runlog_step ssh-sync just ssh-sync
   runlog_step herdr-install just herdr-install --sync
-  runlog_step herdr-tmux-register just herdr-tmux-register
+  runlog_step herdr-jiyuu-register just herdr-jiyuu-register
   runlog_step i-zinit just i-zinit
   runlog_step gh-rev-install just gh-rev-install
   if is_wsl >/dev/null; then
@@ -309,10 +300,10 @@ mise-install:
   bun mise/links.ts --run
 
 # Register the pinned Herdr plugin binary with Herdr.
-herdr-tmux-register:
+herdr-jiyuu-register:
   #!/usr/bin/env bash
   set -Eeuo pipefail
-  plugin_id=unique-divine.herdr-tmux
+  plugin_id=unique-divine.herdr-jiyuu
   plugin_data="${XDG_DATA_HOME:-$HOME/.local/share}"
   if [[ "$plugin_data" != /* ]]; then
     printf '%s\n' 'Herdr plugin data directory must be absolute.' >&2
@@ -322,7 +313,7 @@ herdr-tmux-register:
   if [[ -d "$plugin_data" ]]; then
     plugin_data="$(cd -P -- "$plugin_data" && pwd -P)"
   fi
-  managed_root="${plugin_data%/}/herdr-tmux/plugin"
+  managed_root="${plugin_data%/}/herdr-jiyuu/plugin"
   existing=$("${HERDR_BIN_PATH:-herdr}" plugin list --plugin "$plugin_id" \
     --json | jq -ce '.result.plugins | arrays')
   if jq -e --arg root "$managed_root" '
@@ -332,8 +323,8 @@ herdr-tmux-register:
   ' <<<"$existing" >/dev/null; then
     mise_bin="$HOME/.local/bin/mise"
     tool=github:Unique-Divine/dotfiles
-    herdr_tmux=$("$mise_bin" which herdr-tmux --tool "$tool")
-    current="$(cd -P -- "$(dirname "$herdr_tmux")" && pwd -P)/${herdr_tmux##*/}"
+    herdr_jiyuu=$("$mise_bin" which herdr-jiyuu --tool "$tool")
+    current="$(cd -P -- "$(dirname "$herdr_jiyuu")" && pwd -P)/${herdr_jiyuu##*/}"
     install_dir=$("$mise_bin" where "$tool")
     install_dir="$(cd -P -- "$install_dir" && pwd -P)"
     # A manifest can outlive an older release after mise prunes its executable.
@@ -343,9 +334,29 @@ herdr-tmux-register:
         | [(.actions // [])[], (.panes // [])[] | .command[0]]
         | unique | length == 1 and (.[0] |
           . == $current or (type == "string" and startswith($installs) and
-            (ltrimstr($installs) | test("^[0-9]+[.][0-9]+[.][0-9]+/herdr-tmux$")))))
+            (ltrimstr($installs) | test("^[0-9]+[.][0-9]+[.][0-9]+/herdr-jiyuu$")))))
     ' <<<"$existing" >/dev/null; then
-      XDG_DATA_HOME="$plugin_data" "$herdr_tmux" plugin register
+      XDG_DATA_HOME="$plugin_data" "$herdr_jiyuu" plugin register
+      # herdr-jiyuu replaced herdr-tmux in 0.4.0. Remove only a copy that this
+      # recipe registered, after the running session loads the new bindings.
+      old=$("${HERDR_BIN_PATH:-herdr}" plugin list \
+        --plugin unique-divine.herdr-tmux --json |
+        jq -ce '.result.plugins | arrays')
+      if jq -e --arg root "${plugin_data%/}/herdr-tmux/plugin" \
+        --arg installs "$managed_installs" '
+        length == 1 and (.[0]
+          | .plugin_root == $root and .source.kind == "local" and
+            .enabled == true and
+            ([(.actions // [])[], (.panes // [])[] | .command[0]]
+              | unique | length == 1 and (.[0] | type == "string" and
+                startswith($installs) and (ltrimstr($installs)
+                  | test("^[0-9]+[.][0-9]+[.][0-9]+/herdr-tmux$")))))
+      ' <<<"$old" >/dev/null; then
+        # Both commands need a running server. Without one, the next run retries.
+        if "${HERDR_BIN_PATH:-herdr}" server reload-config; then
+          "${HERDR_BIN_PATH:-herdr}" plugin unlink unique-divine.herdr-tmux
+        fi
+      fi
       exit 0
     fi
   fi
@@ -425,11 +436,6 @@ win-sync:
   rsync -rt --exclude '*.test.ts' --exclude 'audio-capture/ac/' \
     windows/ "$dest/"
   echo "synced windows/ -> $win_home\\dotfiles\\windows"
-  python3 windows/wsl-cross-hub/editor_runtime.py "$PWD" "$dotfiles_root"
-
-# Install the pinned Windows Neovim release and the synced dotfiles config.
-win-neovim-install: win-sync
-  cd /mnt/c && cmd.exe /c '%USERPROFILE%\dotfiles\windows\wsl-cross-hub\client.cmd -Operation editor-install'
 
 # Preview or sync WSL skills and portable MCP entries to native Windows Codex.
 windows-codex-sync *ARGS:
@@ -458,32 +464,6 @@ audio-capture-run *ARGS:
 # Run the audio-capture unit tests against the built exe.
 audio-capture-test:
   cd /mnt/c && "$(wslpath -u "$(cmd.exe /c 'echo %LOCALAPPDATA%' 2>/dev/null | tr -d '\r')")/Programs/audio-capture/audio-capture.exe" --self-test
-
-# Build a self-contained WSL Cross Hub desktop package for this Windows host.
-wsl-cross-hub-desktop-build: (_wsl-cross-hub-desktop "build")
-
-# Install the WSL Cross Hub tray app with per-user Windows shortcuts.
-wsl-cross-hub-desktop-install: (_wsl-cross-hub-desktop "install")
-
-[private]
-_wsl-cross-hub-desktop operation: win-sync
-  #!/usr/bin/env bash
-  set -euo pipefail
-  revision="$(git rev-parse --short=12 HEAD)"
-  if [[ -n "$(git status --porcelain -- windows/wsl-cross-hub)" ]]; then
-    revision="$revision-dirty"
-  fi
-  cd /mnt/c
-  cmd.exe /c "%USERPROFILE%\dotfiles\windows\wsl-cross-hub\{{operation}}-desktop.cmd -SourceRevision $revision"
-
-# Remove the WSL Cross Hub tray app and its shortcuts while keeping state.
-wsl-cross-hub-desktop-uninstall: win-sync
-  cd /mnt/c && cmd.exe /c '%USERPROFILE%\dotfiles\windows\wsl-cross-hub\uninstall-desktop.cmd'
-
-# Measure Linux storage from inside an already-running WSL distro.
-[positional-arguments]
-wsl-cross-hub-guest-report *ARGS:
-  python3 windows/wsl-cross-hub/guest_report.py "$@"
 
 # Generate the ShareX hotkey JSON used by Windows.
 sharex-generate:

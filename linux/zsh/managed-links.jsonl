@@ -37,7 +37,6 @@
 {"src":"codex/AGENTS.md","dst":".codex/AGENTS.md"}
 {"src":"grok/AGENTS.md","dst":".grok-yolo/AGENTS.md"}
 {"src":"windows/audio-capture/ac/cli.ts","dst":".local/bin/ac"}
-{"src":"bin/wsl-cross-hub","dst":".local/bin/wsl-cross-hub"}
 {"src":"linux/bash/posix_profile.sh","dst":".profile","os":"linux/base"}
 {"src":"linux/bash/posix_profile.sh","dst":".profile","os":"linux/wsl"}
 {"src":"linux/bash/bashrc.sh","dst":".bashrc","os":"linux/base"}
