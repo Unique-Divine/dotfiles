@@ -343,11 +343,30 @@ show({})
 
 -- Ask with each pane's state as it is now, not as it was when the list loaded.
 local function confirm_close(ids)
-    local lines = { "Close " .. quantity(#ids, "pane") .. "? This ends what is running there." }
+    local lines = { "Close " .. quantity(#ids, "pane") .. "? This interrupts chats and ends what is running there." }
+    local chats = {}
     for _, pane in ipairs(herdr(vim.list_extend({ "pane-status" }, ids))) do
+        chats[pane.pane_id] = pane.chat
         lines[#lines + 1] = "  " .. describe(pane) .. (pane.running and "  (running: " .. clean(pane.running) .. ")" or "")
     end
-    return vim.fn.confirm(table.concat(lines, "\n"), "&Yes\n&No", 2, "Question") == 1
+    return vim.fn.confirm(table.concat(lines, "\n"), "&Yes\n&No", 2, "Question") == 1 and chats or nil
+end
+
+local function announce(message, highlight)
+    vim.cmd("redraw") -- Clear the closing prompt first.
+    vim.api.nvim_echo({ { message, highlight } }, highlight == "ErrorMsg", {})
+    local tick = vim.b[buffer].changedtick
+    -- Closing a tab can make Herdr resize this pane, which wipes the message.
+    vim.api.nvim_create_autocmd("VimResized", {
+        group = vim.api.nvim_create_augroup("result", {}),
+        buffer = buffer,
+        once = true,
+        callback = vim.schedule_wrap(function()
+            if vim.api.nvim_buf_is_valid(buffer) and vim.b[buffer].changedtick == tick then
+                vim.api.nvim_echo({ { message, highlight } }, false, {})
+            end
+        end),
+    })
 end
 
 local function save()
@@ -400,14 +419,23 @@ local function save()
     -- An error up to here means nothing changed, so the edit stays in the
     -- buffer.
     local gone = closing()
-    if #gone > 0 and not confirm_close(gone) then
+    local confirmed = #gone > 0 and confirm_close(gone) or nil
+    if #gone > 0 and not confirmed then
         error("Nothing was saved. Undo with u to bring the rows back.", 0)
     end
-    local report = herdr({ "tab-order", "--apply" }, { original = original, desired = desired })
+    if #gone > 0 then
+        vim.cmd("redraw")
+        vim.api.nvim_echo({ { "Closing " .. quantity(#gone, "pane") .. "…" } }, false, {})
+        vim.cmd("redraw")
+    end
+    local report = herdr({ "tab-order", "--apply" }, { original = original, desired = desired, closing = confirmed })
     local row = row_at(vim.api.nvim_win_get_cursor(0)[1])
     show(open_tabs(), row and row.id)
+    local stuck = report.forced > 0
+        and quantity(report.forced, "chat") .. " did not exit by " .. (report.forced == 1 and "itself" or "themselves")
+        or nil
     if report.error then
-        error(report.error, 0)
+        error(report.error .. (stuck and ". " .. stuck or ""), 0)
     end
     local done = {}
     if report.moved > 0 then
@@ -416,11 +444,11 @@ local function save()
     if report.closed > 0 then
         done[#done + 1] = "Closed " .. quantity(report.closed, "pane")
     end
+    done[#done + 1] = stuck
     local message = #done > 0 and table.concat(done, ". ")
         or report.reordered and "Tab order applied"
         or "Nothing to change. Pane order within a tab is not saved."
-    vim.cmd("redraw") -- Clear the closing prompt first.
-    vim.api.nvim_echo({ { message, "MoreMsg" } }, false, {})
+    announce(message, "MoreMsg")
 end
 
 vim.api.nvim_create_autocmd("BufWriteCmd", {
@@ -431,8 +459,7 @@ vim.api.nvim_create_autocmd("BufWriteCmd", {
             -- A raised error would print a stack trace. Staying modified is what
             -- keeps :wq from closing the editor over the message.
             vim.bo[buffer].modified = true
-            vim.cmd("redraw")
-            vim.api.nvim_echo({ { message, "ErrorMsg" } }, true, {})
+            announce(message, "ErrorMsg")
         end
     end,
 })

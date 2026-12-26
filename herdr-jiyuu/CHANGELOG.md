@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+- Exit Codex and Claude chats before closing their panes in the tab editor. A
+  chat that does not exit in time is closed as before.
+- Close all deleted panes at the same time.
+
+## 0.4.1
+
+- Publish the GitHub release and the Cargo crate from CI when a new version
+  merges. The plugin behaves the same as 0.4.0.
+
 ## 0.4.0
 
 - Rename the project from `herdr-tmux` to `herdr-jiyuu`. The crate, executable,

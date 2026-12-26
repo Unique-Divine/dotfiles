@@ -6,6 +6,8 @@ use std::os::unix::fs::PermissionsExt;
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::thread;
+use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 use serde_json::json;
@@ -43,8 +45,8 @@ struct SnapshotPane {
     tab_id: String,
     #[serde(default)]
     label: Option<String>,
-    #[serde(default)]
-    agent: Option<String>,
+    #[serde(flatten)]
+    chat: Chat,
     #[serde(default)]
     display_agent: Option<String>,
     #[serde(default)]
@@ -128,6 +130,10 @@ struct EditedTab {
 struct EditorSave {
     original: Vec<EditedWorkspace>,
     desired: Vec<EditedWorkspace>,
+    /// What each pane held when the user confirmed closing it. Only these
+    /// chats are asked to exit.
+    #[serde(default)]
+    closing: HashMap<String, Chat>,
 }
 
 /// Printed once a save has changed anything, even when a later step failed.
@@ -136,6 +142,8 @@ struct SaveReport {
     reordered: bool,
     moved: usize,
     closed: usize,
+    /// Closed chats that did not exit by themselves first.
+    forced: usize,
     error: Option<String>,
 }
 
@@ -309,6 +317,15 @@ fn save(
         .filter(|layout| layout.zoomed)
         .map(|layout| (layout.tab_id.clone(), layout.focused_pane_id.clone()))
         .collect();
+    if snapshot.panes.iter().any(|pane| {
+        edit.closing
+            .get(&pane.pane_id)
+            .is_some_and(|confirmed| *confirmed != pane.chat)
+    }) {
+        return Err(HerdrError::SnapshotChanged(
+            "A pane changed while you were asked about closing it. Nothing was moved. Save again to check it.".into(),
+        ));
+    }
     let current: Vec<_> = editor_workspaces(snapshot)
         .into_iter()
         .map(|workspace| EditedWorkspace {
@@ -336,7 +353,7 @@ fn save(
 
     let before = all_tabs(&edit.original);
     let after = all_tabs(&edit.desired);
-    let steps = plan_moves(&before, &after, opened_from);
+    let steps = plan_moves(&before, &after);
 
     // Tabs go first. This one request is atomic, and it fills each workspace
     // before pane moves can close a tab that was the last one there.
@@ -354,6 +371,7 @@ fn save(
         holders: BTreeMap::new(),
         moved: 0,
         closed: 0,
+        forced: 0,
     };
     let reordered = saved.is_some();
     if let Some(saved) = saved {
@@ -362,7 +380,8 @@ fn save(
     }
     let result = queue
         .unzoom(&before, &steps, &zoomed)
-        .and_then(|()| steps.iter().try_for_each(|step| queue.run(step)));
+        .and_then(|()| steps.iter().try_for_each(|step| queue.run(step)))
+        .and_then(|()| queue.close(&steps, &edit.closing, opened_from));
     let error = result.err().map(|error| {
         let count = |wanted: fn(&Step) -> bool| {
             steps.iter().filter(|step| wanted(step)).count()
@@ -394,6 +413,7 @@ fn save(
         reordered,
         moved: queue.moved,
         closed: queue.closed,
+        forced: queue.forced,
         error,
     })
 }
@@ -409,6 +429,7 @@ pub(crate) fn pane_status(
         #[serde(flatten)]
         pane: EditorPane,
         running: Option<String>,
+        chat: Chat,
     }
     let client = Client::new(target.socket_path.clone());
     let mut panes: HashMap<_, _> = read_snapshot(&client)?
@@ -424,6 +445,7 @@ pub(crate) fn pane_status(
                     "Pane {id} is already gone. Reopen the editor. Nothing was moved."
                 ))
             })?;
+            let chat = pane.chat.clone();
             let pane = editor_pane(pane);
             let running = pane.status.is_empty().then(|| {
                 let response: ProcessResponse = client
@@ -438,6 +460,7 @@ pub(crate) fn pane_status(
             Ok(Closing {
                 pane,
                 running: running.flatten(),
+                chat,
             })
         })
         .collect::<Result<Vec<_>, HerdrError>>()?;
@@ -454,6 +477,8 @@ struct ProcessResponse {
 struct ProcessInfo {
     #[serde(default)]
     shell_pid: Option<u32>,
+    #[serde(default)]
+    foreground_process_group_id: Option<u32>,
     #[serde(default)]
     foreground_processes: Vec<Process>,
 }
@@ -572,11 +597,7 @@ fn validate(
 ///
 /// Panes missing from `after` close last, so a failed move closes nothing. The
 /// pane the editor was opened from is the very last, as the editor may be in it.
-fn plan_moves(
-    before: &[EditedTab],
-    after: &[EditedTab],
-    opened_from: &str,
-) -> Vec<Step> {
+fn plan_moves(before: &[EditedTab], after: &[EditedTab]) -> Vec<Step> {
     let target: HashMap<&str, &str> = after
         .iter()
         .flat_map(|tab| {
@@ -637,15 +658,11 @@ fn plan_moves(
             *count.get_mut(to).unwrap() -= 1;
         }
     }
-    let mut closing: Vec<_> = before
-        .iter()
-        .flat_map(|tab| &tab.pane_ids)
-        .filter(|pane| !target.contains_key(pane.as_str()))
-        .collect();
-    closing.sort_by_key(|pane| pane.as_str() == opened_from);
     steps.extend(
-        closing
-            .into_iter()
+        before
+            .iter()
+            .flat_map(|tab| &tab.pane_ids)
+            .filter(|pane| !target.contains_key(pane.as_str()))
             .map(|pane| Step::Close { pane: pane.clone() }),
     );
     steps
@@ -660,6 +677,7 @@ struct Queue<'a> {
     holders: BTreeMap<String, String>,
     moved: usize,
     closed: usize,
+    forced: usize,
 }
 
 impl Queue<'_> {
@@ -750,16 +768,209 @@ impl Queue<'_> {
                 )?;
                 self.holders.remove(tab);
             }
-            Step::Close { pane } => {
-                self.client.request::<serde_json::Value>(
-                    "pane.close",
-                    json!({ "pane_id": self.pane(pane) }),
-                )?;
-                self.closed += 1;
-            }
+            // Method `close` runs these together, after every other step.
+            Step::Close { .. } => {}
         }
         Ok(())
     }
+
+    /// Close the deleted panes at the same time. The pane the editor was
+    /// opened from goes last, because the editor can end with it.
+    fn close(
+        &mut self,
+        steps: &[Step],
+        confirmed: &HashMap<String, Chat>,
+        opened_from: &str,
+    ) -> Result<(), HerdrError> {
+        let (last, first): (Vec<_>, Vec<_>) = steps
+            .iter()
+            .filter_map(|step| match step {
+                Step::Close { pane } => Some(pane),
+                _ => None,
+            })
+            .partition(|pane| pane.as_str() == opened_from);
+        let mut failure = None;
+        for group in [first, last] {
+            let client = self.client;
+            let results: Vec<_> = thread::scope(|scope| {
+                let closing: Vec<_> = group
+                    .into_iter()
+                    .map(|pane| {
+                        let id = self.pane(pane);
+                        let chat = confirmed.get(pane).filter(|chat| {
+                            matches!(
+                                chat.agent.as_deref(),
+                                Some("codex" | "claude")
+                            )
+                        });
+                        scope.spawn(move || close_pane(client, &id, chat))
+                    })
+                    .collect();
+                closing
+                    .into_iter()
+                    .map(|thread| {
+                        thread.join().expect("closing a pane panicked")
+                    })
+                    .collect()
+            });
+            for result in results {
+                match result {
+                    Ok(forced) => {
+                        self.closed += 1;
+                        self.forced += usize::from(forced);
+                    }
+                    Err(error) => failure = failure.or(Some(error)),
+                }
+            }
+        }
+        failure.map_or(Ok(()), Err)
+    }
+}
+
+/// Close one pane. Returns whether it held a chat that did not exit by itself.
+fn close_pane(
+    client: &Client,
+    pane: &str,
+    chat: Option<&Chat>,
+) -> Result<bool, HerdrError> {
+    let forced = chat.is_some_and(|chat| !exit_chat(client, pane, chat));
+    match client
+        .request::<serde_json::Value>("pane.close", json!({ "pane_id": pane }))
+    {
+        Err(error) if is_gone(&error) => Ok(false),
+        result => result.map(|_| forced),
+    }
+}
+
+fn is_gone(error: &HerdrError) -> bool {
+    matches!(error, HerdrError::Api { code, .. } if code == "pane_not_found")
+}
+
+/// Ask a Codex or Claude chat to exit. Returns whether it did in time.
+fn exit_chat(client: &Client, pane: &str, chat: &Chat) -> bool {
+    let foreground = || {
+        client
+            .request("pane.process_info", json!({ "pane_id": pane }))
+            .map(|response: ProcessResponse| {
+                response.process_info.foreground_process_group_id
+            })
+    };
+    let running = match foreground() {
+        Ok(Some(group)) => move || match foreground() {
+            // Herdr omits the group when it cannot read it.
+            Ok(now) => now.is_none_or(|now| now == group),
+            Err(error) => !is_gone(&error),
+        },
+        Ok(None) => return false,
+        Err(error) => return is_gone(&error),
+    };
+    let limit = match ask_to_exit(client, pane, chat, &running) {
+        Ok(true) => EXIT_WAIT,
+        // It may still be on its way out.
+        Ok(false) | Err(_) => QUIT_WAIT,
+    };
+    wait_until(limit, || !running())
+}
+
+/// Returns false, or an error, as soon as it is no longer safe to type.
+fn ask_to_exit(
+    client: &Client,
+    pane: &str,
+    chat: &Chat,
+    running: &impl Fn() -> bool,
+) -> Result<bool, HerdrError> {
+    // Read before each input, so a chat that replaced this one gets none.
+    let status = || {
+        let AgentResponse { agent } =
+            client.request("agent.get", json!({ "target": pane }))?;
+        if agent.chat != *chat {
+            return Err(HerdrError::SnapshotChanged(format!(
+                "Pane {pane} holds another chat"
+            )));
+        }
+        Ok(agent.agent_status)
+    };
+    let mut ready = false;
+    for _ in 0..3 {
+        // A Claude question closes only on a second press. After one, Herdr
+        // reports the chat as done while Enter would still answer the question.
+        // An idle chat gets a press too. It clears a draft that `/exit` would
+        // otherwise be added to and sent with.
+        let keys: &[&str] = if status()? == "blocked" {
+            &["ctrl+c", "ctrl+c"]
+        } else {
+            &["ctrl+c"]
+        };
+        client.request::<serde_json::Value>(
+            "agent.send_keys",
+            json!({ "target": pane, "keys": keys }),
+        )?;
+        thread::sleep(POLL);
+        ready = wait_until(INTERRUPT_WAIT, || {
+            !running() || status().is_ok_and(|now| is_ready(&now))
+        });
+        if ready {
+            break;
+        }
+    }
+    // Ctrl+C alone quits an idle Codex, a moment later.
+    if !ready || wait_until(QUIT_WAIT, || !running()) {
+        return Ok(ready);
+    }
+    if !is_ready(&status()?) {
+        return Ok(false);
+    }
+    client.request::<serde_json::Value>(
+        "agent.prompt",
+        json!({ "target": pane, "text": "/exit" }),
+    )?;
+    Ok(true)
+}
+
+fn is_ready(status: &str) -> bool {
+    matches!(status, "idle" | "done")
+}
+
+const POLL: Duration = Duration::from_millis(200);
+const INTERRUPT_WAIT: Duration = Duration::from_secs(1);
+const QUIT_WAIT: Duration = Duration::from_millis(600);
+const EXIT_WAIT: Duration = Duration::from_secs(5);
+
+fn wait_until(limit: Duration, done: impl Fn() -> bool) -> bool {
+    let deadline = Instant::now() + limit;
+    loop {
+        if done() {
+            return true;
+        }
+        if Instant::now() >= deadline {
+            return false;
+        }
+        thread::sleep(POLL);
+    }
+}
+
+#[derive(Deserialize)]
+struct AgentResponse {
+    agent: AgentState,
+}
+
+#[derive(Deserialize)]
+struct AgentState {
+    #[serde(flatten)]
+    chat: Chat,
+    agent_status: String,
+}
+
+/// What identifies a chat within its pane.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+struct Chat {
+    #[serde(default)]
+    terminal_id: Option<String>,
+    #[serde(default)]
+    agent: Option<String>,
+    /// Codex has none until its first message.
+    #[serde(default)]
+    agent_session: Option<serde_json::Value>,
 }
 
 #[derive(Deserialize)]
@@ -845,7 +1056,7 @@ fn editor_workspaces(snapshot: Snapshot) -> Vec<EditorWorkspace> {
 
 fn editor_pane(pane: SnapshotPane) -> EditorPane {
     let text = |value: Option<String>| value.filter(|v| !v.trim().is_empty());
-    let agent = text(pane.display_agent).or(text(pane.agent));
+    let agent = text(pane.display_agent).or(text(pane.chat.agent));
     let cwd =
         text(pane.foreground_cwd)
             .or(text(pane.cwd))
@@ -986,8 +1197,10 @@ mod tests {
     use super::*;
     use crate::app::tests::scripted_server;
     use std::fs;
+    use std::io::{BufRead, BufReader, Write};
     use std::os::unix::fs::symlink;
-    use std::time::Duration;
+    use std::os::unix::net::UnixListener;
+    use std::sync::{Arc, Mutex};
 
     fn ids(values: &[&str]) -> Vec<String> {
         values.iter().map(|id| (*id).to_owned()).collect()
@@ -1154,7 +1367,7 @@ mod tests {
                     }
                     rest /= choices;
                 }
-                let steps = plan_moves(&before, &after, "p0");
+                let steps = plan_moves(&before, &after);
                 let kept: Vec<_> =
                     after.iter().flat_map(|tab| &tab.pane_ids).collect();
                 let changed = before
@@ -1174,12 +1387,6 @@ mod tests {
                 let (first, last) = steps.split_at(steps.len() - closing);
                 assert!(!first.iter().any(|s| matches!(s, Step::Close { .. })));
                 assert!(last.iter().all(|s| matches!(s, Step::Close { .. })));
-                if !kept.contains(&&"p0".to_owned()) {
-                    assert_eq!(
-                        last.last(),
-                        Some(&Step::Close { pane: "p0".into() })
-                    );
-                }
                 let result = simulate(&before, &steps);
                 after.retain(|tab| !tab.pane_ids.is_empty());
                 assert_eq!(result, after);
@@ -1190,7 +1397,7 @@ mod tests {
     #[test]
     fn only_a_trade_needs_a_temporary_pane() {
         let holds = |before: &[&[u8]], after: &[&[u8]]| {
-            plan_moves(&tabs(before), &tabs(after), "")
+            plan_moves(&tabs(before), &tabs(after))
                 .iter()
                 .filter(|step| matches!(step, Step::Hold { .. }))
                 .count()
@@ -1316,6 +1523,233 @@ mod tests {
         .map(|request| request["params"]["pane_id"].as_str().unwrap().into())
         .collect();
         (report, closed)
+    }
+
+    /// Pane IDs with the input or close each one got.
+    type Log = Arc<Mutex<Vec<(String, String)>>>;
+
+    /// A Herdr that answers by method, since panes close in parallel. Each
+    /// pane's ID says how it behaves. Logs the input and closes for each pane.
+    fn fake_herdr(
+        snapshot: serde_json::Value,
+    ) -> (tempfile::TempDir, Client, Log) {
+        let directory = tempfile::tempdir().unwrap();
+        let socket = directory.path().join("herdr.sock");
+        let listener = UnixListener::bind(&socket).unwrap();
+        let log = Arc::new(Mutex::new(Vec::new()));
+        let sent = log.clone();
+        thread::spawn(move || {
+            let mut polls = 0;
+            for stream in listener.incoming() {
+                let mut stream = stream.unwrap();
+                let mut line = String::new();
+                BufReader::new(&stream).read_line(&mut line).unwrap();
+                let request: serde_json::Value =
+                    serde_json::from_str(&line).unwrap();
+                let params = &request["params"];
+                let pane = params["target"]
+                    .as_str()
+                    .or(params["pane_id"].as_str())
+                    .unwrap_or_default();
+                let mut sent = sent.lock().unwrap();
+                let mut log = |text: &str| {
+                    sent.push((pane.to_owned(), text.to_owned()));
+                    sent.iter().filter(|(id, _)| id == pane).count()
+                };
+                let error = |code: &str| json!({"error": {"code": code}});
+                let result = |value| json!({ "result": value });
+                let response = match request["method"].as_str().unwrap() {
+                    "session.snapshot" => {
+                        result(json!({ "snapshot": snapshot }))
+                    }
+                    "pane.move" => {
+                        result(json!({"move_result": {"changed": true}}))
+                    }
+                    "agent.send_keys" => {
+                        for key in params["keys"].as_array().unwrap() {
+                            log(key.as_str().unwrap());
+                        }
+                        result(json!({}))
+                    }
+                    "agent.prompt" => {
+                        log(params["text"].as_str().unwrap());
+                        if pane == "refused" {
+                            error("agent_blocked")
+                        } else {
+                            result(json!({}))
+                        }
+                    }
+                    "agent.get" if pane == "unreadable" => error("broken"),
+                    "agent.get" => {
+                        polls += 1;
+                        let presses =
+                            sent.iter().filter(|(id, _)| id == pane).count();
+                        let status = match (pane, presses) {
+                            ("blocked", _) | ("question", 0) => "blocked",
+                            ("working", 0 | 1) => "working",
+                            ("resumed", 1..) if polls > 2 => "working",
+                            _ => "idle",
+                        };
+                        let session = match (pane, presses) {
+                            ("replaced", 1..) => "other",
+                            _ => "original",
+                        };
+                        result(json!({"agent": {
+                            "terminal_id": pane, "agent": "codex",
+                            "agent_session": session, "agent_status": status,
+                        }}))
+                    }
+                    "pane.process_info" => {
+                        let input = |text| {
+                            sent.iter().any(|(id, sent)| {
+                                id == pane && sent.as_str() == text
+                            })
+                        };
+                        let exited = input("/exit")
+                            && !matches!(pane, "stuck" | "refused")
+                            || input("ctrl+c") && pane == "quits";
+                        if pane == "gone" {
+                            error("pane_not_found")
+                        } else {
+                            result(json!({"process_info": {
+                                "foreground_process_group_id":
+                                    if exited { 1 } else { 2 },
+                            }}))
+                        }
+                    }
+                    "pane.close" => {
+                        log("close");
+                        match pane {
+                            "gone" => error("pane_not_found"),
+                            "fails" => error("broken"),
+                            _ => result(json!({})),
+                        }
+                    }
+                    method => panic!("unexpected {method}"),
+                };
+                writeln!(stream, "{response}").unwrap();
+            }
+        });
+        (directory, Client::new(socket), log)
+    }
+
+    #[test]
+    fn chats_exit_first_and_every_failure_ends_in_a_plain_close() {
+        thread::scope(|scope| {
+            for (pane, forced, sent) in [
+                ("idle", false, "ctrl+c /exit close"),
+                ("working", false, "ctrl+c ctrl+c /exit close"),
+                ("question", false, "ctrl+c ctrl+c /exit close"),
+                ("quits", false, "ctrl+c close"),
+                ("gone", false, "close"),
+                (
+                    "blocked",
+                    true,
+                    "ctrl+c ctrl+c ctrl+c ctrl+c ctrl+c ctrl+c close",
+                ),
+                ("refused", true, "ctrl+c /exit close"),
+                ("resumed", true, "ctrl+c close"),
+                ("stuck", true, "ctrl+c /exit close"),
+                ("unreadable", true, "close"),
+            ] {
+                scope.spawn(move || {
+                    let (_directory, client, log) = fake_herdr(json!({}));
+                    let chat = Chat {
+                        terminal_id: Some(pane.into()),
+                        agent: Some("codex".into()),
+                        agent_session: Some(json!("original")),
+                    };
+                    let was_forced =
+                        close_pane(&client, pane, Some(&chat)).unwrap();
+                    let was_sent: Vec<_> = log
+                        .lock()
+                        .unwrap()
+                        .iter()
+                        .map(|(_, text)| text.clone())
+                        .collect();
+                    assert_eq!(was_sent.join(" "), sent, "{pane}");
+                    assert_eq!(was_forced, forced, "{pane}");
+                });
+            }
+        });
+    }
+
+    #[test]
+    fn a_save_types_only_into_deleted_chats_and_attempts_every_close() {
+        let panes = [
+            ("kept", "codex"),
+            ("other", "codex"),
+            ("idle", "claude"),
+            ("replaced", "codex"),
+            ("shell", ""),
+            ("grok", "grok"),
+            ("fails", ""),
+            ("working", "codex"),
+            ("opener", ""),
+        ];
+        let snapshot = json!({
+            "workspaces": [{"workspace_id": "w1", "label": ""}],
+            "tabs": panes.map(|(pane, _)| json!({
+                "tab_id": pane, "workspace_id": "w1", "label": "",
+                "focused": false, "pane_count": 1, "agent_status": "idle",
+            })),
+            "panes": panes.map(|(pane, agent)| json!({
+                "pane_id": pane, "tab_id": pane, "workspace_id": "w1",
+                "terminal_id": pane, "agent": agent,
+                "agent_session": "original",
+            })),
+            "agents": [], "layouts": [],
+        });
+        // The fake reports Codex for every pane, so `idle` is a replaced agent.
+        let (_directory, client, log) = fake_herdr(snapshot);
+        let edit = serde_json::from_value(json!({
+            "original": [{"workspace_id": "w1", "tabs": panes.map(|(pane, _)| {
+                json!({"tab_id": pane, "pane_ids": [pane]})
+            })}],
+            "desired": [{"workspace_id": "w1", "tabs": [
+                {"tab_id": "other", "pane_ids": ["other", "kept"]},
+            ]}],
+        }))
+        .unwrap();
+        let mut edit: EditorSave = edit;
+        let mut confirmed = Chat {
+            terminal_id: Some("replaced".into()),
+            agent: Some("codex".into()),
+            agent_session: Some(json!("before the question")),
+        };
+        edit.closing.insert("replaced".into(), confirmed.clone());
+        edit.closing.insert(
+            "idle".into(),
+            Chat {
+                terminal_id: Some("idle".into()),
+                agent: Some("claude".into()),
+                agent_session: Some(json!("original")),
+            },
+        );
+        assert!(save(&client, &edit, "opener").is_err());
+        assert!(log.lock().unwrap().is_empty());
+
+        confirmed.agent_session = Some(json!("original"));
+        edit.closing.insert("replaced".into(), confirmed);
+        let report = save(&client, &edit, "opener").unwrap();
+        let log = log.lock().unwrap();
+        let sent = |pane: &str| -> Vec<&str> {
+            log.iter()
+                .filter(|(id, _)| id == pane)
+                .map(|(_, text)| text.as_str())
+                .collect()
+        };
+        assert_eq!(sent("kept"), [""; 0]);
+        assert_eq!(sent("other"), [""; 0]);
+        assert_eq!(sent("idle"), ["close"]);
+        assert_eq!(sent("replaced"), ["ctrl+c", "close"]);
+        // `working` was never confirmed, so it gets a plain close.
+        for pane in ["shell", "grok", "fails", "working", "opener"] {
+            assert_eq!(sent(pane), ["close"], "{pane}");
+        }
+        assert_eq!(log.last().unwrap().0, "opener");
+        assert_eq!((report.moved, report.closed, report.forced), (1, 6, 2));
+        assert!(report.error.unwrap().contains("closed 6 of 7"));
     }
 
     #[test]
