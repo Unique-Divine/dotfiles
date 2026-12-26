@@ -1,0 +1,17 @@
+#!/bin/sh
+# Keep Omarchy's stock tmux config from overriding ~/.tmux.conf.
+#
+# `omarchy refresh tmux` and the Omarchy menu both call this command to copy the
+# stock file to ~/.config/tmux/tmux.conf. Install ../tmux.conf there instead.
+# Every other config runs the stock script.
+set -eu
+[ "${1:-}" = tmux/tmux.conf ] ||
+  exec /usr/share/omarchy/bin/omarchy-refresh-config "$@"
+
+override="$(dirname "$(readlink -f "$0")")/../tmux.conf"
+# Omarchy always writes to ~/.config, even with another XDG_CONFIG_HOME.
+installed="$HOME/.config/tmux/tmux.conf"
+if ! cmp -s "$override" "$installed"; then
+  install -D -m 644 --backup=numbered "$override" "$installed"
+  echo "Replaced Omarchy's tmux config. Restart tmux if it is running."
+fi
