@@ -138,6 +138,9 @@ function main(): number {
   run(["bash", "claude/native.sh", "--check"])
   if (omarchy) {
     if (!wsl) run(["bash", "linux/omarchy/sync-input.sh", "--check"])
+    check(runHealthCommand(["cmp", "-s", "linux/omarchy/tmux.conf",
+      join(home, ".config/tmux/tmux.conf")]),
+      "Omarchy's tmux.conf overrides ~/.tmux.conf; run: just sync")
     check(runHealthCommand(["omarchy", "install", "ai", "cli", "--check", "codex"]),
       "Codex check failed; run: just codex-install")
   } else {

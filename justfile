@@ -228,6 +228,11 @@ sync:
     ! is_wsl >/dev/null; then
     runlog_step omarchy-clock bash "$DOTFILES/linux/omarchy/sync-clock.sh"
     runlog_step omarchy-input bash "$DOTFILES/linux/omarchy/sync-input.sh"
+    tmux_override="${XDG_CONFIG_HOME:-$HOME/.config}/tmux/tmux.conf"
+    if ! cmp -s "$DOTFILES/linux/omarchy/tmux.conf" "$tmux_override"; then
+      install -D -m 644 --backup=numbered \
+        "$DOTFILES/linux/omarchy/tmux.conf" "$tmux_override"
+    fi
   fi
   # Plugins are cosmetic, so a failed download must not stop the sync.
   runlog_step tmux-plugins just tmux-plugins || true
@@ -299,7 +304,11 @@ tmux-plugins:
   if [[ ! -d "$tpm" ]]; then
     git clone --depth 1 https://github.com/tmux-plugins/tpm "$tpm"
   fi
-  "$tpm/bin/install_plugins"
+  # A private server reads the current config. A running one may predate it.
+  TMUX_TMPDIR="$(mktemp -d)"
+  export TMUX_TMPDIR
+  trap 'rm -rf "$TMUX_TMPDIR"' EXIT
+  env -u TMUX "$tpm/bin/install_plugins"
 
 # Install a pinned mise if missing, then the CLI tools in mise/mise.lock.
 mise-install:
