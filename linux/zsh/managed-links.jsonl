@@ -8,7 +8,7 @@
 {"src":"rustfmt.toml","dst":"rustfmt.toml"}
 {"src":"nvim/marksman.toml","dst":".config/marksman/config.toml"}
 {"src":"linux/zsh/cargo-config.toml","dst":".cargo/config.toml"}
-{"src":"tmux/tmux.conf","dst":".config/tmux/tmux.conf"}
+{"src":"tmux/tmux.conf","dst":".tmux.conf"}
 {"src":"nvim","dst":".config/nvim"}
 {"src":"mise","dst":".config/mise"}
 {"src":"herdr-cfg/config.toml","dst":".config/herdr/config.toml"}

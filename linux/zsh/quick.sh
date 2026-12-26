@@ -89,7 +89,7 @@ cfg_nvim() {
 # cfg_tmux: Edit your tmux config.
 cfg_tmux() {
   local before="$(pwd)"
-  local tmux_path="${XDG_CONFIG_HOME:-$HOME/.config}/tmux/tmux.conf"
+  local tmux_path="$HOME/.tmux.conf"
   nvim "$tmux_path"
   tmux source-file "$tmux_path"
   cd "$before" || return 1

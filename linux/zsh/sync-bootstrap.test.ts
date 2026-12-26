@@ -43,6 +43,7 @@ test("sync uses checkout paths from a shell without zshenv", async () => {
       "linux/omarchy/shell.json",
       "linux/omarchy/sync-clock.sh",
       "linux/omarchy/sync-input.sh",
+      "linux/omarchy/tmux.conf",
       `${clockPlugin}/manifest.json`,
       `${manaPlugin}/manifest.json`,
       "runlog/runlog.sh",
@@ -173,6 +174,9 @@ esac
       const clockLink = join(home, ".config/omarchy/plugins/ud.clock")
       const manaLink = join(home, ".config/omarchy/plugins/ud.mana")
       await expect(readlink(clockLink)).rejects.toMatchObject({ code: "ENOENT" })
+      const tmuxOverride = join(home, ".config/tmux/tmux.conf")
+      await mkdir(dirname(tmuxOverride), { recursive: true })
+      await writeFile(tmuxOverride, "stock\n")
       await writeFile(release, "ID=omarchy\n")
       const omarchySync = sync()
       expect(omarchySync).toContain(
@@ -183,6 +187,10 @@ esac
       )
       expect(await readlink(shellLink)).toBe(join(dotfiles, "linux/omarchy/shell.json"))
       expect(await readFile(shellLink + ".~1~", "utf8")).toBe("{}")
+      expect(await readFile(tmuxOverride + ".~1~", "utf8")).toBe("stock\n")
+      expect(await readFile(tmuxOverride, "utf8")).toBe(
+        await readFile(join(dotfiles, "linux/omarchy/tmux.conf"), "utf8"),
+      )
       expect(await readlink(clockLink)).toBe(join(dotfiles, clockPlugin))
       expect(await readlink(manaLink)).toBe(join(dotfiles, manaPlugin))
     }
