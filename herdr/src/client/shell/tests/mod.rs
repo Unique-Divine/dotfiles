@@ -6,6 +6,7 @@ use crate::protocol::{
 };
 use crossterm::event::MouseEvent;
 mod agent_navigator;
+mod pane_numbers;
 mod text_editing;
 
 pub(super) fn snapshot() -> ClientShellSnapshot {

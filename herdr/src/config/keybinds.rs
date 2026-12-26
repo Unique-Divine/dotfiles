@@ -364,6 +364,7 @@ pub struct Keybinds {
     pub workspace_picker: ActionKeybinds,
     pub goto: ActionKeybinds,
     pub goto_agents: ActionKeybinds,
+    pub display_panes: ActionKeybinds,
     pub detach: ActionKeybinds,
     pub reload_config: ActionKeybinds,
     pub open_notification_target: ActionKeybinds,
@@ -573,6 +574,7 @@ impl Config {
             workspace_picker: empty_action!(),
             goto: empty_action!(),
             goto_agents: empty_action!(),
+            display_panes: empty_action!(),
             detach: empty_action!(),
             reload_config: empty_action!(),
             open_notification_target: empty_action!(),
@@ -703,6 +705,7 @@ impl Config {
             apply_action!(keybinds.workspace_picker, workspace_picker, source);
             apply_action!(keybinds.goto, goto, source);
             apply_action!(keybinds.goto_agents, goto_agents, source);
+            apply_action!(keybinds.display_panes, display_panes, source);
             apply_action!(keybinds.detach, detach, source);
             apply_action!(keybinds.reload_config, reload_config, source);
             apply_action!(
@@ -1757,6 +1760,25 @@ next_tab = "prefix+n"
             binding_triggers(&kb.goto),
             vec![BindingTrigger::Prefix((
                 KeyCode::Char('g'),
+                KeyModifiers::empty()
+            ))]
+        );
+    }
+
+    #[test]
+    fn display_panes_is_unbound_by_default_and_configurable() {
+        assert!(Config::default()
+            .keybinds()
+            .display_panes
+            .bindings
+            .is_empty());
+        let config: Config =
+            toml::from_str("[keys]\ndetach = \"prefix+d\"\ndisplay_panes = \"prefix+q\"\n")
+                .unwrap();
+        assert_eq!(
+            binding_triggers(&config.keybinds().display_panes),
+            vec![BindingTrigger::Prefix((
+                KeyCode::Char('q'),
                 KeyModifiers::empty()
             ))]
         );

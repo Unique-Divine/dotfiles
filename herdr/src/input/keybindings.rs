@@ -71,6 +71,7 @@ pub(crate) enum KeybindAction {
     Detach,
     OpenNavigator,
     OpenAgentNavigator,
+    DisplayPanes,
 }
 
 pub(crate) fn resolve_direct_binding(
@@ -156,6 +157,7 @@ pub(crate) fn resolve_non_indexed_action(
         (&keybinds.detach, KeybindAction::Detach),
         (&keybinds.goto, KeybindAction::OpenNavigator),
         (&keybinds.goto_agents, KeybindAction::OpenAgentNavigator),
+        (&keybinds.display_panes, KeybindAction::DisplayPanes),
     ] {
         if action_matches(bindings, key, dispatch) {
             return Some(action);

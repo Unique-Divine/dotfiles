@@ -133,6 +133,10 @@ gh-rev-install:
   cargo install --path "$gh_rev_dir" --locked --root "$HOME/.local"
   "$HOME/.local/bin/gh-rev" --help >/dev/null
 
+# Install the watcher that marks active agent panes in tmux window labels.
+tmux-agent-watch-install:
+  cargo install --path "${REPO:?}/boku/jiyuu/tmux-agent-watch" --locked --root "$HOME/.local"
+
 # Install Herdr source or a release, or check the managed release with --check.
 herdr-install *ARGS:
   bun run herdr-release/install.ts {{ARGS}}
@@ -228,7 +232,11 @@ sync:
     ! is_wsl >/dev/null; then
     runlog_step omarchy-clock bash "$DOTFILES/linux/omarchy/sync-clock.sh"
     runlog_step omarchy-input bash "$DOTFILES/linux/omarchy/sync-input.sh"
+    runlog_step omarchy-tmux \
+      "$DOTFILES/linux/omarchy/bin/omarchy-refresh-config" tmux/tmux.conf
   fi
+  # Plugins are cosmetic, so a failed download must not stop the sync.
+  runlog_step tmux-plugins just tmux-plugins || true
   runlog_step mise-install just mise-install
   # Jiyuu provides gh-rev and the public skills that later steps install.
   runlog_step i-jiyuu just i-jiyuu
@@ -244,6 +252,7 @@ sync:
   runlog_step herdr-jiyuu-register just herdr-jiyuu-register
   runlog_step i-zinit just i-zinit
   runlog_step gh-rev-install just gh-rev-install
+  runlog_step tmux-agent-watch-install just tmux-agent-watch-install || true
   if is_wsl >/dev/null; then
     runlog_step clipboard-install just clipboard-install
     runlog_step win-sync just win-sync
@@ -284,6 +293,24 @@ sai-sync:
     exit 0
   fi
   sai update
+
+# Install the tmux plugin manager if missing, then the plugins in tmux.conf.
+tmux-plugins:
+  #!/usr/bin/env bash
+  set -Eeuo pipefail
+  if ! command -v tmux >/dev/null; then
+    echo "tmux not on PATH; skipped"
+    exit 0
+  fi
+  tpm="$HOME/.tmux/plugins/tpm"
+  if [[ ! -d "$tpm" ]]; then
+    git clone --depth 1 https://github.com/tmux-plugins/tpm "$tpm"
+  fi
+  # A private server reads the current config. A running one may predate it.
+  TMUX_TMPDIR="$(mktemp -d)"
+  export TMUX_TMPDIR
+  trap 'rm -rf "$TMUX_TMPDIR"' EXIT
+  env -u TMUX "$tpm/bin/install_plugins"
 
 # Install a pinned mise if missing, then the CLI tools in mise/mise.lock.
 mise-install:
