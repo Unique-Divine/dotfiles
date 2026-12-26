@@ -1708,6 +1708,7 @@ impl AppState {
         ) = {
             let terminal = self.terminals.get_mut(&terminal_id)?;
             let previous_agent_name = terminal.agent_name.clone();
+            let had_session = terminal.persisted_agent_session.is_some();
             let had_completion = terminal.last_agent_completion_seq.is_some() || !previous_seen;
             let resume_revision = terminal.reported_resume_revision();
             let mutation = update(terminal);
@@ -1730,7 +1731,7 @@ impl AppState {
             let agent_name_changed = terminal.agent_name != previous_agent_name;
             let unchanged_change = (mutation.agent_released
                 || agent_name_changed
-                || (completion_reset && had_completion))
+                || (completion_reset && (had_session || had_completion)))
                 .then(|| terminal.unchanged_effective_state_change_at(now));
             (
                 mutation,
@@ -1752,7 +1753,9 @@ impl AppState {
         let change = mutation.effective_state_change.or(unchanged_change)?;
         let suppress_completion = force_suppress_completion
             || (change.state == AgentState::Idle && suppress_acquisition_completion);
-        if change.previous_state != change.state {
+        // A replacement session invalidates the previous chat's projected counts,
+        // even when both chats are idle.
+        if change.previous_state != change.state || mutation.session_ref_changed {
             self.next_agent_state_change_seq += 1;
             if let Some(terminal) = self.terminals.get_mut(&terminal_id) {
                 terminal.last_agent_state_change_seq = Some(self.next_agent_state_change_seq);
@@ -3306,6 +3309,7 @@ mod tests {
         app.active = Some(0);
         app.toast_config.delay_seconds = 5;
         let pane_id = app.workspaces[1].tabs[0].root_pane;
+        let mut old_sequence = 0;
         for (seq, session, reason) in [(1, "old-session", "startup"), (2, "new-session", "clear")] {
             let updates = app.handle_app_event(AppEvent::AgentSessionReported {
                 pane_id,
@@ -3327,6 +3331,7 @@ mod tests {
                         observed_at: Instant::now(),
                     });
                 }
+                old_sequence = app.next_agent_state_change_seq;
                 assert!(!app.workspaces[1].panes[&pane_id].seen);
                 assert!(app.pending_agent_notifications.contains_key(&pane_id));
             } else {
@@ -3346,6 +3351,7 @@ mod tests {
                 .value,
             "new-session"
         );
+        assert!(terminal.last_agent_state_change_seq.unwrap() > old_sequence);
         assert!(terminal.last_agent_completion_seq.is_none());
         assert!(app.workspaces[1].panes[&pane_id].seen);
         assert!(!app.pending_agent_notifications.contains_key(&pane_id));
