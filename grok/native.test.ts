@@ -63,6 +63,19 @@ test("reject a shadowing shim and a different fork revision", async () => {
   expect(check()).toBe(1)
 })
 
+test("migration preserves local launchers and existing backups", async () => {
+  const { bin, install, check } = await fixture()
+  const path = join(bin, "grok")
+  await writeFile(path, "custom")
+  await writeFile(path + ".~1~", "older")
+  expect(install()).toBe(0)
+  expect(install()).toBe(0)
+  expect(check()).toBe(0)
+  expect(await readFile(path + ".~1~", "utf8")).toBe("older")
+  expect(await readFile(path + ".~2~", "utf8")).toBe("custom")
+  expect(await Bun.file(path + ".~3~").exists()).toBe(false)
+})
+
 test("a failed build leaves the old command intact", async () => {
   const { bin, fork, install } = await fixture()
   await rm(fork)
