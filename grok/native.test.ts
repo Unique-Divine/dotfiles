@@ -84,3 +84,24 @@ echo "$*" >> "$HOME/mise.log"
   await mkdir(join(target, "still-present"))
   await symlink(target, join(tools, "yolo"))
 })
+
+test("build for generic ARM64 and validate the binary before replacing it", async () => {
+  const { bin, fork, install, check } = await fixture()
+  const candidate = await readFile(fork)
+  await writeFile(fork, "#!/bin/sh\necho old\n")
+  await writeFile(join(bin, "candidate"), candidate)
+  for (const [tool, script] of Object.entries({
+    git: "exit 0",
+    uname: "echo Linux aarch64",
+    cargo: `case "$RUSTFLAGS" in
+  *target-cpu=generic*) ;;
+  *) exit 1 ;;
+esac
+mkdir -p target/release
+install -m755 "$HOME/.local/bin/candidate" target/release/xai-grok-pager`,
+  })) {
+    await writeFile(join(bin, tool), `#!/bin/sh\n${script}\n`, { mode: 0o755 })
+  }
+  expect(install()).toBe(0)
+  expect(check()).toBe(0)
+})

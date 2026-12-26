@@ -22,7 +22,12 @@ build_fork() (
   if command -v protoc >/dev/null; then
     export PROTOC="${PROTOC:-$(command -v protoc)}"
   fi
-  CARGO_BUILD_JOBS="${CARGO_BUILD_JOBS:-4}" cargo build --locked --release -p xai-grok-pager-bin --target-dir target
+  # The fork targets Neoverse V2. Oryon lacks its SVE instructions.
+  if [[ "$(uname -sm)" == "Linux aarch64" ]]; then
+    export RUSTFLAGS="${RUSTFLAGS:-} -C target-cpu=generic -C force-unwind-tables=yes"
+    export CARGO_PROFILE_RELEASE_OPT_LEVEL="${CARGO_PROFILE_RELEASE_OPT_LEVEL:-1}"
+  fi
+  CARGO_INCREMENTAL=0 CARGO_BUILD_JOBS="${CARGO_BUILD_JOBS:-4}" cargo build --locked --release -p xai-grok-pager-bin --target-dir target
   matches target/release/xai-grok-pager || { echo "Unexpected Grok fork build" >&2; exit 1; }
   mv -fT target/release/xai-grok-pager "$fork"
 )
