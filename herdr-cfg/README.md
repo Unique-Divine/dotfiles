@@ -69,7 +69,7 @@ instead of silently skipping its integration. Install the missing CLI first.
 Grok is separate. After those three hooks, `just herdr-integrations` runs
 `herdr integration install grok` when `herdr integration status` does not
 report `grok: current`. Herdr writes `hooks/herdr.json` and
-`hooks/herdr-agent-state.sh` under `$GROK_HOME` or `~/.grok` and leaves every
+`hooks/herdr-agent-state.sh` under `$GROK_HOME` or `~/.grok-yolo` and leaves every
 other hook file alone. Resume uses `grok --resume <id>`.
 
 Run `just herdr-integrations` to repair hooks without running the full sync.

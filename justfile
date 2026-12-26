@@ -141,7 +141,7 @@ herdr-install *ARGS:
 # Install or repair Codex, Claude Code, Cursor, and Grok Herdr hooks.
 herdr-integrations:
   bun run herdr-cfg/integrations.ts --run
-  # bun run grok/herdr.ts --run
+  bun run grok/herdr.ts --run
 
 # Preview one agent per tab in the current workspace; use --run to move.
 [positional-arguments]
@@ -221,6 +221,7 @@ sync:
   fi
   runlog_step bun-bootstrap just bun-bootstrap
   runlog_step codex-install just codex-install
+  runlog_step grok-install just grok-install
   runlog_step bun-install bun install
   # Functions and sourced files run unwrapped: wrapping them in runlog_step
   # would turn off set -e inside them and change variable scope.
@@ -243,7 +244,6 @@ sync:
   runlog_step bun-sync just bun-sync
   runlog_step claude-install just claude-install
   runlog_step cursor-install just cursor-install
-  # runlog_step grok-install just grok-install
   # The vendor removes old releases, so a stale pin fails on a machine that
   # still needs the download. Moshi must never stop the rest of the sync.
   runlog_step moshi-install just moshi-install || true
@@ -265,7 +265,7 @@ sync:
     runlog_event step name=clipboard-install msg=skipped
   fi
   runlog_step codex-config bun run codex/config.ts --run
-  # runlog_step grok-config bun run grok/config.ts --run
+  runlog_step grok-config bun run grok/config.ts --run
   runlog_step cursor-cli-config bun run cursor/cli-config.ts --run
   runlog_step mcp-sync just mcp-sync --run
   # Sai ships outside the Jiyuu pins, as an installed CLI.
@@ -604,7 +604,7 @@ codex-install:
     bash codex/native.sh --run
   fi
 
-# Install the Grok CLI when it's missing, then verify it runs.
+# Install or verify the pinned Grok YOLO fork.
 grok-install:
   bash grok/native.sh --run
 

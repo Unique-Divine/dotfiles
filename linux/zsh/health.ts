@@ -147,6 +147,9 @@ function main(): number {
   run(["bash", "codex/sandbox-health.sh"])
   run(["bun", "run", "codex/config.ts", "--check"])
   run(["bash", "cursor/native.sh", "--check"])
+  run(["bash", "grok/native.sh", "--check"])
+  run(["bun", "run", "grok/config.ts", "--check"])
+  run(["bun", "run", "grok/herdr.ts", "--check"])
   for (const script of ["cursor/cli-config.ts", "mcp/sync.ts"]) {
     run(["bun", "run", script, "--check"])
   }
