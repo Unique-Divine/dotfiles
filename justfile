@@ -228,7 +228,11 @@ sync:
     ! is_wsl >/dev/null; then
     runlog_step omarchy-clock bash "$DOTFILES/linux/omarchy/sync-clock.sh"
     runlog_step omarchy-input bash "$DOTFILES/linux/omarchy/sync-input.sh"
+    runlog_step omarchy-tmux \
+      "$DOTFILES/linux/omarchy/bin/omarchy-refresh-config" tmux/tmux.conf
   fi
+  # Plugins are cosmetic, so a failed download must not stop the sync.
+  runlog_step tmux-plugins just tmux-plugins || true
   runlog_step mise-install just mise-install
   # Jiyuu provides gh-rev and the public skills that later steps install.
   runlog_step i-jiyuu just i-jiyuu
@@ -284,6 +288,24 @@ sai-sync:
     exit 0
   fi
   sai update
+
+# Install the tmux plugin manager if missing, then the plugins in tmux.conf.
+tmux-plugins:
+  #!/usr/bin/env bash
+  set -Eeuo pipefail
+  if ! command -v tmux >/dev/null; then
+    echo "tmux not on PATH; skipped"
+    exit 0
+  fi
+  tpm="$HOME/.tmux/plugins/tpm"
+  if [[ ! -d "$tpm" ]]; then
+    git clone --depth 1 https://github.com/tmux-plugins/tpm "$tpm"
+  fi
+  # A private server reads the current config. A running one may predate it.
+  TMUX_TMPDIR="$(mktemp -d)"
+  export TMUX_TMPDIR
+  trap 'rm -rf "$TMUX_TMPDIR"' EXIT
+  env -u TMUX "$tpm/bin/install_plugins"
 
 # Install a pinned mise if missing, then the CLI tools in mise/mise.lock.
 mise-install:
