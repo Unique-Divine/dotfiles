@@ -93,18 +93,6 @@ const cases: [string, string[], string[]][] = [
     ["herdr/.cargo/config.toml"],
     ["herdr_native", "herdr_test"],
   ],
-  ["plugin source", ["herdr-jiyuu/src/main.rs"], ["herdr_jiyuu", "nvim"]],
-  ["plugin metadata", ["herdr-jiyuu/herdr-plugin.toml"], ["herdr_jiyuu"]],
-  [
-    "plugin packaging workflow",
-    [".github/workflows/herdr-jiyuu-package.yml"],
-    ["bun", "herdr_jiyuu"],
-  ],
-  [
-    "plugin release workflow",
-    [".github/workflows/herdr-jiyuu-release.yml"],
-    ["bun", "herdr_jiyuu"],
-  ],
   [
     "native workflow",
     [".github/workflows/herdr-native-build.yml"],
@@ -216,7 +204,6 @@ const off = {
   rust: "false",
   herdr_native: "false",
   herdr_test: "false",
-  herdr_jiyuu: "false",
   windows_verify: "false",
   validate: "false",
   publish: "false",
@@ -316,8 +303,6 @@ test("filter edits select changed rules plus real path matches", async () => {
     expect(await run(["herdr/src/main.rs"])).toEqual({
       ...off, bun: "true", herdr_native: "true", herdr_test: "true", validate: "true",
     })
-    await writeFile(base, JSON.stringify({ ...filters, herdr_jiyuu: [] }))
-    expect(await run()).toEqual({ ...off, herdr_jiyuu: "true" })
   } finally {
     await rm(temp, { recursive: true, force: true })
   }
@@ -331,7 +316,6 @@ test("shared CI inputs stay Linux-only on pull requests and main pushes", async 
     expect(await decide(event, ref, affected([".github/workflows/ci.yml"]))).toMatchObject({
       platforms: "linux",
       herdr_native: "true",
-      herdr_jiyuu: "true",
       windows_verify: "false",
       nvim: "true",
       prepare: "false",
@@ -344,7 +328,6 @@ test("scheduled and manual weekly runs select macOS and Windows without publishi
     ...off,
     platforms: "non-linux",
     herdr_native: "true",
-    herdr_jiyuu: "true",
     validate: "true",
     windows_verify: "true",
   }
@@ -356,7 +339,6 @@ test("scheduled and manual weekly runs select macOS and Windows without publishi
 
 for (const [file, linux, nonLinux] of [
   ["herdr-native-build.yml", 2, 3],
-  ["herdr-jiyuu-package.yml", 2, 2],
 ] as const) {
   test(`${file} builds the selected targets and releases retain the full set`, async () => {
     const reusable = Bun.YAML.parse(
@@ -456,21 +438,12 @@ test("Herdr installs Zig only for a stale Ghostty pin", async () => {
   }
 })
 
-test("the legacy plugin branch selects only affected plugin checks", async () => {
-  expect(
-    await decide("push", "refs/heads/ud/herdr-jiyuu", Object.keys(filters)),
-  ).toEqual({ ...off, herdr_jiyuu: "true" })
-  expect(await decide("push", "refs/heads/ud/herdr-jiyuu", ["bun"])).toEqual(off)
-})
-
 const selectors: Record<string, keyof typeof off> = {
   bun: "bun",
   nvim: "nvim",
   "rust-test": "rust",
   clippy: "rust",
   "herdr-test": "herdr_test",
-  jiyuu: "herdr_jiyuu",
-  "jiyuu-release-build": "herdr_jiyuu",
   "windows-setup": "windows_verify",
   validate: "validate",
   build: "herdr_native",
@@ -513,8 +486,6 @@ for (const [job, status, selected] of [
   ["changes", "failure", off],
   ["changes", "cancelled", off],
   ["bun", "failure", { ...off, bun: "true" }],
-  ["jiyuu-release-build", "failure", { ...off, herdr_jiyuu: "true" }],
-  ["jiyuu-release-build", "skipped", { ...off, herdr_jiyuu: "true" }],
   ["windows-setup", "failure", { ...off, windows_verify: "true" }],
   ["windows-setup", "skipped", { ...off, windows_verify: "true" }],
   ["build", "cancelled", { ...off, herdr_native: "true" }],
@@ -549,7 +520,7 @@ test("only Ghostty source verification runs separately from the PR graph", async
   expect(dependency.on.pull_request.paths).toContain("herdr/crates/ghostty-vt/source.rs")
   expect(dependency.on.pull_request.paths).not.toContain("herdr/**")
   expect(dependency.jobs.publish.if).toContain("github.event_name == 'workflow_dispatch'")
-  expect(workflow.on.push.branches).toEqual(["main", "ud/herdr-jiyuu"])
+  expect(workflow.on.push.branches).toEqual(["main"])
   expect(workflow.on.push.tags).toEqual(["herdr-ud/*"])
   expect(workflow.on.schedule).toEqual([{ cron: "23 2 * * 0" }])
   expect(workflow.on.workflow_dispatch.inputs.suite.options).toEqual(["full", "weekly"])
@@ -566,12 +537,12 @@ test("only Ghostty source verification runs separately from the PR graph", async
   expect(workflow.jobs.result.if).toBe("always()")
   expect(workflow.jobs.result.needs.toSorted()).toEqual(
     Object.keys(workflow.jobs)
-      .filter((job) => !["result", "tag-jiyuu"].includes(job))
+      .filter((job) => job !== "result")
       .toSorted(),
   )
   expect(Object.keys(selectors).toSorted()).toEqual(
     Object.keys(workflow.jobs)
-      .filter((job) => !["changes", "result", "tag-jiyuu"].includes(job))
+      .filter((job) => !["changes", "result"].includes(job))
       .toSorted(),
   )
   for (const [job, component] of Object.entries(selectors)) {
@@ -582,155 +553,6 @@ test("only Ghostty source verification runs separately from the PR graph", async
   expect(workflow.jobs.build.needs).toEqual(["changes", "validate"])
   expect(workflow.jobs.prepare.needs).toEqual(["changes", "validate", "build"])
   expect(workflow.jobs.prepare.if).toBe("needs.changes.outputs.prepare == 'true'")
-})
-
-test("Herdr Jiyuu package and native Herdr artifacts stay separate in shared CI", async () => {
-  const packageFile = ".github/workflows/herdr-jiyuu-package.yml"
-  const releaseFile = ".github/workflows/herdr-jiyuu-release.yml"
-  const [packaging, release] = await Promise.all(
-    [packageFile, releaseFile].map(
-      async (file) => Bun.YAML.parse(await Bun.file(file).text()) as any,
-    ),
-  )
-  expect(workflow.jobs["jiyuu-release-build"].uses).toBe(`./${packageFile}`)
-  expect(release.jobs.package.uses).toBe(`./${packageFile}`)
-  expect(release.on.push.tags).toEqual(["herdr-jiyuu/v*"])
-  expect(release.on).toHaveProperty("workflow_dispatch")
-  expect(release.jobs.publish.if).toContain("startsWith(github.ref, 'refs/tags/herdr-jiyuu/v')")
-  expect(release.jobs.crate.needs).toEqual(["package", "publish"])
-  expect(packaging.permissions).toEqual({ contents: "read" })
-  expect(packaging.jobs.bundle.if).toBe("inputs.platforms == 'all'")
-  const nativeDownload = workflow.jobs.prepare.steps.find(
-    (step: any) => step.with?.pattern,
-  )
-  const nativeArtifact = picomatch(nativeDownload.with.pattern)
-  for (const job of [packaging.jobs.build, packaging.jobs.bundle]) {
-    const upload = job.steps.find((step: any) =>
-      step.uses?.startsWith("actions/upload-artifact@"),
-    )
-    expect(nativeArtifact(upload.with.name)).toBe(false)
-  }
-})
-
-test("a passing main push tags and releases only a new herdr-jiyuu version", async () => {
-  const job = workflow.jobs["tag-jiyuu"]
-  expect(job.needs).toBe("result")
-  for (const condition of [
-    "needs.result.result == 'success'",
-    "github.event_name == 'push'",
-    "github.ref == 'refs/heads/main'",
-  ]) {
-    expect(job.if).toContain(condition)
-  }
-  const { version } = (
-    Bun.TOML.parse(await Bun.file("herdr-jiyuu/Cargo.toml").text()) as any
-  ).package
-  const tag = `herdr-jiyuu/v${version}`
-  const bin = await mkdtemp(join(tmpdir(), "tag-jiyuu-"))
-  const log = join(bin, "log")
-  try {
-    await writeFile(
-      join(bin, "gh"),
-      '#!/bin/sh\ncase "$*" in *matching-refs*) printf "%s" "$REFS"; exit "$LOOKUP";; esac\necho "$*" >> "$LOG"\n',
-      { mode: 0o755 },
-    )
-    const run = async (refs: string, lookup = "0") => {
-      await writeFile(log, "")
-      const { code } = await runStep(job.steps[1].run, {
-        PATH: `${bin}:${process.env.PATH}`,
-        GH_REPO: "o/r",
-        GITHUB_SHA: "abc",
-        LOG: log,
-        REFS: refs,
-        LOOKUP: lookup,
-      })
-      return [code, await readFile(log, "utf8")]
-    }
-    const released =
-      `api repos/o/r/git/refs -f ref=refs/tags/${tag} -f sha=abc --silent\n` +
-      `workflow run herdr-jiyuu-release.yml --ref ${tag}\n`
-    expect(await run("")).toEqual([0, released])
-    // A longer version shares the prefix that GitHub matches.
-    expect(await run(`refs/tags/${tag}0\n`)).toEqual([0, released])
-    expect(await run(`refs/tags/${tag}\n`)).toEqual([0, ""])
-    expect(await run("", "1")).toEqual([1, ""])
-  } finally {
-    await rm(bin, { recursive: true, force: true })
-  }
-})
-
-test("a Herdr Jiyuu release retry accepts only output from the same commit", async () => {
-  const release = Bun.YAML.parse(
-    await Bun.file(".github/workflows/herdr-jiyuu-release.yml").text(),
-  ) as any
-  const publish = release.jobs.publish.steps.at(-1).run
-  const registry = release.jobs.crate.steps.find((step: any) => step.id === "registry").run
-  const dir = await mkdtemp(join(tmpdir(), "jiyuu-retry-"))
-  const log = join(dir, "log")
-  const sh = (script: string) => Bun.spawnSync(["bash", "-ec", script], { cwd: dir })
-  try {
-    sh(`mkdir assets herdr-jiyuu-9.9.9
-      echo '{"git":{"sha1":"abc","dirty":true}}' > herdr-jiyuu-9.9.9/.cargo_vcs_info.json
-      tar -czf dirty herdr-jiyuu-9.9.9
-      echo '{"git":{"sha1":"abc"}}' > herdr-jiyuu-9.9.9/.cargo_vcs_info.json
-      tar -czf crate herdr-jiyuu-9.9.9
-      cd assets; echo one > a.tar.gz; sha256sum a.tar.gz > SHA256SUMS`)
-    const stubs = {
-      git: 'printf "abc\\t%s\\n" "$4"',
-      curl: 'while [ "$1" != -o ]; do shift; done; cp "$CRATE" "$2"; printf "%s" "$STATUS"',
-      gh: 'case "$*" in *PATCH*) echo patch >> "$LOG";; *slurp*) echo "[[$RELEASE]]";; *) echo "$RELEASE";; esac',
-    }
-    for (const [name, script] of Object.entries(stubs)) {
-      await writeFile(join(dir, name), `#!/bin/sh\n${script}\n`, { mode: 0o755 })
-    }
-    const env = {
-      PATH: `${dir}:${process.env.PATH}`,
-      LC_ALL: "C",
-      LOG: log,
-      CRATE: join(dir, "crate"),
-      GH_REPO: "o/r",
-      RELEASE_TAG: "herdr-jiyuu/v9.9.9",
-      GITHUB_REF_NAME: "herdr-jiyuu/v9.9.9",
-      SOURCE_SHA: "abc",
-    }
-    const crate = async (STATUS: string, SOURCE_SHA = "abc", file = "crate") => {
-      const { code, output } = await runStep(registry, {
-        ...env,
-        STATUS,
-        SOURCE_SHA,
-        CRATE: join(dir, file),
-      })
-      return [code, output]
-    }
-    expect(await crate("404")).toEqual([0, ""])
-    expect(await crate("200")).toEqual([0, "published=true\n"])
-    expect(await crate("200", "def")).toEqual([1, ""])
-    expect(await crate("200", "abc", "dirty")).toEqual([1, ""])
-    expect(await crate("503")).toEqual([1, ""])
-
-    const digest = (file: string) =>
-      sh(`sha256sum assets/${file}`).stdout.toString().split(" ")[0]
-    const github = async (draft: boolean, archive = digest("a.tar.gz")) => {
-      await writeFile(log, "")
-      const RELEASE = JSON.stringify({
-        id: 1,
-        draft,
-        tag_name: env.RELEASE_TAG,
-        body: "Built from [dotfiles commit abc](https://github.com/o/r/commit/abc).",
-        assets: [
-          { name: "a.tar.gz", digest: `sha256:${archive}` },
-          { name: "SHA256SUMS", digest: `sha256:${digest("SHA256SUMS")}` },
-        ],
-      })
-      const { code } = await runStep(publish, { ...env, RELEASE }, join(dir, "assets"))
-      return [code, await readFile(log, "utf8")]
-    }
-    expect(await github(true)).toEqual([0, "patch\n"])
-    expect(await github(false)).toEqual([0, ""])
-    expect(await github(false, "other")).toEqual([1, ""])
-  } finally {
-    await rm(dir, { recursive: true, force: true })
-  }
 })
 
 test("macOS build setup installs only missing or mismatched pinned tools", async () => {

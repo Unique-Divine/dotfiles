@@ -142,15 +142,14 @@ printf '\e[?996n'; IFS= read -rs -t 1 -d n reply; printf '%q\n' "${reply}n"
 ## Install or Update the Plugin
 
 The dotfiles sync installs the release pinned in `mise/mise.lock` and
-registers its executable with Herdr. To refresh the plugin from the checkout
-without a full sync, run these recipes from the dotfiles root.
+registers its executable with Herdr. To refresh the plugin without a full sync, run these recipes from the dotfiles root.
 
 ```bash
 just mise-install
 just herdr-jiyuu-register
 ```
 
-See the [prebuilt release instructions](../herdr-jiyuu/README.md#prebuilt-release)
+See the [prebuilt release instructions](https://github.com/Unique-Divine/jiyuu/blob/main/herdr-jiyuu/README.md#prebuilt-release)
 for installation without a dotfiles checkout.
 
 Recipe `herdr-jiyuu-register` creates a fresh registration or refreshes an
@@ -165,8 +164,8 @@ herdr plugin unlink unique-divine.herdr-jiyuu
 just herdr-jiyuu-register
 ```
 
-To return to the local build, unlink the release registration and run the
-source build and link recipe from the dotfiles root.
+To use a local build, unlink the release registration and run the source build
+and link recipe from a jiyuu checkout.
 
 ```bash
 herdr plugin unlink unique-divine.herdr-jiyuu

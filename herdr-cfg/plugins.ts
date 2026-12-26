@@ -138,19 +138,19 @@ export function repairHint(
       const miseDir = canonicalOrOriginal(
         env.MISE_DATA_DIR || join(dataDir, "mise"),
       )
-      const installRoot =
-        canonicalOrOriginal(
-          join(miseDir, "installs/github-unique-divine-dotfiles"),
-        ) + "/"
+      // Releases through 0.4.1 came from dotfiles.
+      const installRoots = ["herdr-jiyuu", "github-unique-divine-dotfiles"].map(
+        (name) => canonicalOrOriginal(join(miseDir, "installs", name)) + "/",
+      )
       const entries = [...(plugin.actions ?? []), ...(plugin.panes ?? [])]
       if (
         entries.length > 0 &&
-        entries.every(
-          ({ command: [executable] }) =>
-            executable?.startsWith(installRoot) &&
-            /^[^./][^/]*\/herdr-jiyuu$/.test(
-              executable.slice(installRoot.length),
-            ),
+        entries.every(({ command: [executable] }) =>
+          installRoots.some(
+            (root) =>
+              executable?.startsWith(root) &&
+              /^[^./][^/]*\/herdr-jiyuu$/.test(executable.slice(root.length)),
+          ),
         )
       ) {
         return "just mise-install && just herdr-jiyuu-register"

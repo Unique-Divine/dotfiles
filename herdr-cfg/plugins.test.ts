@@ -234,7 +234,7 @@ describe("repairHint and formatProblems", () => {
   test("reinstall a missing binary from the pinned herdr-jiyuu release", () => {
     const root = "/data/herdr-jiyuu/plugin"
     const executable =
-      "/data/mise/installs/github-unique-divine-dotfiles/" + "0.2.0/herdr-jiyuu"
+      "/data/mise/installs/herdr-jiyuu/" + "0.2.0/herdr-jiyuu"
     const generated = plugin(root, {
       build: [],
       actions: [{ id: "focus-agent", command: [executable] }],
@@ -243,6 +243,19 @@ describe("repairHint and formatProblems", () => {
     expect(repairHint(generated, "linux", { XDG_DATA_HOME: "/data" })).toBe(
       "just mise-install && just herdr-jiyuu-register",
     )
+    const fromDotfiles =
+      "/data/mise/installs/github-unique-divine-dotfiles/0.4.1/herdr-jiyuu"
+    expect(
+      repairHint(
+        plugin(root, {
+          build: [],
+          actions: [{ id: "focus-agent", command: [fromDotfiles] }],
+          panes: [],
+        }),
+        "linux",
+        { XDG_DATA_HOME: "/data" },
+      ),
+    ).toBe("just mise-install && just herdr-jiyuu-register")
     expect(repairHint(generated, "linux", { XDG_DATA_HOME: "/other" })).toBe(
       `rebuild the plugin in ${root}`,
     )
@@ -266,7 +279,7 @@ describe("repairHint and formatProblems", () => {
     const backend = join(root, "backend")
     const backendAlias = join(
       dataDir,
-      "mise/installs/github-unique-divine-dotfiles",
+      "mise/installs/herdr-jiyuu",
     )
     await mkdir(dirname(backendAlias), { recursive: true })
     await mkdir(backend)
@@ -284,7 +297,7 @@ describe("repairHint and formatProblems", () => {
   })
 
   test("requires each command to name the binary directly in a version directory", () => {
-    const installRoot = "/data/mise/installs/github-unique-divine-dotfiles"
+    const installRoot = "/data/mise/installs/herdr-jiyuu"
     for (const path of [
       `${installRoot}/0.2.0/bin/herdr-jiyuu`,
       `${installRoot}/0.2.0/wrapper`,
