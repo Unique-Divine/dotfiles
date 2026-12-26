@@ -51,9 +51,22 @@ bun run grok/config.ts --run
 
 ## Install
 
-Both `grok` and `grok-yolo` run the [Grok YOLO fork](https://github.com/Unique-Divine/grok-build). The launcher selects `~/.grok-yolo`, honors `GROK_HOME` and disables upstream updates. Run `grok login` for device authentication. The fork reduces approval prompts. Use it only in workspaces you trust.
+Both `grok` and `grok-yolo` run the
+[Grok YOLO fork](https://github.com/Unique-Divine/grok-build). The launcher
+selects `~/.grok-yolo`, honors `GROK_HOME` and disables upstream updates.
+Run `grok login` for device authentication. The fork reduces approval prompts.
+Use it only in workspaces you trust.
 
-`just grok-install` reuses the pinned binary under `~/.local/share/grok-yolo/grok` or builds it with Cargo for the local architecture. The first build requires Git, rustup, a C toolchain and protoc. Change the revision and expected version together in `native.sh` to upgrade. The check fails if another command takes precedence on PATH. Remove a stale mise installation with `mise uninstall grok@1.0.77` and run `mise reshim`. Keep the old `~/.grok` profile for its history.
+`just grok-install` reuses the pinned binary under
+`~/.local/share/grok-yolo/grok` or builds it with Cargo. The first build
+requires Git, rustup, a C toolchain and protoc. Linux ARM64 builds target
+generic ARM64 because the fork's Neoverse V2 settings emit SVE instructions
+that fail on Oryon. Change the revision and expected version together in
+`native.sh` to upgrade.
+
+The installer removes the old mise pin and its managed YOLO alias after
+verifying the replacement. It leaves the stock `~/.grok` profile intact.
+The health check fails when a different command takes precedence on PATH.
 
 ```bash
 just grok-install
