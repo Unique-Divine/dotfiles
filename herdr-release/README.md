@@ -1,5 +1,8 @@
 # Herdr fork releases
 
+Herdr UD 0.9.14 numbers the visible panes for jumping by key, like
+`display-panes` in tmux. See the [release note](notes/0.9.14.md).
+
 Herdr UD 0.9.13 keeps agent state visible and supports optional PR counts in
 Prefix A. See the [release note](notes/0.9.13.md).
 
