@@ -22,6 +22,8 @@
 {"src":"systemd/codex-update.timer","dst":"$XDG_CONFIG_HOME/systemd/user/codex-update.timer","os":"linux/base"}
 {"src":"bin/mcp-discord-launch","dst":".local/bin/mcp-discord-launch"}
 {"src":".config/yarn/global/package.json","dst":".config/yarn/global/package.json"}
+{"src":"bin/grok","dst":".local/bin/grok"}
+{"src":"bin/grok","dst":".local/bin/grok-yolo"}
 {"src":"bin/node","dst":".local/bin/node"}
 {"src":"bin/npm","dst":".local/bin/npm"}
 {"src":"bin/npx","dst":".local/bin/npx"}
@@ -33,7 +35,7 @@
 {"src":"cursor/hooks","dst":".config/git/hooks"}
 {"src":"claude/CLAUDE.md","dst":".claude/CLAUDE.md"}
 {"src":"codex/AGENTS.md","dst":".codex/AGENTS.md"}
-{"src":"grok/AGENTS.md","dst":".grok/AGENTS.md"}
+{"src":"grok/AGENTS.md","dst":".grok-yolo/AGENTS.md"}
 {"src":"windows/audio-capture/ac/cli.ts","dst":".local/bin/ac"}
 {"src":"linux/bash/posix_profile.sh","dst":".profile","os":"linux/base"}
 {"src":"linux/bash/posix_profile.sh","dst":".profile","os":"linux/wsl"}
