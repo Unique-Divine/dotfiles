@@ -101,9 +101,15 @@ HERDR_CONFIG_PATH="$DOTFILES/herdr-cfg/config.toml" herdr config check
 herdr server reload-config
 ```
 
-The configuration key `keys.detach` uses `prefix+d`, matching tmux. Bindings
-`prefix+q` and `prefix+a` invoke the pane and agent picker actions in the
-`unique-divine.herdr-jiyuu` plugin.
+The configuration keys `keys.detach` and `keys.display_panes` use `prefix+d`
+and `prefix+q`, matching tmux. Binding `prefix+a` invokes the agent picker
+action in the `unique-divine.herdr-jiyuu` plugin.
+
+Pane numbers need a Herdr 0.9.14 client. A client that was already open before
+the upgrade keeps showing `config.toml has unknown keys` until you detach and
+attach again. The server does not need a restart: one older than 0.9.14 reports
+`display_panes` as an unknown key when it reloads the config, and the numbers
+still work.
 
 Press `:q` from the result list to close the agent picker (`prefix+a`),
 Go to Agent (`prefix+A`), or Go To (`prefix+g`). Press Tab to leave the
@@ -181,17 +187,18 @@ The tmux layout bindings are available in Herdr too:
 
 - `prefix =` unzooms the active tab and stacks its panes evenly top-to-bottom.
 - `prefix _` unzooms the active tab and spreads its panes evenly left-to-right.
-- `prefix q` opens a popup that lists the active tab's panes in geometric
-  reading order. Press `0`–`9` without Enter to focus a pane.
+- `prefix q` draws a large number over each visible pane, in geometric reading
+  order. Press `0`–`9`, or the letter shown for later panes, to focus a pane.
+  Press `q` to close the numbers.
 - `prefix a` opens a popup that lists all live agents across the session.
   Each row shows the agent kind, colored state and icon, tab position, and
   terminal title. Workspace IDs appear when the list spans workspaces.
   Press `0` through `9` to focus one of the first ten matching idle, done, or
   blocked agents. Use arrows or `j`/`k` and Enter to focus any row.
 
-The layout commands preserve existing pane processes and scrollback. Both
-pickers support search with `/` and cancel with Escape from navigation mode.
-They validate the selected pane or agent before focusing it.
+The layout commands preserve existing pane processes and scrollback. The agent
+picker supports search with `/` and closes with `:q`. It validates the selected
+agent before focusing it.
 
 ## Tabs and Agent Navigation
 

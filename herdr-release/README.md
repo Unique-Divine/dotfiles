@@ -44,12 +44,12 @@ Run these commands from the dotfiles root.
 ```bash
 just herdr-install                     # Build and install source
 just herdr-install --ver source        # Explicit source installation
-just herdr-install --get 0.9.13        # Cache a release and print its path
-just herdr-install --ver 0.9.13        # Install a verified release
+just herdr-install --get 0.9.14        # Cache a release and print its path
+just herdr-install --ver 0.9.14        # Install a verified release
 just herdr-install --check             # Check the sync version and PATH
 ```
 
-Release commands accept `0.9.13`, `v0.9.13`, or `herdr-ud/v0.9.13`. They require
+Release commands accept `0.9.14`, `v0.9.14`, or `herdr-ud/v0.9.14`. They require
 Bun and dependencies from `bun install`. Configured GitHub CLI authentication
 is used when available. Public releases also support downloads without login.
 Private repository access requires GitHub CLI and `gh auth login`. Cargo and
@@ -58,7 +58,7 @@ Source installation requires Cargo and Python 3. Cargo fetches the
 [pinned Ghostty library](../herdr/GHOSTTY.md). Only builds that compile
 Ghostty itself need Zig 0.16.0.
 No arguments selects source installation. Command `just sync` installs the
-verified fork release 0.9.13. A later sync reuses a matching executable.
+verified fork release 0.9.14. A later sync reuses a matching executable.
 
 Downloads support Linux, WSL, and macOS on x86_64 and ARM64. Cached releases
 live in `${XDG_CACHE_HOME:-$HOME/.cache}/herdr-ud/VERSION/ASSET/`.
@@ -83,8 +83,8 @@ to verify and install it. On Windows the updater installs the complete ZIP
 with its bundled ConPTY runtime. Run `herdr channel set stable` to reset a
 legacy preview setting without installing an update.
 
-Download the Windows ZIP for 0.9.13 from the
-[dotfiles release](https://github.com/Unique-Divine/dotfiles/releases/tag/herdr-ud/v0.9.13)
+Download the Windows ZIP for 0.9.14 from the
+[dotfiles release](https://github.com/Unique-Divine/dotfiles/releases/tag/herdr-ud/v0.9.14)
 and verify the SHA-256 hash of `herdr-windows-x86_64.zip` against
 `checksums.txt` from the same
 dotfiles release. Keep `herdr.exe` and its bundled ConPTY files together.
@@ -104,8 +104,8 @@ before tagging it.
 ```bash
 git fetch origin main
 git show -s --oneline FETCH_HEAD
-git tag -a herdr-ud/v0.9.13 FETCH_HEAD -m "Herdr UD 0.9.13"
-git push origin herdr-ud/v0.9.13
+git tag -a herdr-ud/v0.9.14 FETCH_HEAD -m "Herdr UD 0.9.14"
+git push origin herdr-ud/v0.9.14
 ```
 
 The `CI` workflow requires the tag to match both Cargo files. It builds the
@@ -173,7 +173,7 @@ GitHub, run these commands from the source checkout:
 
 ```bash
 bun run herdr-release/publish.ts validate
-bun run herdr-release/publish.ts prepare herdr-ud/v0.9.13 release-assets
+bun run herdr-release/publish.ts prepare herdr-ud/v0.9.14 release-assets
 ```
 
 The first command prints the validated Cargo version. The second writes
@@ -184,7 +184,7 @@ It fails if the version does not match or any expected package is missing.
 
 ```bash
 bun test herdr-release
-bun run herdr-release/publish.ts validate herdr-ud/v0.9.13
+bun run herdr-release/publish.ts validate herdr-ud/v0.9.14
 just test
 bunx github-actionlint .github/workflows/ci.yml
 ```
