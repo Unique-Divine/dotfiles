@@ -642,6 +642,12 @@ impl ClientShellState {
         if let Some(bar) = mode_bar {
             occlusion.cover(bar);
         }
+        // Without a numbered pane on screen, the overlay would hold input invisibly.
+        if matches!(&self.overlay, Some(ClientShellOverlay::PaneNumbers(numbers))
+            if !numbers.has_visible_target(&self.hits.panes))
+        {
+            self.overlay = None;
+        }
         if let Some(overlay) = self.overlay.as_ref() {
             let mut composed = frame.to_ratatui_buffer()?;
             let cursor = if let ClientShellOverlay::ContextMenu(menu) = overlay {
@@ -649,6 +655,15 @@ impl ClientShellState {
                     render::render_context_menu(&mut composed, menu, &self.config.palette)?;
                 occlusion.cover(rendered.area);
                 self.hits.context_menu_rows = rendered.menu_rows;
+                None
+            } else if let ClientShellOverlay::PaneNumbers(numbers) = overlay {
+                pane_numbers::render_pane_numbers(
+                    &mut composed,
+                    numbers,
+                    &self.hits.panes,
+                    snapshot.focused_pane_id.as_deref(),
+                    &mut occlusion,
+                );
                 None
             } else if let ClientShellOverlay::GlobalMenu(menu) = overlay {
                 let rendered = render::render_global_menu(

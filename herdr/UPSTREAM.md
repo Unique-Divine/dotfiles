@@ -39,6 +39,10 @@ The pre-sync tree came from Dotfiles commit
 - `prefix+A` opens Go to Agent with pane IDs and digit shortcuts for up to
   ten ready targets. In both navigators, `gg` and `G` jump outside search.
   Use `:q` to close. Escape leaves the menu open.
+- The optional `display_panes` binding draws tmux-style numbers over the
+  visible panes. A digit or a letter from `a` to `p` focuses a pane, and `q`
+  closes the numbers. The client owns the overlay, so the server and wire
+  protocol are unchanged.
 - Go To and Go to Agent head workspaces with `<id>=<name>`, adding
   `, machine=<label>` when machines are saved. A machine has its own row only
   when it has no workspace to show. Pane rows use blank indentation instead of

@@ -705,6 +705,10 @@ impl ClientShellState {
             return;
         }
 
+        if self.route_pane_numbers_key(key, outcome) {
+            return;
+        }
+
         if self.route_worktree_overlay_key(key, outcome) {
             return;
         }
