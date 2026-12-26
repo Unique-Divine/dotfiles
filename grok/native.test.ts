@@ -1,12 +1,5 @@
 import { afterEach, expect, test } from "bun:test"
-import {
-  mkdir,
-  mkdtemp,
-  readFile,
-  rm,
-  symlink,
-  writeFile,
-} from "node:fs/promises"
+import { mkdir, mkdtemp, readFile, readlink, rm, symlink, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 
@@ -14,91 +7,80 @@ const roots: string[] = []
 const script = join(import.meta.dir, "native.sh")
 
 afterEach(async () => {
-  await Promise.all(
-    roots.splice(0).map((p) => rm(p, { recursive: true, force: true })),
-  )
+  for (const home of roots.splice(0)) await rm(home, { recursive: true, force: true })
 })
 
-/** An empty HOME and a fake installer reachable through a file:// URL. */
-async function fixture(installer: string) {
+async function fixture() {
   const home = await mkdtemp(join(tmpdir(), "grok-native-"))
   roots.push(home)
   const bin = join(home, ".local/bin")
+  const dir = join(home, ".local/share/grok-yolo")
   await mkdir(bin, { recursive: true })
-  const installerPath = join(home, "install.sh")
-  await writeFile(installerPath, installer)
-  return { home, bin, url: `file://${installerPath}` }
+  await mkdir(dir, { recursive: true })
+  const fork = join(dir, "grok")
+  await writeFile(fork, `#!/bin/sh
+if [ "$1" = --version ]; then echo 'grok 1.0.45 (3d59666b541a)'; exit; fi
+printf '%s\\n' "$GROK_HOME" "$GROK_DISABLE_AUTOUPDATER" "$@"
+`, { mode: 0o755 })
+  const run = (args: string[], env = {}) => Bun.spawnSync(args, {
+    env: { HOME: home, PATH: `${bin}:/usr/bin:/bin`, ...env },
+  })
+  const install = () => run(["bash", script, "--run"]).exitCode
+  const check = () => run(["bash", script, "--check"]).exitCode
+  return { home, bin, fork, run, install, check }
 }
 
-// Mirrors what the real installer leaves: a grok command in ~/.local/bin.
-const workingInstaller = `
-if [ "$(basename "\${SHELL:-}")" != sh ]; then
-  target="$HOME/.zshrc"
-  if [ -L "$target" ]; then
-    target="$(readlink "$target")"
-  fi
-  printf '\\n# grok installer\\n' >> "$target"
-  echo "refusing SHELL=\${SHELL:-}" >&2
-  exit 1
-fi
-mkdir -p "$HOME/.local/bin"
-printf '#!/bin/sh\\necho "grok 9.9.9"\\n' > "$HOME/.local/bin/grok"
-chmod +x "$HOME/.local/bin/grok"
-echo ran > "$HOME/installer.log"
-`
-
-async function run(
-  f: { home: string; bin: string; url: string },
-  mode: string,
-) {
-  const proc = Bun.spawn(["bash", script, mode], {
-    env: {
-      HOME: f.home,
-      PATH: `${f.bin}:/usr/bin:/bin`,
-      GROK_INSTALL_URL: f.url,
-    },
-    stdout: "pipe",
-    stderr: "pipe",
-  })
-  const [code, stderr] = await Promise.all([
-    proc.exited,
-    new Response(proc.stderr).text(),
-  ])
-  return { code, stderr }
-}
-
-test("--run installs a missing grok with the installer", async () => {
-  const f = await fixture(workingInstaller)
-  const zshrc = join(f.home, "repo", "zshrc.zsh")
-  await mkdir(join(f.home, "repo"))
-  await writeFile(zshrc, "marker\n")
-  await symlink(zshrc, join(f.home, ".zshrc"))
-  expect(await run(f, "--run")).toEqual({ code: 0, stderr: "" })
-  expect(await readFile(join(f.home, "installer.log"), "utf8")).toBe("ran\n")
-  expect(await readFile(zshrc, "utf8")).toBe("marker\n")
-  expect(await run(f, "--check")).toEqual({ code: 0, stderr: "" })
+test("replace a stock link, keep the profile, and reuse the pinned fork", async () => {
+  const { home, bin, install, check, run } = await fixture()
+  const old = join(home, ".grok")
+  await mkdir(old)
+  await writeFile(join(old, "config.toml"), "kept")
+  await symlink("/bin/true", join(bin, "grok"))
+  expect(check()).toBe(1)
+  expect(install()).toBe(0)
+  expect(install()).toBe(0)
+  expect(check()).toBe(0)
+  expect(await readFile(join(old, "config.toml"), "utf8")).toBe("kept")
+  for (const tool of ["grok", "grok-yolo"]) {
+    expect(run([tool, "login"]).stdout.toString().trim().split("\n")).toEqual([
+      join(home, ".grok-yolo"), "1", "login", "--oauth", "--device-auth",
+    ])
+    expect(run([tool, "one argument", "two"], { GROK_HOME: home }).stdout.toString())
+      .toBe(`${home}\n1\none argument\ntwo\n`)
+  }
 })
 
-test("--run leaves a working grok alone", async () => {
-  const f = await fixture('echo ran > "$HOME/installer.log"\n')
-  await writeFile(join(f.bin, "grok"), "#!/bin/sh\necho grok 1.0.0\n", {
-    mode: 0o755,
-  })
-  expect(await run(f, "--run")).toEqual({ code: 0, stderr: "" })
-  expect(await Bun.file(join(f.home, "installer.log")).exists()).toBe(false)
+test("reject a shadowing shim and a different fork revision", async () => {
+  const { home, bin, fork, run, install, check } = await fixture()
+  expect(install()).toBe(0)
+  await symlink("/bin/true", join(home, "grok"))
+  expect(run(["bash", script, "--check"], { PATH: `${home}:${bin}:/usr/bin:/bin` }).exitCode).toBe(1)
+  await writeFile(fork, "#!/bin/sh\necho 'grok 1.0.45 (wrong)'\n")
+  expect(check()).toBe(1)
 })
 
-test("--check reports a missing grok without installing", async () => {
-  const f = await fixture(workingInstaller)
-  const result = await run(f, "--check")
-  expect(result.code).toBe(1)
-  expect(result.stderr).toContain("just grok-install")
-  expect(await Bun.file(join(f.bin, "grok")).exists()).toBe(false)
+test("a failed build leaves the old command intact", async () => {
+  const { bin, fork, install } = await fixture()
+  await rm(fork)
+  await symlink("/bin/false", join(bin, "git"))
+  await symlink("/bin/true", join(bin, "grok"))
+  expect(install()).not.toBe(0)
+  expect(await readlink(join(bin, "grok"))).toBe("/bin/true")
 })
 
-test("--run fails with a repair hint when the installer leaves no grok", async () => {
-  const f = await fixture("exit 0\n")
-  const result = await run(f, "--run")
-  expect(result.code).toBe(1)
-  expect(result.stderr).toContain("just grok-install")
+test("remove only the old mise pin and unlink the old alias", async () => {
+  const { home, bin, install, check } = await fixture()
+  const tools = join(home, ".local/share/mise/installs/grok")
+  const target = join(home, ".local/share/grok-yolo/mise")
+  await mkdir(join(tools, "1.0.77"), { recursive: true })
+  await mkdir(target)
+  await symlink(target, join(tools, "yolo"))
+  await writeFile(join(bin, "mise"), `#!/bin/sh
+echo "$*" >> "$HOME/mise.log"
+`, { mode: 0o755 })
+  expect(install()).toBe(0)
+  expect(check()).toBe(0)
+  expect(await readFile(join(home, "mise.log"), "utf8")).toBe("uninstall grok@1.0.77\nreshim\n")
+  await mkdir(join(target, "still-present"))
+  await symlink(target, join(tools, "yolo"))
 })
