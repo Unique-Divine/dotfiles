@@ -875,6 +875,12 @@ impl ClientShellState {
                 MouseEventKind::Drag(button) | MouseEventKind::Up(button)
                     if button == gesture.button
             );
+            // The pane still needs the release for a press it already received.
+            if matches!(mouse.kind, MouseEventKind::Drag(_))
+                && matches!(self.overlay, Some(ClientShellOverlay::PaneNumbers(_)))
+            {
+                return;
+            }
             if gesture_event {
                 let button = gesture.button;
                 let modifiers = mouse.modifiers.difference(gesture.stripped_modifiers);
@@ -1639,6 +1645,9 @@ impl ClientShellState {
                 }
                 _ => {}
             }
+            return;
+        }
+        if matches!(self.overlay, Some(ClientShellOverlay::PaneNumbers(_))) {
             return;
         }
         if matches!(self.overlay, Some(ClientShellOverlay::Navigator(_))) {

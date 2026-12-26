@@ -509,7 +509,9 @@ impl ClientShellState {
             crate::input::RepeatPlan::Forwarded(target) => {
                 let pane_blocked_by_popup = matches!(&target, ClientInputTarget::Pane(_))
                     && (self.popup_pending || self.popup_terminal_id.is_some());
-                if !pane_blocked_by_popup {
+                let pane_numbers_open =
+                    matches!(self.overlay, Some(ClientShellOverlay::PaneNumbers(_)));
+                if !pane_blocked_by_popup && !pane_numbers_open {
                     self.push_pane_key(target, key, outcome);
                 }
             }

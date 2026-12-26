@@ -152,6 +152,7 @@ const DEFAULT_CONFIG: &str = r##"# herdr configuration
 # workspace_picker = "prefix+w"
 # goto = "prefix+g"
 # goto_agents = "" # optional agent-only navigator
+# display_panes = "" # optional pane numbers, like tmux display-panes
 # new_workspace = "prefix+shift+n"
 # new_worktree = "prefix+shift+g"
 # open_worktree = ""    # optional, unset by default
