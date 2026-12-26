@@ -269,6 +269,7 @@ fn every_dialog_and_menu_occludes_its_panel_not_the_whole_screen() {
             scroll: 0,
         }),
         ClientShellOverlay::Navigator(ClientNavigatorOverlay {
+            prs: None,
             agents_only: false,
             pending_g: false,
             pending_colon: false,
