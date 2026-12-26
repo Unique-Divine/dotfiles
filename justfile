@@ -322,19 +322,24 @@ herdr-jiyuu-register:
         .enabled == true))
   ' <<<"$existing" >/dev/null; then
     mise_bin="$HOME/.local/bin/mise"
-    tool=github:Unique-Divine/dotfiles
+    tool=herdr-jiyuu
     herdr_jiyuu=$("$mise_bin" which herdr-jiyuu --tool "$tool")
     current="$(cd -P -- "$(dirname "$herdr_jiyuu")" && pwd -P)/${herdr_jiyuu##*/}"
     install_dir=$("$mise_bin" where "$tool")
     install_dir="$(cd -P -- "$install_dir" && pwd -P)"
     # A manifest can outlive an older release after mise prunes its executable.
     managed_installs="${install_dir%/*}/"
-    if jq -e --arg current "$current" --arg installs "$managed_installs" '
+    # Releases through 0.4.1 came from dotfiles.
+    dotfiles_installs="${install_dir%/*/*}/github-unique-divine-dotfiles/"
+    if jq -e --arg current "$current" --arg installs "$managed_installs" \
+      --arg old_installs "$dotfiles_installs" '
       length == 0 or (.[0]
         | [(.actions // [])[], (.panes // [])[] | .command[0]]
         | unique | length == 1 and (.[0] |
-          . == $current or (type == "string" and startswith($installs) and
-            (ltrimstr($installs) | test("^[0-9]+[.][0-9]+[.][0-9]+/herdr-jiyuu$")))))
+          . == $current or (type == "string" and
+            (startswith($installs) or startswith($old_installs)) and
+            (ltrimstr($installs) | ltrimstr($old_installs)
+              | test("^[0-9]+[.][0-9]+[.][0-9]+/herdr-jiyuu$")))))
     ' <<<"$existing" >/dev/null; then
       XDG_DATA_HOME="$plugin_data" "$herdr_jiyuu" plugin register
       # herdr-jiyuu replaced herdr-tmux in 0.4.0. Remove only a copy that this
@@ -343,7 +348,7 @@ herdr-jiyuu-register:
         --plugin unique-divine.herdr-tmux --json |
         jq -ce '.result.plugins | arrays')
       if jq -e --arg root "${plugin_data%/}/herdr-tmux/plugin" \
-        --arg installs "$managed_installs" '
+        --arg installs "$dotfiles_installs" '
         length == 1 and (.[0]
           | .plugin_root == $root and .source.kind == "local" and
             .enabled == true and

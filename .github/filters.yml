@@ -18,7 +18,6 @@ bun:
   - 'windows/sharex/**'
   - 'justfile'
   - 'herdr-release/**'
-  - '.github/workflows/herdr-jiyuu-{package,release}.yml'
   - '.github/workflows/ci.yml'
 rust:
   - 'Cargo.{toml,lock}'
@@ -55,17 +54,8 @@ herdr_test:
   - 'herdr/**'
   - '.github/actions/herdr-cache/**'
   - '.github/workflows/ci.yml'
-herdr_jiyuu:
-  - 'herdr-jiyuu/{src,tests,fixtures,assets}/**'
-  - 'herdr-jiyuu/Cargo.{toml,lock}'
-  - 'herdr-jiyuu/{build.rs,rust-toolchain,rust-toolchain.toml}'
-  - 'herdr-jiyuu/.cargo/**'
-  - 'herdr-jiyuu/{README.md,LICENSE,CHANGELOG.md,RELEASING.md,herdr-plugin.toml,justfile}'
-  - '.github/workflows/herdr-jiyuu-{package,release}.yml'
-  - '.github/workflows/ci.yml'
 nvim:
   - 'nvim/**'
-  - 'herdr-jiyuu/{src,tests}/**'
   - 'mise/mise.lock'
   - 'linux/zsh/{aliases.sh,quick.sh,zshenv}'
   - 'linux/bash/{shell-env.sh,bashlib.sh}'

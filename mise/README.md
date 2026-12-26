@@ -52,8 +52,10 @@ which verify checksums; avoid `asdf:` plugins, which run shell scripts.
 
 ## Herdr Jiyuu
 
-The GitHub backend installs the `herdr-jiyuu` executable from dotfiles
-releases tagged `herdr-jiyuu/v*`. The lockfile pins the archive checksums for
+The GitHub backend installs the `herdr-jiyuu` executable from
+[jiyuu](https://github.com/Unique-Divine/jiyuu/tree/main/herdr-jiyuu) releases
+tagged `herdr-jiyuu/v*`. Mori comes from the same repository, and mise accepts
+each key once, so section `[tool_alias]` gives the plugin its own name. The lockfile pins the archive checksums for
 Linux and macOS on both x86-64 and Arm64. If a standalone `herdr-jiyuu` binary
 occupies `~/.local/bin/herdr-jiyuu`, `just mise-install` keeps it and reports
 that it still occupies the shim path. To use the pinned CLI in every shell,
@@ -63,7 +65,7 @@ mise shim. The health check reports the conflict until you move the file.
 Inspect the installed executable and version with these commands.
 
 ```bash
-herdr_jiyuu_bin="$(mise which herdr-jiyuu --tool github:Unique-Divine/dotfiles)"
+herdr_jiyuu_bin="$(mise which herdr-jiyuu --tool herdr-jiyuu)"
 "$herdr_jiyuu_bin" --version
 ```
 
