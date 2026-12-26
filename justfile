@@ -797,7 +797,7 @@ i-bash:
     sudo apt-get update
     sudo apt-get install -y "${missing[@]}"
   fi
-  if [[ ! -x /usr/bin/bwrap || ! -x /usr/bin/protoc ]]; then
+  if [[ ! -x /usr/bin/bwrap ]]; then
     echo "i-bash: repairing the Bubblewrap executable"
     sudo apt-get install -y --reinstall bubblewrap
     test -x /usr/bin/bwrap
