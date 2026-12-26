@@ -74,14 +74,12 @@ matching paths. Changing the workflow itself selects every component.
 | Herdr | Nextest and the private D-Bus shutdown test |
 | Herdr native inputs | Linux builds and smoke tests |
 | Herdr release scripts and native inputs | Candidate validation |
-| herdr-jiyuu package | Format, tests, Clippy, package checks |
 
 `just test` runs the root Rust, Bun and Neovim suites. The CI summary lists
 selected jobs. `CI result` requires every selected job to pass on the current
 PR head. A cancellation on an older head reports the superseding commit.
 
-Pushes to `ud/herdr-jiyuu` check only affected plugin inputs. Manual `full`
-runs check all components. The weekly suite verifies macOS and Windows.
+Manual `full` runs check all components. The weekly suite verifies macOS and Windows.
 Only `herdr-ud/*` tag pushes in this repository run the publish job.
 See [Herdr release verification](herdr-release/README.md#verify-a-release-candidate-before-merge)
 for native build and publishing rules.
