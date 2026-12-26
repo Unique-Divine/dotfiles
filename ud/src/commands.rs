@@ -200,6 +200,33 @@ pub fn run_completions(shell: CompletionShell) -> Result<i32> {
 
 pub fn run_health(command: HealthCommand) -> Result<i32> {
     match command {
+        HealthCommand::Ssh { live, fix, json } => {
+            let root = env::var_os("BOKU")
+                .filter(|path| !path.is_empty())
+                .map(PathBuf::from)
+                .or_else(|| {
+                    env::var_os("REPO").map(|p| PathBuf::from(p).join("boku"))
+                })
+                .or_else(|| dotfiles_path().ok()?.parent().map(Path::to_owned))
+                .context("set BOKU to your private checkout for SSH health")?;
+            let script = root.join("dotfiles-priv/ssh/health.ts");
+            if !script.is_file() {
+                bail!(
+                    "private SSH health unavailable at {}. Check BOKU",
+                    script.display()
+                );
+            }
+            let mut cmd = Command::new("bun");
+            cmd.arg(script);
+            for (enabled, flag) in
+                [(live, "--live"), (fix, "--fix"), (json, "--json")]
+            {
+                if enabled {
+                    cmd.arg(flag);
+                }
+            }
+            process::run_quiet(cmd)
+        }
         HealthCommand::Gpg { fix } => {
             let doctor = dotfiles_path()?.join("bin/gpg-agent-doctor");
             let executable = fs::metadata(&doctor).is_ok_and(|metadata| {
