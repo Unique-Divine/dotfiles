@@ -7,7 +7,10 @@ bin="$HOME/.local/bin"
 fork="$HOME/.local/share/grok-yolo/grok"
 
 matches() {
-  [[ -x "$1" ]] && [[ "$(GROK_DISABLE_AUTOUPDATER=1 "$1" --version)" == "grok 1.0.45 (${revision:0:12})" ]]
+  local version
+  [[ -x "$1" ]] || return 1
+  version="$(GROK_HOME="$HOME/.grok-yolo" GROK_DISABLE_AUTOUPDATER=1 "$1" --version)" || return 1
+  [[ "${version% \[stable\]}" == "grok 1.0.45 (${revision:0:12})" ]]
 }
 
 build_fork() (
