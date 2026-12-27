@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, rm } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 
-const modulePath = join(import.meta.dir, "ssh-agent.zsh")
+const modulePath = join(import.meta.dir, "../bash/ssh-agent.sh")
 
 // Each test starts a real ssh-agent and generates real keys.
 setDefaultTimeout(30_000)
@@ -60,7 +60,7 @@ const makeFixture = async (keyNames: string[]): Promise<Fixture> => {
     )
     expect(r.exitCode).toBe(0)
   }
-  const socket = join(runtimeDir, "agent.sock")
+  const socket = join(runtimeDir, "ssh-agent.socket")
   const agent = await spawn(["ssh-agent", "-a", socket, "-s"], {})
   expect(agent.exitCode).toBe(0)
   const pid = Number(/SSH_AGENT_PID=(\d+)/.exec(agent.stdout)?.[1])
@@ -130,6 +130,19 @@ describe("ssh_setup", () => {
 })
 
 describe("ssh_auto_setup", () => {
+  test("Bash loads keys in a terminal and skips noninteractive commands", async () => {
+    const f = await makeFixture(["id_ed25519"])
+    const body = `source ${shellQuote(modulePath)}; ssh_auto_setup`
+    await spawn(["bash", "-c", body], envFor(f))
+    expect(await loadedComments(f)).toEqual([])
+    const result = await spawn(
+      ["script", "-qec", `bash --norc -ic ${shellQuote(body)}`, "/dev/null"],
+      envFor(f),
+    )
+    expect(result.exitCode).toBe(0)
+    expect(await loadedComments(f)).toEqual(["id_ed25519"])
+  })
+
   test("loads keys in a new terminal when the agent is empty", async () => {
     const f = await makeFixture(["id_ed25519"])
     const r = await zshOnTerminal(f, "ssh_auto_setup")
@@ -157,7 +170,7 @@ describe("ssh_auto_setup", () => {
     expect(await loadedComments(f)).toEqual(["peggyWSL"])
   })
 
-  test("Ctrl-C at the passphrase prompt lets the shell carry on", async () => {
+  test.each(["zsh -f", "bash --norc"])("Ctrl-C lets %s carry on", async (shell) => {
     const f = await makeFixture([])
     const key = join(f.home, ".ssh", "id_ed25519")
     const keygen = await spawn(
@@ -171,9 +184,9 @@ describe("ssh_auto_setup", () => {
     const inner =
       `source ${modulePath}; ssh_auto_setup; echo AFTER-SETUP; ` +
       `zsh -f -c "zmodload zsh/system; ` +
-      `zsystem flock -t 0 -f fd ${lock} && echo LOCK-FREE"`
+      `flock -n ${lock} true && echo LOCK-FREE"`
     const proc = Bun.spawn(
-      ["script", "-qec", `zsh -f -i -c ${shellQuote(inner)}`, "/dev/null"],
+      ["script", "-qec", `${shell} -i -c ${shellQuote(inner)}`, "/dev/null"],
       {
         env: { PATH: process.env.PATH ?? "", ...envFor(f) },
         stdin: "pipe",
@@ -214,7 +227,7 @@ describe("ssh_auto_setup", () => {
     const r = await zshOnTerminal(
       f,
       `: > ${lock}; zmodload zsh/system; ` +
-        `zsystem flock -t 0 -f fd ${lock} || exit 7; ` +
+        `exec 9>>${lock}; flock -n 9 || exit 7; ` +
         `zsh -f -i -c "source ${modulePath}; ssh_auto_setup"`,
     )
     expect(r.exitCode).toBe(0)

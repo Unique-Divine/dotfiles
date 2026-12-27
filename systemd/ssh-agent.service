@@ -1,7 +1,7 @@
 # User-level SSH agent for the login session.
 #
 # zshenv exports SSH_AUTH_SOCK to this service's stable socket path, allowing
-# separate shells to reuse one agent process. linux/zsh/ssh-agent.zsh loads this
+# separate shells to reuse one agent process. linux/bash/ssh-agent.sh loads this
 # machine's keys with `ssh-add` in the first terminal that finds the agent
 # empty; run `ssh_setup` to load them by hand.
 #

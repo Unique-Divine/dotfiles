@@ -4,6 +4,24 @@ This directory holds userbox's desktop config. Put config for a
 Linux application in its own directory under `linux/`. Use `linux/ubuntu/`
 for config tied to the Ubuntu session or distro.
 
+## Bash
+
+Run `just sync` for the managed profiles, Starship, zoxide, ble.sh, fzf
+bindings and completion files. The first install switches a Zsh login to
+Bash. Later syncs respect the account shell. Run `exec zsh -l` to use Zsh
+in one terminal. Keep local Bash shortcuts in `~/.bash_aliases`.
+
+Interactive Bash keeps 100,000 commands in `~/.bash_history` and shares them
+across panes. The first shell of the day removes older copies of repeated
+commands. Run `histedit` to do that now and edit the file, one command per
+line. Open panes remember deleted commands until you run `exec bash`. Start a
+command with a space to keep it out of history.
+
+Use `cd ...` to climb two
+directories, `dirs -v` to list recent directories and `cd -1` to go back.
+The first local terminal can prompt for SSH keys when the agent is empty.
+Run `ssh_setup` to retry.
+
 ## Ghostty
 
 Edit [`ghostty/config.ghostty`](ghostty/config.ghostty) to change Ghostty
@@ -51,11 +69,16 @@ padding. Keep its theme include
 `config-file = ?"~/.local/state/omarchy/current/theme/ghostty.conf"` so
 the palette follows the desktop. Remove the local `font-family`,
 `font-style`, and `font-size` entries so the managed `config.ghostty`
-supplies GeistMono Nerd Font Mono at 10 pt. Add `command = /usr/bin/bash`
-to the local `config` for standalone windows. Run `ghostty +validate-config`,
+supplies GeistMono Nerd Font Mono at 10 pt. On first setup, sync adds Bash to the
+local Ghostty config when it has no command. Herdr uses Bash too. Run `ghostty +validate-config`,
 check the effective settings with `ghostty +show-config`, and apply them
 with `omarchy restart terminal`. Set the desktop default with
 `omarchy default terminal ghostty`.
+
+`just sync` sets the Superwhisper shortcuts in
+[`sync-superwhisper.sh`](omarchy/sync-superwhisper.sh): Ctrl+Alt+Space starts
+and stops dictation, and Ctrl+Escape cancels it. Escape stays free for Vim.
+Edit that script to change them. Its other settings stay local.
 
 Omarchy loads `~/.config/hypr/autostart.lua` at login. Add this block once
 to load the [userbox Herdr launcher](omarchy/hypr/herdr-autostart.lua)

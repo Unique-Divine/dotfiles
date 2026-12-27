@@ -30,6 +30,8 @@ tree-sitter = "0.27.2"
 buf = "1.75.0"
 lychee = "0.24.2"
 fzf = "0.75.0"
+starship = { version = "1.27.0", os = ["linux"] }
+zoxide = { version = "0.10.0", os = ["linux"] }
 # eza publishes no macOS binary; macOS users install it with brew.
 eza = { version = "0.23.5", os = ["linux"] }
 # The registry default for neovim is a vfox plugin; aqua verifies sha256.
@@ -39,6 +41,7 @@ eza = { version = "0.23.5", os = ["linux"] }
 "github:Unique-Divine/jiyuu" = { version = "0.15.3", version_prefix = "mori/v" }
 # uvx runs the Telegram MCP server (uniquedivine-telegram-mcp) from PyPI.
 uv = "0.13.7"
+wacli = "0.31.0"
 helm = "4.3.0"
 foundry = "1.10.1"
 yamlfmt = "0.21.0"

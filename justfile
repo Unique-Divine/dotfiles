@@ -207,7 +207,7 @@ sync:
   runlog_trap_signals
   i_bash_stamp="${XDG_CACHE_HOME:-$HOME/.cache}/dotfiles/i-bash.stamp"
   i_bash_max_age_seconds=$((24 * 60 * 60))
-  if is_omarchy || [[ ! -f "$i_bash_stamp" || ! -x /usr/bin/bwrap || ! -x /usr/bin/protoc ]] || (( $(date +%s) \
+  if is_omarchy || [[ ! -f /usr/share/bash-completion/bash_completion || ! -f "$i_bash_stamp" || ! -x /usr/bin/bwrap || ! -x /usr/bin/protoc ]] || (( $(date +%s) \
     - $(stat --format='%Y' "$i_bash_stamp") >= i_bash_max_age_seconds )) ||
     bash codex/noble-apparmor.sh --needed; then
     runlog_step i-bash just i-bash
@@ -226,18 +226,27 @@ sync:
   # would turn off set -e inside them and change variable scope.
   main_bash_setup
   runlog_event step name=main-bash-setup msg=done
+  # Remember a fresh installation across interrupted syncs and sudo failures.
+  bash_state="${XDG_STATE_HOME:-$HOME/.local/state}/dotfiles"
+  if [[ "$OSTYPE" == linux* && ! -L "$HOME/.config/dotfiles/bash-login.sh" &&
+        ! -f "$bash_state/bash-defaults" ]]; then
+    mkdir -p "$bash_state"
+    touch "$bash_state/bash-first-install"
+  fi
   bun --no-install "$DOTFILES/linux/zsh/symlinks.ts" apply
   runlog_event step name=symlinks msg=done
   if is_omarchy "${DOTFILES_OS_RELEASE:-/etc/os-release}" &&
     ! is_wsl >/dev/null; then
     runlog_step omarchy-clock bash "$DOTFILES/linux/omarchy/sync-clock.sh"
     runlog_step omarchy-input bash "$DOTFILES/linux/omarchy/sync-input.sh"
+    runlog_step omarchy-superwhisper bash "$DOTFILES/linux/omarchy/sync-superwhisper.sh"
     runlog_step omarchy-tmux \
       "$DOTFILES/linux/omarchy/bin/omarchy-refresh-config" tmux/tmux.conf
   fi
   # Plugins are cosmetic, so a failed download must not stop the sync.
   runlog_step tmux-plugins just tmux-plugins || true
   runlog_step mise-install just mise-install
+  runlog_step bash-bootstrap python3 linux/bash/bootstrap.py
   # Jiyuu provides gh-rev and the public skills that later steps install.
   runlog_step i-jiyuu just i-jiyuu
   runlog_step bun-sync just bun-sync
@@ -797,11 +806,11 @@ i-bash:
   # Ask for sudo only when a package is missing, so a set-up machine syncs
   # without a password prompt (and over SSH without a terminal).
   apt_packages=(build-essential openssh-server ca-certificates gnupg \
-    curl trash-cli clang-format protobuf-compiler sqlite3 pass unzip bubblewrap rsync zsh)
+    curl trash-cli clang-format protobuf-compiler sqlite3 pass unzip bubblewrap rsync bash-completion zsh)
   source linux/bash/bashlib.sh
   if is_omarchy; then
     omarchy pkg add base-devel openssh mosh ca-certificates gnupg curl trash-cli \
-      clang protobuf sqlite pass unzip bubblewrap rsync zsh go kubectl ghostty tailscale \
+      clang protobuf sqlite pass unzip bubblewrap rsync bash-completion zsh go kubectl ghostty tailscale \
       telegram-desktop
     bash linux/omarchy/sync-telegram.sh
     just bun-bootstrap

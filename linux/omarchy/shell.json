@@ -4,9 +4,9 @@
     "layout": {
       "center": [
         {
+          "id": "ud.clock",
           "format": "local-and-utc",
           "formatAlt": "d MMMM 'W'ww yyyy",
-          "id": "ud.clock",
           "verticalFormat": "HH\n—\nmm"
         }
       ],

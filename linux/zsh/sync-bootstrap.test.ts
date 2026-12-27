@@ -43,6 +43,7 @@ test("sync uses checkout paths from a shell without zshenv", async () => {
       "linux/omarchy/shell.json",
       "linux/omarchy/sync-clock.sh",
       "linux/omarchy/sync-input.sh",
+      "linux/omarchy/sync-superwhisper.sh",
       "linux/omarchy/tmux.conf",
       "linux/omarchy/bin/omarchy-refresh-config",
       `${clockPlugin}/manifest.json`,
@@ -124,7 +125,7 @@ esac
       return result.stdout.toString().trim().split("\n")
     }
 
-    expect(sync()).toEqual([
+    expect(sync({ XDG_STATE_HOME: join(home, "custom-state") })).toEqual([
       "i-bash",
       dotfiles,
       repo,
@@ -136,6 +137,14 @@ esac
       join(repo, "boku"),
       "absent",
     ])
+    // The fixture interrupts sync at mise-install, after links are installed.
+    const pending = join(home, ".local/state/dotfiles/bash-first-install")
+    expect(await readFile(pending, "utf8")).toBe("")
+    sync()
+    expect(await readFile(pending, "utf8")).toBe("")
+    await rm(pending)
+    sync()
+    expect(await Bun.file(pending).exists()).toBe(false)
     expect(await readlink(join(home, ".zshenv"))).toBe(
       join(dotfiles, "linux/zsh/zshenv"),
     )
