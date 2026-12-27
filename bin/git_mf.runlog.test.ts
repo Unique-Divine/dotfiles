@@ -3,8 +3,7 @@
 // through the real `ud boku runs tap`. Checks what lands in BOKU_HOME.
 import { afterEach, describe, expect, test } from "bun:test"
 import { mkdir, readdir, readFile, symlink, writeFile } from "node:fs/promises"
-import { homedir } from "node:os"
-import { join, resolve } from "node:path"
+import { dirname, join, resolve } from "node:path"
 
 import {
   sh as baseSh,
@@ -30,7 +29,8 @@ const sh = (dir: string, command: string, env: Record<string, string> = {}) => {
 const root = resolve(import.meta.dir, "..")
 const gitMf = join(root, "bin", "git_mf")
 const fixtures = join(root, "runlog", "fixtures")
-const bunBin = join(homedir(), ".bun", "bin")
+// The Bun running this test, wherever CI or the machine installed it.
+const bunBin = dirname(process.execPath)
 const FIXTURE_TOKEN = "fixture-fake-7Qm2Xr9LpT4vK8"
 
 afterEach(cleanup)
