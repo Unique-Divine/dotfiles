@@ -40,9 +40,9 @@ def render(state):
     parts = []
 
     def add(value, color):
-        if parts:
-            parts.append(" · ")
-        parts.append({"type": "text", "props": {"color": color}, "children": [value]})
+        children = ["· "] if parts else []
+        children.append({"type": "text", "props": {"color": color}, "children": [value]})
+        parts.append({"type": "text", "children": children})
 
     if cwd:
         home = os.path.expanduser("~")
@@ -61,7 +61,7 @@ def render(state):
     if used is not None:
         percent = round(used)
         add(f"󰧑 {percent}%", "red" if percent >= 72 else "yellow" if percent >= 50 else "cyan")
-    return {"type": "text", "props": {"preserveWhitespace": True}, "children": parts}
+    return {"type": "row", "props": {"gap": 1, "wrap": "wrap"}, "children": parts}
 
 
 def respond(method, params):
