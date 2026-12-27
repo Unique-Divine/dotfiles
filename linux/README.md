@@ -11,7 +11,13 @@ bindings and completion files. The first install switches a Zsh login to
 Bash. Later syncs respect the account shell. Run `exec zsh -l` to use Zsh
 in one terminal. Keep local Bash shortcuts in `~/.bash_aliases`.
 
-Interactive Bash shares history across panes. Use `cd ...` to climb two
+Interactive Bash keeps 100,000 commands in `~/.bash_history` and shares them
+across panes. The first shell of the day removes older copies of repeated
+commands. Run `histedit` to do that now and edit the file, one command per
+line. Open panes remember deleted commands until you run `exec bash`. Start a
+command with a space to keep it out of history.
+
+Use `cd ...` to climb two
 directories, `dirs -v` to list recent directories and `cd -1` to go back.
 The first local terminal can prompt for SSH keys when the agent is empty.
 Run `ssh_setup` to retry.

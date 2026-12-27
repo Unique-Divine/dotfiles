@@ -1,5 +1,7 @@
 import { expect, test } from "bun:test"
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
+import {
+  mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync,
+} from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 
@@ -33,6 +35,38 @@ test("interactive Bash loads shared shortcuts, history and the directory stack",
     rmSync(home, { recursive: true, force: true })
   }
 })
+
+test.skipIf(process.platform !== "linux")(
+  "startup keeps the newest copy of each history line once a day",
+  () => {
+    const home = mkdtempSync(join(tmpdir(), "bash history "))
+    const file = join(home, ".bash_history")
+    const start = () => {
+      const result = Bun.spawnSync([
+        "bash", "--rcfile", join(import.meta.dir, "bashrc.sh"), "-ic", ":",
+      ], {
+        cwd: home,
+        env: { HOME: home, PATH: "/usr/bin:/bin", DOTFILES: join(import.meta.dir, "../..") },
+      })
+      expect(result.exitCode, result.stderr.toString()).toBe(0)
+    }
+    try {
+      // No final newline, so the last line must not merge with another one.
+      writeFileSync(file, "ls\ngit st\nls\n日本\ngit st", { mode: 0o600 })
+      start()
+      expect(readFileSync(file, "utf8")).toBe("ls\n日本\ngit st\n")
+      expect(statSync(file).mode & 0o777).toBe(0o600)
+      expect(readdirSync(home).filter((name) => name.startsWith(".bash_history")))
+        .toHaveLength(1)
+
+      writeFileSync(file, "a\na\n")
+      start()
+      expect(readFileSync(file, "utf8")).toBe("a\na\n")
+    } finally {
+      rmSync(home, { recursive: true, force: true })
+    }
+  },
+)
 
 test.skipIf(process.platform !== "linux")(
   "sync generates Bash completions under Zsh and preserves local Ghostty settings",

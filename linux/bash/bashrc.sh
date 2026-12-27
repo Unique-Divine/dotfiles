@@ -17,6 +17,36 @@ if [[ -r "$DOTFILES/linux/bash/ssh-agent.sh" ]]; then
   ssh_auto_setup || :
 fi
 
+# Keep the newest copy of each command. Shells only append to the history file.
+_dotfiles_dedupe_history() {
+  local before tmp
+  [[ -s ${HISTFILE:-} ]] || return 0
+  before=$(stat -c '%i %s %y' "$HISTFILE") || return
+  tmp=$(mktemp "$HISTFILE.XXXXXX") || return
+  if LC_ALL=C awk '{ line[NR] = $0; last[$0] = NR }
+      END { for (i = 1; i <= NR; i++) if (last[line[i]] == i) print line[i] }' \
+      "$HISTFILE" >"$tmp" && ! cmp -s "$HISTFILE" "$tmp" &&
+    [[ $(stat -c '%i %s %y' "$HISTFILE") == "$before" ]]; then
+    command mv -f "$tmp" "$HISTFILE"
+  else
+    command rm -f "$tmp"
+  fi
+}
+
+histedit() {
+  _dotfiles_dedupe_history
+  ${EDITOR:-vi} "$HISTFILE"
+}
+
+# Once a day: open panes skip by line count, so a shorter file can hide a few
+# new commands from them. Run before ble.sh or Bash reads the file.
+_dotfiles_history_stamp="${XDG_STATE_HOME:-$HOME/.local/state}/dotfiles/history-dedupe"
+if [[ $(date -r "$_dotfiles_history_stamp" +%F 2>/dev/null) != $(date +%F) ]] &&
+  mkdir -p "${_dotfiles_history_stamp%/*}" && : >"$_dotfiles_history_stamp"; then
+  _dotfiles_dedupe_history
+fi
+unset _dotfiles_history_stamp
+
 _dotfiles_blesh="${XDG_DATA_HOME:-$HOME/.local/share}/dotfiles/blesh"
 if [[ ! -r "$_dotfiles_blesh/ble.sh" ]]; then
   _dotfiles_blesh="${XDG_DATA_HOME:-$HOME/.local/share}/blesh"
@@ -194,7 +224,16 @@ if [[ -n ${BLE_VERSION:-} ]]; then
   bleopt history_share=1
   bleopt highlight_syntax= highlight_filename= highlight_variable=
   bleopt complete_auto_complete= edit_bell=
-  blehook/eval-after-load keymap_vi 'bleopt keymap_vi_mode_show='
+  _dotfiles_vi_keys() {
+    bleopt keymap_vi_mode_show=
+    # Like Zsh: Ctrl-C drops the line and returns to the newest history entry,
+    # and Enter runs a recalled multi-line command.
+    ble-bind -m vi_imap -f C-c discard-line
+    ble-bind -m vi_nmap -f C-c discard-line
+    ble-bind -m vi_imap -f C-m 'accept-line syntax'
+    ble-bind -m vi_imap -f RET 'accept-line syntax'
+  }
+  blehook/eval-after-load keymap_vi _dotfiles_vi_keys
   # Keep Enter submitting a command selected by the prefix-search keys.
   ble-bind -m nsearch -f RET nsearch/accept-line
   ble-bind -m nsearch -f C-m nsearch/accept-line
