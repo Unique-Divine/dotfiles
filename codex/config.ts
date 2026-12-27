@@ -9,9 +9,8 @@ import { changedKeyPaths, formatKeyChanges } from "../configDiff.ts"
  * Portable Codex defaults maintained by this dotfiles repository.
  *
  * See https://developers.openai.com/codex/config-reference for the available
- * configuration fields. Project trust, onboarding state, and `mcp_servers` are
- * local and are preserved from the runtime config. The MCP servers are the
- * source that `mcp/` exports to Claude Code and the Cursor CLI.
+ * configuration fields. Only the Codex footer is managed here. Other MCP
+ * servers, project trust and onboarding state stay local.
  */
 export const dotfileConfig = {
   personality: "pragmatic",
@@ -23,7 +22,14 @@ export const dotfileConfig = {
   features: {
     memories: true,
   },
+  mcp_servers: {
+    "codex-footer": {
+      command: "python3",
+      args: ["-u", resolve(import.meta.dir, "statusline.py")],
+    },
+  },
   tui: {
+    status_line_provider: { server: "codex-footer", tool: "statusline" },
     vim_mode_default: true,
     // Use the normal terminal screen so Herdr copy mode can scroll chat output.
     alternate_screen: "never",
@@ -73,7 +79,10 @@ const mergeTables = (runtime: TomlTable, owned: TomlTable): TomlTable => {
   for (const [key, value] of Object.entries(owned)) {
     const existing = merged[key]
 
-    if (isTomlTable(existing) && isTomlTable(value)) {
+    // Replace both footer tables in full. Old URL or plugin fields conflict
+    // with the local stdio server and its provider selection.
+    const replace = key === "codex-footer" || key === "status_line_provider"
+    if (!replace && isTomlTable(existing) && isTomlTable(value)) {
       merged[key] = mergeTables(existing, value)
       continue
     }
