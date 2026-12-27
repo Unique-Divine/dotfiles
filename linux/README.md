@@ -75,6 +75,11 @@ check the effective settings with `ghostty +show-config`, and apply them
 with `omarchy restart terminal`. Set the desktop default with
 `omarchy default terminal ghostty`.
 
+`just sync` sets the Superwhisper shortcuts in
+[`sync-superwhisper.sh`](omarchy/sync-superwhisper.sh): Ctrl+Alt+Space starts
+and stops dictation, and Ctrl+Escape cancels it. Escape stays free for Vim.
+Edit that script to change them. Its other settings stay local.
+
 Omarchy loads `~/.config/hypr/autostart.lua` at login. Add this block once
 to load the [userbox Herdr launcher](omarchy/hypr/herdr-autostart.lua)
 when the workspace is available.

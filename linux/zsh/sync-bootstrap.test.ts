@@ -43,6 +43,7 @@ test("sync uses checkout paths from a shell without zshenv", async () => {
       "linux/omarchy/shell.json",
       "linux/omarchy/sync-clock.sh",
       "linux/omarchy/sync-input.sh",
+      "linux/omarchy/sync-superwhisper.sh",
       "linux/omarchy/tmux.conf",
       "linux/omarchy/bin/omarchy-refresh-config",
       `${clockPlugin}/manifest.json`,
