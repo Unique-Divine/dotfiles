@@ -3,7 +3,7 @@
 // through the real `ud boku runs tap`. Checks what lands in BOKU_HOME.
 import { afterEach, describe, expect, test } from "bun:test"
 import { mkdir, readdir, readFile, symlink, writeFile } from "node:fs/promises"
-import { dirname, join, resolve } from "node:path"
+import { join, resolve } from "node:path"
 
 import {
   sh as baseSh,
@@ -29,8 +29,6 @@ const sh = (dir: string, command: string, env: Record<string, string> = {}) => {
 const root = resolve(import.meta.dir, "..")
 const gitMf = join(root, "bin", "git_mf")
 const fixtures = join(root, "runlog", "fixtures")
-// The Bun running this test, wherever CI or the machine installed it.
-const bunBin = dirname(process.execPath)
 const FIXTURE_TOKEN = "fixture-fake-7Qm2Xr9LpT4vK8"
 
 afterEach(cleanup)
@@ -105,7 +103,19 @@ cat "${fixture}"
       mode: 0o755,
     })
   }
-  return `${bin}:${bunBin}:${jqDir}:/usr/bin:/bin`
+  // Link only the running Bun: its folder can hold a real agent CLI.
+  await symlink(process.execPath, join(bin, "bun"))
+  const path = `${bin}:${jqDir}:/usr/bin:/bin`
+  // git_mf prefers claude, so a real one would run in place of the fake codex.
+  const real = cli === "codex" ? Bun.which("claude", { PATH: path }) : null
+  if (real) {
+    throw new Error(
+      `A real claude at ${real} is on the test PATH, so git_mf would run it ` +
+        "and not the fake codex. Install claude outside that folder, or " +
+        "link the tool this test needs from it into fake-bin as bun is.",
+    )
+  }
+  return path
 }
 
 /** A feature branch whose file.txt conflicts with origin/main. */
