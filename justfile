@@ -36,7 +36,7 @@ test-bun-serial:
 
 # Run just the shared and client status line tests.
 test-statusline:
-  bun test --parallel=3 ./aicli/statusline.test.ts ./claude/statusline.test.ts ./codex/statusline.test.ts
+  bun test --parallel=4 ./gemini/statusline.test.ts ./aicli/statusline.test.ts ./claude/statusline.test.ts ./codex/statusline.test.ts
 
 # Neovim Lua unit tests; no plugins load.
 test-nvim:

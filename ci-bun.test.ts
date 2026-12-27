@@ -10,10 +10,11 @@ function runs(paths: string[], testFile: string) {
 }
 
 test("client changes include consumers and leave unrelated slow suites out", () => {
-  for (const client of ["aicli", "codex", "claude", "cursor", "mcp"]) {
+  for (const client of ["aicli", "gemini", "codex", "claude", "cursor", "mcp"]) {
     const paths = [client === "aicli" ? "aicli/statusline.ts" : `${client}/config.ts`]
     for (const file of [
       "aicli/statusline.test.ts", "claude/statusline.test.ts", "codex/statusline.test.ts",
+      "gemini/statusline.test.ts", "gemini/config.test.ts",
       "codex/config.test.ts", "claude/mcp.test.ts", "cursor/mcp.test.ts",
       "mcp/sync.test.ts", "herdr-cfg/integrations.test.ts",
       "windows/codex-sync.test.ts", "configDiff.test.ts", "new/unknown.test.ts",

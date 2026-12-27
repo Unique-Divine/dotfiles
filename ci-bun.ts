@@ -3,7 +3,7 @@ import picomatch from "picomatch"
 
 // The first glob owns the tests. The others are inputs those tests use.
 // Only exclude known groups, so new and ungrouped suites run by default.
-const clients = "{aicli,codex,claude,cursor,mcp}/**"
+const clients = "{aicli,codex,claude,gemini,cursor,mcp}/**"
 const git = "bin/git*"
 const groups = {
   clients: [clients, "bin/mcp-discord-launch", "herdr-cfg/**"],

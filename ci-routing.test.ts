@@ -116,6 +116,7 @@ const cases: [string, string[], string[]][] = [
   ["recipes", ["justfile"], ["bun"]],
   ["Shared status line", ["aicli/statusline.ts"], ["bun"]],
   ["Claude status line", ["claude/statusline.ts"], ["bun"]],
+  ["Antigravity status line", ["gemini/statusline.ts"], ["bun"]],
   ["Codex status line test", ["codex/statusline.test.ts"], ["bun"]],
   ["Grok status line", ["grok/statusline.sh"], ["bun"]],
   ["shared filters", [".github/filters.yml"], ["routing"]],
