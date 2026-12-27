@@ -21,7 +21,9 @@ function footer(cwd: string, context: Record<string, number>) {
   const proc = Bun.spawnSync(["python3", join(import.meta.dir, "statusline.py")], {
     stdin: Buffer.from(JSON.stringify(request) + "\n"),
   })
-  return JSON.parse(JSON.parse(proc.stdout.toString()).result.contents[0].text).children
+  const reply = JSON.parse(proc.stdout.toString())
+  const row = JSON.parse(reply.result.contents[0].text)
+  return row.children.map((part: { children: unknown[] }) => part.children.at(-1))
 }
 
 test("footer follows the displayed workspace and context", async () => {
@@ -33,22 +35,22 @@ test("footer follows the displayed workspace and context", async () => {
   }
   try {
     const initial = footer(cwd, {})
-    expect(initial).toHaveLength(5)
-    expect(initial[2].children).toEqual(["GPT-6.3 Astra medium"])
-    expect(initial[4].children).toEqual(["󰧑 0%"])
-    expect(initial[4].props.color).toBe("cyan")
+    expect(initial).toHaveLength(3)
+    expect(initial[1].children).toEqual(["GPT-6.3 Astra medium"])
+    expect(initial[2].children).toEqual(["󰧑 0%"])
+    expect(initial[2].props.color).toBe("cyan")
     git("init", "-b", "test")
     const branch = footer(cwd, { used_percentage: 50 })
-    expect(branch[4].children).toEqual([" test"])
-    expect(branch[6].props.color).toBe("yellow")
+    expect(branch[2].children).toEqual([" test"])
+    expect(branch[3].props.color).toBe("yellow")
     git("-c", "user.name=Test", "-c", "user.email=test@example.org", "commit",
       "--no-gpg-sign", "--allow-empty", "-m", "test")
     git("checkout", "--detach")
     const detached = footer(cwd, { used_percentage: 72 })
-    expect(detached[4].children).toEqual([" " + git("rev-parse", "--short", "HEAD")])
-    expect(detached[6].children).toEqual(["󰧑 72%"])
-    expect(detached[6].props.color).toBe("red")
-    expect(footer(cwd, { used_tokens: 1 })).toHaveLength(5)
+    expect(detached[2].children).toEqual([" " + git("rev-parse", "--short", "HEAD")])
+    expect(detached[3].children).toEqual(["󰧑 72%"])
+    expect(detached[3].props.color).toBe("red")
+    expect(footer(cwd, { used_tokens: 1 })).toHaveLength(3)
   } finally {
     await rm(cwd, { recursive: true, force: true })
   }
