@@ -31,7 +31,6 @@ jobs:
         ${{ github.event_name == 'pull_request' && steps.paths.outputs.routing != 'true'
             && steps.paths.outputs.bun_count < 100 && steps.paths.outputs.bun_files || '[]' }}
       nvim: ${{ steps.decision.outputs.nvim }}
-      statusline: ${{ steps.decision.outputs.statusline }}
       rust: ${{ steps.decision.outputs.rust }}
       herdr_runner: ${{ steps.runner.outputs.profile }}
       herdr_native: ${{ steps.decision.outputs.herdr_native }}
@@ -87,7 +86,6 @@ jobs:
           REF: ${{ github.ref }}
           REPOSITORY: ${{ github.repository }}
           PATHS_NVIM: ${{ steps.paths.outputs.nvim }}
-          PATHS_STATUSLINE: ${{ steps.paths.outputs.statusline }}
           PATHS_VALIDATE: ${{ steps.paths.outputs.validate }}
           PATHS_ROUTING: ${{ steps.paths.outputs.routing }}
           PATHS_BUN: ${{ steps.paths.outputs.bun }}
@@ -98,7 +96,6 @@ jobs:
         run: |
           set -euo pipefail
           nvim=false
-          statusline=false
           validate=false
           bun=false
           rust=false
@@ -118,7 +115,6 @@ jobs:
             platforms=all
             prepare=true
             nvim=true
-            statusline=true
             bun=true
             rust=true
             herdr_native=true
@@ -142,7 +138,7 @@ jobs:
               ' "$RUNNER_TEMP/base.yml" .github/filters.yml)"
               while read -r key; do
                 case "$key" in
-                  bun|rust|herdr_native|herdr_test|nvim|statusline|validate)
+                  bun|rust|herdr_native|herdr_test|nvim|validate)
                     printf -v "PATHS_${key^^}" true ;;
                   routing|"") ;;
                   *) exit 1 ;;
@@ -150,7 +146,6 @@ jobs:
               done <<< "$edited"
             fi
             nvim="$PATHS_NVIM"
-            statusline="$PATHS_STATUSLINE"
             validate="$PATHS_VALIDATE"
             bun="$PATHS_BUN"
             rust="$PATHS_RUST"
@@ -169,7 +164,7 @@ jobs:
             echo '| --- | --- | --- |'
           } >> "$GITHUB_STEP_SUMMARY"
           echo "platforms=$platforms" >> "$GITHUB_OUTPUT"
-          for decision in "nvim=$nvim" "statusline=$statusline" "bun=$bun" "rust=$rust" "herdr_native=$herdr_native" \
+          for decision in "nvim=$nvim" "bun=$bun" "rust=$rust" "herdr_native=$herdr_native" \
             "herdr_test=$herdr_test" "windows_verify=$windows_verify" \
             "validate=$validate" "prepare=$prepare" "publish=$publish"; do
             component="${decision%%=*}"
@@ -200,22 +195,6 @@ jobs:
         env:
           BUN_PR_FILES: ${{ needs.changes.outputs.bun_files }}
       - run: python3 -m unittest mise/prune_mori_test.py
-  statusline:
-    name: Status line Python checks
-    needs: changes
-    if: needs.changes.outputs.statusline == 'true'
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - uses: taiki-e/install-action@just
-      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
-        with:
-          enable-cache: false
-      - run: just test-statusline
   nvim:
     name: Neovim tooling
     needs: changes
@@ -429,7 +408,7 @@ jobs:
   result:
     name: CI result
     if: always()
-    needs: [changes, bun, nvim, statusline, rust-test, clippy, herdr-test, windows-setup, validate, build, prepare, publish]
+    needs: [changes, bun, nvim, rust-test, clippy, herdr-test, windows-setup, validate, build, prepare, publish]
     runs-on: ubuntu-latest
     permissions:
       pull-requests: read
@@ -480,7 +459,6 @@ jobs:
             fi
           done <<'JOBS'
           nvim nvim
-          statusline statusline
           bun bun
           rust-test rust
           clippy rust

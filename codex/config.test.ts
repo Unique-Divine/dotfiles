@@ -89,8 +89,8 @@ describe("codex config", () => {
     })
     expect(merged.mcp_servers).toEqual({
       "codex-footer": {
-        command: "python3",
-        args: ["-u", join(import.meta.dir, "statusline.py")],
+        command: process.execPath,
+        args: [join(import.meta.dir, "statusline.ts")],
       },
     })
     expect(merged.tui).toEqual(dotfileConfig.tui)

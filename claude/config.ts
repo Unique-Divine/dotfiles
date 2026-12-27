@@ -36,7 +36,7 @@ export interface ClaudeStatusLineConfig {
  * Status line script in this checkout. Like the MCP launcher, the runtime
  * entry holds an absolute path, so rerun `just sync` after moving the checkout.
  */
-export const statusLinePath = resolve(import.meta.dir, "statusline.py")
+export const statusLinePath = resolve(import.meta.dir, "statusline.ts")
 
 /**
  * Portable Claude Code settings owned by this dotfiles repository.
@@ -65,7 +65,7 @@ export const dotfileSettings = {
   },
   statusLine: {
     type: "command",
-    command: `python3 ${statusLinePath}`,
+    command: [process.execPath, statusLinePath].map(path => Bun.$.escape(path)).join(" "),
   },
   // Like Codex's `alternate_screen = "never"`: keep chat output in the
   // multiplexer's scrollback.

@@ -114,8 +114,10 @@ const cases: [string, string[], string[]][] = [
     Object.keys(filters).filter((key) => key !== "routing")],
   ["editor", ["nvim/lua/core/bun-lsp.lua"], ["nvim"]],
   ["recipes", ["justfile"], ["bun"]],
-  ["Claude status line", ["claude/statusline.py"], ["bun", "statusline"]],
-  ["Codex status line test", ["codex/statusline_test.py"], ["bun", "statusline"]],
+  ["Shared status line", ["aicli/statusline.ts"], ["bun"]],
+  ["Claude status line", ["claude/statusline.ts"], ["bun"]],
+  ["Antigravity status line", ["gemini/statusline.ts"], ["bun"]],
+  ["Codex status line test", ["codex/statusline.test.ts"], ["bun"]],
   ["Grok status line", ["grok/statusline.sh"], ["bun"]],
   ["shared filters", [".github/filters.yml"], ["routing"]],
 ]
@@ -209,7 +211,6 @@ const off = {
   prepare: "false",
   bun: "false",
   nvim: "false",
-  statusline: "false",
   rust: "false",
   herdr_native: "false",
   herdr_test: "false",
@@ -450,7 +451,6 @@ test("Herdr installs Zig only for a stale Ghostty pin", async () => {
 const selectors: Record<string, keyof typeof off> = {
   bun: "bun",
   nvim: "nvim",
-  statusline: "statusline",
   "rust-test": "rust",
   clippy: "rust",
   "herdr-test": "herdr_test",
@@ -501,8 +501,6 @@ for (const [job, status, selected] of [
   ["build", "cancelled", { ...off, herdr_native: "true" }],
   ["prepare", "skipped", { ...off, prepare: "true" }],
   ["nvim", "skipped", { ...off, nvim: "true" }],
-  ["statusline", "failure", { ...off, statusline: "true" }],
-  ["statusline", "skipped", { ...off, statusline: "true" }],
   ["publish", "skipped", { ...off, publish: "true" }],
   ["publish", "failure", { ...off, publish: "true" }],
 ] as const) {

@@ -7,17 +7,17 @@ Accepted
 ## Context
 
 Claude Code and Codex each draw a status line below the prompt. Both come from
-Python scripts in this repo. File `claude/statusline.py` prints text with color
-codes, and file `codex/statusline.py` is a small MCP server that returns styled
+Bun scripts in this repo. File `claude/statusline.ts` prints text with color
+codes, and file `codex/statusline.ts` is a small MCP server that returns styled
 text for Codex to draw.
 
 ```text
 Claude Code:  入れる  ~/boku  󰚩 Opus 5.6 (m)  󰧑 22%   ud/userbox
-Codex:        ~/boku  󰚩 GPT-6.3 Astra (m)   ud/userbox  󰧑 38%
+Codex:        ~/boku  󰚩 GPT-6.3 Astra (m)  󰧑 38%   ud/userbox
 ```
 
 The two lines show the working directory, the model with its reasoning effort,
-the Git branch, and the percent of the context window in use. Claude Code also
+the percent of the context window in use, and the Git branch. Claude Code also
 starts with a badge for the Vim mode. Codex draws its own Vim indicator.
 
 Omarchy themes recolor the terminal, but most of these colors stayed the same
@@ -45,7 +45,8 @@ Catppuccin, and Nord. The left column keeps the same path, model, and branch
 colors in every theme. In the right column those colors change with the
 theme.](assets/05-statusline-colors.png)
 
-The image is a mockup drawn from the palette values in each theme's
+The mockup predates the shared Bun renderer. Codex now places context
+before the branch, as shown above. The image is a mockup drawn from the palette values in each theme's
 `colors.toml` file and the colors that the two status lines sent to the
 terminal. It is not a set of terminal screenshots.
 
@@ -111,6 +112,12 @@ The Vim badge uses reverse video, which swaps the text and background colors.
 The label takes the terminal's own background color, so it suits light and dark
 themes without a second color setting.
 
+## Antigravity CLI
+
+[AGY](../gemini/README.md) shares Claude’s ANSI renderer and Japanese Vim
+badge. The model uses ANSI yellow (33) so the three clients remain distinct.
+The earlier mockup and contrast measurements cover Claude and Codex only.
+
 ## Why Claude's Model Is Orange
 
 Orange identifies Claude at a glance, and cyan identifies Codex. Both lines use
@@ -119,7 +126,7 @@ which agent a pane is running.
 
 Omarchy themes can define an `orange` in their `colors.toml` file, although the
 terminal never receives it as a numbered color. Function `theme_orange` in
-`claude/statusline.py` reads that value from the active theme on each run:
+`claude/statusline.ts` reads that value from the active theme on each run:
 
 ```text
 ~/.local/state/omarchy/current/theme/colors.toml
@@ -194,28 +201,27 @@ Print the raw codes that the Claude script sends:
 ```sh
 echo '{"cwd":"'"$PWD"'","vim":{"mode":"INSERT"},"model":{"id":"opus"},
   "context_window":{"used_percentage":55}}' \
-  | python3 claude/statusline.py | cat -v
+  | bun claude/statusline.ts | cat -v
 ```
 
 Codes `34`, `33`, and `35` are ANSI blue, yellow, and magenta. The model starts
 with `38;2;` when the theme supplies an orange, or `38;5;166` when it does not.
 
-Run the tests for each script:
+Run the shared and client tests.
 
 ```sh
-uvx pytest -q claude/statusline_test.py
-uvx pytest -q codex/statusline_test.py
+just test-statusline
 ```
 
 ## Scope and Related Files
 
-This record covers the Claude Code and Codex status lines. The Grok status line
+This record covers Claude Code, Codex and Antigravity CLI. The Grok status line
 in `grok/statusline.sh` still uses exact onedark shades. Claude Code draws the
 line below the status line itself, with colors from its own theme file.
 
-- [Claude Code status line](../claude/statusline.py) and its
+- [Claude Code status line](../claude/statusline.ts) and its
   [setup notes](../claude/README.md)
-- [Codex footer](../codex/statusline.py) and its
+- [Codex footer](../codex/statusline.ts) and its
   [setup notes](../codex/README.md#custom-footer)
 - [Grok status line](../grok/statusline.sh)
 - [Claude Code status line docs](https://code.claude.com/docs/en/statusline.md)
