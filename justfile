@@ -26,13 +26,19 @@ test: test-rust test-bun test-nvim
 test-rust:
   cargo test --workspace --locked
 
-# Run the Bun test suites.
+# Run test files in four isolated workers, keeping tests within a file sequential.
 test-bun:
-  just test-bun-workers 2
-  just test-bun-workers 4
+  just _bun-tests --parallel=4
 
-test-bun-workers count:
-  bun test --parallel={{count}} --path-ignore-patterns "zsh/**" \
+# Reproduce ordering or shared-resource failures without workers.
+test-bun-serial:
+  just _bun-tests
+
+# The zsh symlink aliases linux/zsh. Workers otherwise run both copies.
+[private]
+_bun-tests *args:
+  bun test {{args}} \
+    --path-ignore-patterns "zsh/**" \
     --path-ignore-patterns "**/herdr/scripts/release-workflows.test.ts" \
     --path-ignore-patterns "**/bun/sources/**"
 
