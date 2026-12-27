@@ -28,7 +28,11 @@ test-rust:
 
 # Run the Bun test suites.
 test-bun:
-  bun test \
+  just test-bun-workers 2
+  just test-bun-workers 4
+
+test-bun-workers count:
+  bun test --parallel={{count}} --path-ignore-patterns "zsh/**" \
     --path-ignore-patterns "**/herdr/scripts/release-workflows.test.ts" \
     --path-ignore-patterns "**/bun/sources/**"
 
