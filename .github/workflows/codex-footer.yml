@@ -2,12 +2,14 @@ name: Agent status lines
 on:
   pull_request:
     paths:
-      - '{claude,codex}/statusline*.py'
+      - 'claude/statusline*.py'
+      - 'codex/statusline*.py'
       - '.github/workflows/codex-footer.yml'
   push:
     branches: [main]
     paths:
-      - '{claude,codex}/statusline*.py'
+      - 'claude/statusline*.py'
+      - 'codex/statusline*.py'
       - '.github/workflows/codex-footer.yml'
 
 permissions:
