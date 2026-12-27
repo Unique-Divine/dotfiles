@@ -57,16 +57,15 @@ bun run codex/config.ts --run
 ## Custom Footer
 
 Run `just sync` from this checkout and reopen Codex. Sync registers
-`python3 -u` with the absolute path to [statusline.py](statusline.py) and
-selects **Dotfiles footer**. Python 3 runs the provider with only the standard
-library. Use a Nerd Font for the icons.
+the absolute paths to Bun and [statusline.ts](statusline.ts) and selects
+**Dotfiles footer**. Use a Nerd Font for the icons.
 
 After moving the checkout, run sync again to repair the path. Choosing the
 built-in provider in `/statusline` lasts until the next config sync.
 Claude and Cursor skip this server.
 
-The footer reads the displayed thread's directory, model, reasoning effort
-and context usage. It shows 0% before the first token report, yellow at 50%
+The footer shows the directory, model and effort, context usage, then Git
+branch. It shows 0% before the first token report, yellow at 50%
 and red at 72%. Git runs in that directory with a short timeout. Codex
 continues to draw the Vim indicator below the footer. The colors follow the
 terminal theme instead of the Codex theme. See

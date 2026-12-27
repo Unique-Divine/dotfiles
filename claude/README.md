@@ -40,8 +40,8 @@ claude.ai session link. Sync also removes the deprecated
 `includeCoAuthoredBy` key. See the
 [settings reference](https://code.claude.com/docs/en/settings-reference.md).
 
-Object `dotfileSettings` also sets `statusLine` to run script `statusline.py`
-from this checkout with Python 3 and only the standard library. It shows the vim
+Object `dotfileSettings` also sets `statusLine` to run script `statusline.ts`
+from this checkout with Bun. It shows the vim
 mode as 普通 (NORMAL) or 入れる (INSERT), then the working directory with `$HOME`
 shortened to `~`, the model, the percent of the context window in use, and the
 git branch. The model has the same robot icon and short effort label as the
@@ -55,7 +55,7 @@ line docs](https://code.claude.com/docs/en/statusline.md).
 echo '{"workspace":{"current_dir":"'"$PWD"'"},"vim":{"mode":"INSERT"},
   "model":{"display_name":"Opus 5.6"},"effort":{"level":"medium"},
   "context_window":{"used_percentage":22}}' \
-  | python3 claude/statusline.py
+  | bun claude/statusline.ts
 ```
 
 Claude Code runs its classic renderer, which prints to the normal terminal

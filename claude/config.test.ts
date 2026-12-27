@@ -187,9 +187,14 @@ describe("claude settings", () => {
   test("points the status line at this checkout's script", () => {
     expect(dotfileSettings.statusLine).toEqual({
       type: "command",
-      command: `python3 ${statusLinePath}`,
+      command: `${Bun.$.escape(process.execPath)} ${Bun.$.escape(statusLinePath)}`,
     })
-    expect(statusLinePath).toBe(join(import.meta.dir, "statusline.py"))
+    expect(statusLinePath).toBe(join(import.meta.dir, "statusline.ts"))
+    const migrated = mergeRuntimeSettings({
+      statusLine: { type: "command", command: "python3 /old/statusline.py" },
+    })
+    expect(migrated.statusLine).toEqual(dotfileSettings.statusLine)
+    expect(mergeRuntimeSettings(migrated)).toEqual(migrated)
   })
 
   test("adds owned keys to an empty runtime file", () => {

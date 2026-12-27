@@ -1,9 +1,8 @@
 #!/usr/bin/env bash
 # Grok status line. Reads the session JSON on stdin and prints one line:
 #   <path> <branch> <model> <context>
-# The path shortens $HOME to "~". Colors match the onedark lualine setup in
-# claude/statusline.py. Grok does not send the editor mode, so this line has
-# no mode chip.
+# The path shortens $HOME to "~". Grok keeps the original onedark shades
+# and omits the Vim badge because it does not send the editor mode.
 #
 # Usage: echo '{"workspace":{"current_dir":"/tmp"}}' | bash statusline.sh
 set -euo pipefail

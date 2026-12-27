@@ -34,14 +34,9 @@ test-bun:
 test-bun-serial:
   BUN_PR_FILES= bun ./ci-bun.ts
 
-# Lint, type-check, and test the Claude Code and Codex status lines.
+# Run just the shared and client status line tests.
 test-statusline:
-  uvx ruff check claude/statusline*.py codex/statusline*.py
-  uvx ruff format --check claude/statusline*.py codex/statusline*.py
-  uvx ty check claude/statusline.py codex/statusline.py
-  # The test files share a name, so pytest runs them separately.
-  uvx pytest -q claude/statusline_test.py
-  uvx pytest -q codex/statusline_test.py
+  bun test --parallel=3 ./aicli/statusline.test.ts ./claude/statusline.test.ts ./codex/statusline.test.ts
 
 # Neovim Lua unit tests; no plugins load.
 test-nvim:

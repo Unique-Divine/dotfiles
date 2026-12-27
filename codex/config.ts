@@ -24,8 +24,8 @@ export const dotfileConfig = {
   },
   mcp_servers: {
     "codex-footer": {
-      command: "python3",
-      args: ["-u", resolve(import.meta.dir, "statusline.py")],
+      command: process.execPath,
+      args: [resolve(import.meta.dir, "statusline.ts")],
     },
   },
   tui: {
