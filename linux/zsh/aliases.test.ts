@@ -242,7 +242,7 @@ test.skipIf(!zsh)(
       for (const file of [
         "aliases.sh",
         "quick.sh",
-        "ssh-agent.zsh",
+        "../bash/ssh-agent.sh",
       ]) {
         await symlink(join(import.meta.dir, file), join(checkoutZsh, file))
       }

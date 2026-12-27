@@ -2,9 +2,11 @@
 # Claude Code status line, styled after the lualine setup in nvim/init.lua.
 #
 # Reads the session JSON that Claude Code passes on stdin and prints one line:
-#   <mode> <path> <branch>
-# The vim mode uses the same Japanese labels as lualine (普通 = NORMAL,
-# 入れる = INSERT) on onedark colors. The path shortens $HOME to "~". The git
+#   <mode> <path> <branch> <context>
+# The context segment is the percent of the context window in use: cyan, then
+# yellow from 50% and red from 72%. The vim mode uses the same Japanese labels
+# as lualine (普通 = NORMAL, 入れる = INSERT) on onedark colors. The path
+# shortens $HOME to "~". The git
 # branch is omitted outside a repository.
 #
 # Usage: echo '{"workspace":{"current_dir":"/tmp"}}' | bash statusline.sh
@@ -55,6 +57,16 @@ if [ -n "$cwd" ]; then
   if [ -n "$branch" ]; then
     out+=$(printf '  \033[38;2;198;120;221m\xee\x82\xa0 %s\033[0m' "$branch")
   fi
+fi
+
+# Context window use, from the brain glyph (nf-md-brain, U+F09D1). The field
+# is null early in a session. Percent is of the model's full window.
+ctx=$(jq -r '.context_window.used_percentage // empty | round' <<<"$input")
+if [ -n "$ctx" ]; then
+  color=36 # cyan
+  [ "$ctx" -ge 50 ] && color=33 # yellow
+  [ "$ctx" -ge 72 ] && color=31 # red
+  out+=$(printf '  \033[%sm\xf3\xb0\xa7\x91 %s%%\033[0m' "$color" "$ctx")
 fi
 
 printf '%s' "$out"

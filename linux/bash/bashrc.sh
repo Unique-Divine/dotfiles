@@ -12,22 +12,62 @@ if [[ -n "${DOTFILES:-}" ]]; then
   . "$DOTFILES/linux/bash/interactive-env.sh"
 fi
 
-_dotfiles_blesh="${XDG_DATA_HOME:-$HOME/.local/share}/blesh"
+if [[ -r "$DOTFILES/linux/bash/ssh-agent.sh" ]]; then
+  . "$DOTFILES/linux/bash/ssh-agent.sh"
+  ssh_auto_setup || :
+fi
+
+# Keep the newest copy of each command. Shells only append to the history file.
+# Needs ble.sh, which stores one command per line. Plain Bash can write a
+# multi-line command as raw lines that must stay together.
+_dotfiles_dedupe_history() {
+  local inode size tmp old lock state="${XDG_STATE_HOME:-$HOME/.local/state}/dotfiles"
+  [[ -s ${HISTFILE:-} ]] || return 0
+  # One cleanup at a time, or the second could replace what the first recovers.
+  mkdir -p "$state" && exec {lock}>"$state/history-dedupe.lock" || return
+  flock "$lock"
+  exec {old}<"$HISTFILE"
+  read -r inode size < <(stat -Lc '%i %s' "/dev/fd/$old")
+  if tmp=$(mktemp "$HISTFILE.XXXXXX") &&
+    head -c "$size" "$HISTFILE" | LC_ALL=C awk '{ line[NR] = $0; last[$0] = NR }
+      END { for (i = 1; i <= NR; i++) if (last[line[i]] == i) print line[i] }' \
+      >"$tmp" && [[ -s $tmp ]] && (( $(stat -c %s "$tmp") < size )) &&
+    [[ $(stat -c %i "$HISTFILE") == "$inode" ]] && command mv -f "$tmp" "$HISTFILE"; then
+    # Another pane may have been appending to the old file during the swap.
+    sleep 0.1
+    tail -c "+$((size + 1))" "/dev/fd/$old" >>"$HISTFILE"
+  else
+    command rm -f "$tmp"
+  fi
+  exec {old}<&- {lock}>&-
+}
+
+histedit() {
+  [[ -z ${BLE_VERSION:-} ]] || _dotfiles_dedupe_history
+  ${EDITOR:-vi} "$HISTFILE"
+}
+
+_dotfiles_blesh="${XDG_DATA_HOME:-$HOME/.local/share}/dotfiles/blesh"
+if [[ ! -r "$_dotfiles_blesh/ble.sh" ]]; then
+  _dotfiles_blesh="${XDG_DATA_HOME:-$HOME/.local/share}/blesh"
+fi
 if [[ -z ${BLE_VERSION:-} && -t 0 && -t 1 && -t 2 && ${TERM:-dumb} != dumb &&
   -r "$_dotfiles_blesh/ble.sh" ]] && command -v starship >/dev/null; then
+  # Once a day: open panes skip by line count, so a shorter file can hide a few
+  # new commands from them. Run before ble.sh reads the file.
+  _dotfiles_history_stamp="${XDG_STATE_HOME:-$HOME/.local/state}/dotfiles/history-dedupe"
+  if [[ $(date -r "$_dotfiles_history_stamp" +%F 2>/dev/null) != $(date +%F) ]] &&
+    mkdir -p "${_dotfiles_history_stamp%/*}" && : >"$_dotfiles_history_stamp"; then
+    _dotfiles_dedupe_history
+  fi
+  unset _dotfiles_history_stamp
   source "$_dotfiles_blesh/ble.sh" --attach=none
 fi
 
-# don't put duplicate lines or lines starting with space in the history.
-# See bash(1) for more options
-HISTCONTROL=ignoreboth
-
-# append to the history file, don't overwrite it
-shopt -s histappend
-
-# for setting history length see HISTSIZE and HISTFILESIZE in bash(1)
-HISTSIZE=1000
-HISTFILESIZE=2000
+HISTCONTROL=ignoreboth:erasedups
+HISTSIZE=100000
+HISTFILESIZE=100000
+shopt -s histappend cmdhist
 
 # check the window size after each command and, if necessary,
 # update the values of LINES and COLUMNS.
@@ -91,7 +131,6 @@ if [ -x /usr/bin/dircolors ]; then
     #alias dir='dir --color=auto'
     #alias vdir='vdir --color=auto'
 
-    alias grep='grep --color=auto'
     alias fgrep='fgrep --color=auto'
     alias egrep='egrep --color=auto'
 fi
@@ -115,37 +154,6 @@ alias alert='notify-send --urgency=low -i "$([ $? = 0 ] && echo terminal || echo
 
 alias gst='git status'
 
-_dotfiles_trash_rm() {
-  if ! command -v trash >/dev/null; then
-    printf '%s\n' 'rm: trash is not installed. No files were removed.' >&2
-    return 127
-  fi
-  command trash -v "$@"
-}
-alias rm=_dotfiles_trash_rm
-
-# Keep SessionStart hooks associated with the Herdr pane that launches Codex.
-codex() {
-  local arg
-  for arg in "$@"; do
-    case "$arg" in
-      --no-daemon|--remote|--remote=*|agents)
-        FORCE_COLOR=1 command codex "$@"
-        return
-        ;;
-    esac
-  done
-  if [[ ${HERDR_ENV:-} == 1 ]]; then
-    FORCE_COLOR=1 command codex --no-daemon "$@"
-  else
-    FORCE_COLOR=1 command codex "$@"
-  fi
-}
-
-if [[ -r "$HOME/.bash_aliases" ]]; then
-  . "$HOME/.bash_aliases"
-fi
-
 # enable programmable completion features (you don't need to enable
 # this, if it's already enabled in /etc/bash.bashrc and /etc/profile
 # sources /etc/bash.bashrc).
@@ -163,6 +171,20 @@ if [[ -r "$_dotfiles_ud_completion" ]]; then
   . "$_dotfiles_ud_completion"
 fi
 unset _dotfiles_ud_completion
+
+_dotfiles_completions="${XDG_DATA_HOME:-$HOME/.local/share}/dotfiles/completions"
+if [[ -r "$_dotfiles_completions/bun" ]]; then
+  . "$_dotfiles_completions/bun"
+fi
+if command -v gocomplete >/dev/null; then
+  complete -o nospace -C gocomplete go
+elif [[ -r "$_dotfiles_completions/go" ]]; then
+  . "$_dotfiles_completions/go"
+fi
+unset _dotfiles_completions
+if [[ -r "$HOME/google-cloud-sdk/completion.bash.inc" ]]; then
+  . "$HOME/google-cloud-sdk/completion.bash.inc"
+fi
 
 set -o vi
 bind 'set bell-style none'
@@ -207,11 +229,46 @@ if [[ -n ${DOTFILES:-} && -r "$DOTFILES/linux/bash/zoxide.sh" ]]; then
 fi
 
 if [[ -n ${BLE_VERSION:-} ]]; then
+  bleopt history_share=1
   bleopt highlight_syntax= highlight_filename= highlight_variable=
   bleopt complete_auto_complete= edit_bell=
-  blehook/eval-after-load keymap_vi 'bleopt keymap_vi_mode_show='
+  _dotfiles_vi_keys() {
+    bleopt keymap_vi_mode_show=
+    # Like Zsh: Ctrl-C drops the line and returns to the newest history entry,
+    # and Enter runs a recalled multi-line command.
+    ble-bind -m vi_imap -f C-c discard-line
+    ble-bind -m vi_nmap -f C-c discard-line
+    ble-bind -m vi_imap -f C-m 'accept-line syntax'
+    ble-bind -m vi_imap -f RET 'accept-line syntax'
+  }
+  blehook/eval-after-load keymap_vi _dotfiles_vi_keys
   # Keep Enter submitting a command selected by the prefix-search keys.
   ble-bind -m nsearch -f RET nsearch/accept-line
   ble-bind -m nsearch -f C-m nsearch/accept-line
   ble-attach
+else
+  _dotfiles_share_history() {
+    local status=$?
+    history -a
+    history -n
+    return "$status"
+  }
+  if [[ " ${PROMPT_COMMAND[*]-} " != *" _dotfiles_share_history "* ]]; then
+    PROMPT_COMMAND+=(_dotfiles_share_history)
+  fi
+fi
+
+# Load aliases after vendor scripts so they cannot rewrite function bodies.
+if [[ -r "$DOTFILES/linux/zsh/aliases.sh" ]]; then
+  . "$DOTFILES/linux/zsh/aliases.sh"
+  if [[ ${BASH_ALIASES[ls]-} == eza ]]; then
+    alias ll='eza -al --classify=always'
+    alias l='eza --classify=always'
+  fi
+fi
+if [[ -r "$DOTFILES/linux/bash/navigation.sh" ]]; then
+  . "$DOTFILES/linux/bash/navigation.sh"
+fi
+if [[ -r "$HOME/.bash_aliases" ]]; then
+  . "$HOME/.bash_aliases"
 fi

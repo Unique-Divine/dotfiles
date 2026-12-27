@@ -13,7 +13,7 @@ source $DOTFILES/linux/bash/bashlib.sh
 
 # SSH keys: the first terminal after a reboot loads this machine's keys into
 # the shared agent; later terminals reuse them. Run `ssh_setup` to retry.
-source "$DOTFILES/linux/zsh/ssh-agent.zsh"
+source "$DOTFILES/linux/bash/ssh-agent.sh"
 ssh_auto_setup
 
 # Load NVM only when `nvm` is invoked. The flag is scoped to this shell session,
@@ -196,6 +196,8 @@ setopt HIST_SAVE_NO_DUPS
 setopt HIST_IGNORE_DUPS
 # HIST_FIND_NO_DUPS: Prevents dups display in historical search
 setopt HIST_FIND_NO_DUPS
+# HIST_IGNORE_SPACE: Do not save commands that start with a space
+setopt HIST_IGNORE_SPACE
 
 # Binds C-p and C-n to forward and backward history search.
 bindkey '^p' history-search-backward
