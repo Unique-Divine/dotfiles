@@ -18,34 +18,31 @@ if [[ -r "$DOTFILES/linux/bash/ssh-agent.sh" ]]; then
 fi
 
 # Keep the newest copy of each command. Shells only append to the history file.
+# Needs ble.sh, which stores one command per line. Plain Bash can write a
+# multi-line command as raw lines that must stay together.
 _dotfiles_dedupe_history() {
-  local before tmp
+  local inode size tmp old
   [[ -s ${HISTFILE:-} ]] || return 0
-  before=$(stat -c '%i %s %y' "$HISTFILE") || return
-  tmp=$(mktemp "$HISTFILE.XXXXXX") || return
-  if LC_ALL=C awk '{ line[NR] = $0; last[$0] = NR }
+  exec {old}<"$HISTFILE" || return
+  read -r inode size < <(stat -Lc '%i %s' "/dev/fd/$old")
+  if tmp=$(mktemp "$HISTFILE.XXXXXX") &&
+    head -c "$size" "$HISTFILE" | LC_ALL=C awk '{ line[NR] = $0; last[$0] = NR }
       END { for (i = 1; i <= NR; i++) if (last[line[i]] == i) print line[i] }' \
-      "$HISTFILE" >"$tmp" && ! cmp -s "$HISTFILE" "$tmp" &&
-    [[ $(stat -c '%i %s %y' "$HISTFILE") == "$before" ]]; then
-    command mv -f "$tmp" "$HISTFILE"
+      >"$tmp" && [[ -s $tmp ]] && (( $(stat -c %s "$tmp") < size )) &&
+    [[ $(stat -c %i "$HISTFILE") == "$inode" ]] && command mv -f "$tmp" "$HISTFILE"; then
+    # Another pane may have been appending to the old file during the swap.
+    sleep 0.1
+    tail -c "+$((size + 1))" "/dev/fd/$old" >>"$HISTFILE"
   else
     command rm -f "$tmp"
   fi
+  exec {old}<&-
 }
 
 histedit() {
-  _dotfiles_dedupe_history
+  [[ -z ${BLE_VERSION:-} ]] || _dotfiles_dedupe_history
   ${EDITOR:-vi} "$HISTFILE"
 }
-
-# Once a day: open panes skip by line count, so a shorter file can hide a few
-# new commands from them. Run before ble.sh or Bash reads the file.
-_dotfiles_history_stamp="${XDG_STATE_HOME:-$HOME/.local/state}/dotfiles/history-dedupe"
-if [[ $(date -r "$_dotfiles_history_stamp" +%F 2>/dev/null) != $(date +%F) ]] &&
-  mkdir -p "${_dotfiles_history_stamp%/*}" && : >"$_dotfiles_history_stamp"; then
-  _dotfiles_dedupe_history
-fi
-unset _dotfiles_history_stamp
 
 _dotfiles_blesh="${XDG_DATA_HOME:-$HOME/.local/share}/dotfiles/blesh"
 if [[ ! -r "$_dotfiles_blesh/ble.sh" ]]; then
@@ -53,6 +50,14 @@ if [[ ! -r "$_dotfiles_blesh/ble.sh" ]]; then
 fi
 if [[ -z ${BLE_VERSION:-} && -t 0 && -t 1 && -t 2 && ${TERM:-dumb} != dumb &&
   -r "$_dotfiles_blesh/ble.sh" ]] && command -v starship >/dev/null; then
+  # Once a day: open panes skip by line count, so a shorter file can hide a few
+  # new commands from them. Run before ble.sh reads the file.
+  _dotfiles_history_stamp="${XDG_STATE_HOME:-$HOME/.local/state}/dotfiles/history-dedupe"
+  if [[ $(date -r "$_dotfiles_history_stamp" +%F 2>/dev/null) != $(date +%F) ]] &&
+    mkdir -p "${_dotfiles_history_stamp%/*}" && : >"$_dotfiles_history_stamp"; then
+    _dotfiles_dedupe_history
+  fi
+  unset _dotfiles_history_stamp
   source "$_dotfiles_blesh/ble.sh" --attach=none
 fi
 
