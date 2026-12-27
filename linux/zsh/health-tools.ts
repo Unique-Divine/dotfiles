@@ -9,6 +9,7 @@ const probes: [string[], string][] = [
   [["bun", "--version"], "just bun-bootstrap"],
   [["just", "--version"], "just mise-install"],
   [["nvim", "--version"], "just mise-install"],
+  [["agy", "--version"], "just mise-install"],
   [["codex", "--version"], "just codex-install"],
   [["git", "--version"], systemRepair],
   [["curl", "--version"], "just i-bash"],

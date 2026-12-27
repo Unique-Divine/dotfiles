@@ -280,6 +280,7 @@ sync:
     runlog_event step name=clipboard-install msg=skipped
   fi
   runlog_step codex-config bun run codex/config.ts --run
+  runlog_step gemini-config bun run gemini/config.ts --run
   runlog_step grok-config bun run grok/config.ts --run
   runlog_step cursor-cli-config bun run cursor/cli-config.ts --run
   runlog_step mcp-sync just mcp-sync --run
@@ -723,6 +724,10 @@ claude TOOL *ARGS:
 # Run the portable Codex config CLI. For options, run `just codex`.
 codex *ARGS:
   bun run codex/config.ts {{ARGS}}
+
+# Manage Antigravity CLI settings, e.g. just gemini --check.
+gemini *ARGS:
+  bun run gemini/config.ts {{ARGS}}
 
 # Run the portable Grok config CLI. For options, run `just grok`.
 grok *ARGS:
