@@ -26,11 +26,13 @@ test: test-rust test-bun test-nvim
 test-rust:
   cargo test --workspace --locked
 
-# Run the Bun test suites.
+# Only the PR workflow supplies BUN_PR_FILES. Local runs cover the full suite.
 test-bun:
-  bun test \
-    --path-ignore-patterns "**/herdr/scripts/release-workflows.test.ts" \
-    --path-ignore-patterns "**/bun/sources/**"
+  bun ./ci-bun.ts --parallel=4
+
+# Reproduce ordering or shared-resource failures without workers.
+test-bun-serial:
+  BUN_PR_FILES= bun ./ci-bun.ts
 
 # Neovim Lua unit tests; no plugins load.
 test-nvim:

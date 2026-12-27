@@ -35,7 +35,12 @@ const cases: [string, string[], string[]][] = [
   ],
   ["Bun dependency", ["bun.lock"], ["bun", "validate"]],
   ["release scripts", ["herdr-release/publish.ts"], ["bun", "validate"]],
-  ["Claude config docs", ["claude/README.md"], ["bun"]],
+  ["client docs", ["claude/README.md", "codex/README.md", "mcp/README.md"], []],
+  ["Git prompt", ["bin/git_mf.prompt.md"], ["bun"]],
+  ["logging fixtures", ["runlog/fixtures/agent.jsonl"], ["bun"]],
+  ["extensionless command", ["tools/new-command"], ["bun"]],
+  ["unmapped script", ["tools/new.sh"], ["bun"]],
+  ["email fixtures", ["email/fixtures/gmail/example.json"], ["bun"]],
   ["ordinary docs", ["README.md", "AGENTS.md"], []],
   ["Herdr docs", ["herdr/docs/guide.md"], ["herdr_test"]],
   ["Herdr tests", ["herdr/tests/cli/panes.rs"], ["herdr_test"]],
@@ -541,6 +546,11 @@ test("standalone PR checks stay limited to Ghostty sources and the Codex footer"
     .filter((step: any) => step.uses === "dorny/paths-filter@v3")
   expect(detectors.length).toBe(1)
   expect(detectors[0].with.filters).toBe(".github/filters.yml")
+  expect(detectors[0].with["list-files"]).toBe("json")
+  expect(workflow.jobs.changes.outputs.bun_files).toContain("github.event_name == 'pull_request'")
+  expect(workflow.jobs.changes.outputs.bun_files).toContain("steps.paths.outputs.bun_files")
+  const bunStep = workflow.jobs.bun.steps.find((step: any) => step.run === "just test-bun")
+  expect(bunStep.env.BUN_PR_FILES).toBe("${{ needs.changes.outputs.bun_files }}")
   expect(detectors[0].with.base).toContain("github.event.before")
   expect(workflow.jobs.result.if).toBe("always()")
   expect(workflow.jobs.result.needs.toSorted()).toEqual(

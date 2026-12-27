@@ -79,6 +79,30 @@ matching paths. Changing the workflow itself selects every component.
 selected jobs. `CI result` requires every selected job to pass on the current
 PR head. A cancellation on an older head reports the superseding commit.
 
+### Bun test selection
+
+`just test-bun` runs the full suite with four workers. Files run in separate
+workers and tests inside each file keep their usual order. Use
+`just test-bun-serial` to debug ordering or resource contention. Both commands
+skip the root `zsh` symlink and run the files under `linux/zsh` once.
+
+On pull requests the existing path filter passes Bun inputs as JSON to
+[the selector](ci-bun.ts). It combines the matching groups and always runs
+ungrouped tests. For example, a Codex config edit also exercises MCP clients,
+Herdr settings and Windows sync. Git helper edits include logging and Jiyuu.
+The Bun job summary lists the groups selected. To replay a selection locally:
+
+```sh
+BUN_PR_FILES='["codex/config.ts","mcp/servers.ts"]' just test-bun
+```
+
+New tests inside a group follow its paths. Add dependencies to the group
+when it starts reading another area. Update [the filters](.github/filters.yml)
+for new input types and [routing cases](ci-routing.test.ts) alongside them.
+Shared or unmatched Bun inputs, filter edits, missing path data and PRs with
+100 or more Bun inputs fall back to the full suite whenever Bun is selected.
+The full suite also runs on Bun-relevant pushes to `main`.
+
 Manual `full` runs check all components. The weekly suite verifies macOS and Windows.
 Only `herdr-ud/*` tag pushes in this repository run the publish job.
 See [Herdr release verification](herdr-release/README.md#verify-a-release-candidate-before-merge)

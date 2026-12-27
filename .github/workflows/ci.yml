@@ -26,6 +26,10 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       bun: ${{ steps.decision.outputs.bun }}
+      # Only small PRs may narrow the suite. Avoid large environment values.
+      bun_files: >-
+        ${{ github.event_name == 'pull_request' && steps.paths.outputs.routing != 'true'
+            && steps.paths.outputs.bun_count < 100 && steps.paths.outputs.bun_files || '[]' }}
       nvim: ${{ steps.decision.outputs.nvim }}
       rust: ${{ steps.decision.outputs.rust }}
       herdr_runner: ${{ steps.runner.outputs.profile }}
@@ -55,6 +59,7 @@ jobs:
         if: github.event_name != 'workflow_dispatch' && github.event_name != 'schedule' && !startsWith(github.ref, 'refs/tags/herdr-ud/')
         with:
           filters: .github/filters.yml
+          list-files: json
           # PRs use the PR API; branch pushes compare with the previous commit.
           base: ${{ github.event_name == 'push' && github.event.before || github.event.repository.default_branch }}
       - name: Select Herdr PR runner
@@ -187,6 +192,8 @@ jobs:
       - run: just typecheck
       - run: just bun-policy
       - run: just test-bun
+        env:
+          BUN_PR_FILES: ${{ needs.changes.outputs.bun_files }}
       - run: python3 -m unittest mise/prune_mori_test.py
   nvim:
     name: Neovim tooling
