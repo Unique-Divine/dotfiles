@@ -195,6 +195,15 @@ jobs:
         env:
           BUN_PR_FILES: ${{ needs.changes.outputs.bun_files }}
       - run: python3 -m unittest mise/prune_mori_test.py
+      - uses: astral-sh/setup-uv@v10
+        with:
+          enable-cache: false
+      - name: Check Codex footer
+        run: |
+          uvx ruff check codex/statusline{,_test}.py
+          uvx ruff format --check codex/statusline{,_test}.py
+          uvx ty check codex/statusline.py
+          uvx pytest -q codex/statusline_test.py
   nvim:
     name: Neovim tooling
     needs: changes
