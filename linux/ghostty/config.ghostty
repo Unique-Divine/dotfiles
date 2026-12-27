@@ -1,5 +1,6 @@
 font-family = GeistMono Nerd Font Mono
 font-size = 10
+faint-opacity = 0.65
 foreground = #cccccc
 background = #1e1e1e
 cursor-color = #808080
