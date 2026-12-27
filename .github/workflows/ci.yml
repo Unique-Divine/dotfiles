@@ -180,9 +180,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: taiki-e/install-action@just
-      - uses: oven-sh/setup-bun@v2
-        with:
-          bun-version-file: .bun-version
+      - uses: ./.github/actions/setup-bun
       - name: Install shell dependencies
         run: just i-bash-ci
       - run: bun install --frozen-lockfile
@@ -329,9 +327,7 @@ jobs:
           persist-credentials: false
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
       - uses: taiki-e/install-action@just
-      - uses: oven-sh/setup-bun@v2
-        with:
-          bun-version: "1.4.3"
+      - uses: ./.github/actions/setup-bun
       - run: bun install --frozen-lockfile
       - name: Require current libghostty-vt pin for publication
         if: needs.changes.outputs.publish == 'true'
@@ -364,9 +360,7 @@ jobs:
         with:
           persist-credentials: false
           ref: ${{ needs.validate.outputs.source_sha }}
-      - uses: oven-sh/setup-bun@v2
-        with:
-          bun-version: "1.4.3"
+      - uses: ./.github/actions/setup-bun
       - run: bun install --frozen-lockfile
       - uses: actions/download-artifact@v8
         with:
@@ -393,9 +387,7 @@ jobs:
         with:
           persist-credentials: false
           ref: ${{ needs.validate.outputs.source_sha }}
-      - uses: oven-sh/setup-bun@v2
-        with:
-          bun-version: "1.4.3"
+      - uses: ./.github/actions/setup-bun
       - run: bun install --frozen-lockfile
       - uses: actions/download-artifact@v8
         with:
