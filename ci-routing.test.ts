@@ -508,7 +508,7 @@ for (const [job, status, selected] of [
   })
 }
 
-test("standalone PR checks stay limited to Ghostty sources and the Codex footer", async () => {
+test("standalone PR checks stay limited to Ghostty sources and the agent status lines", async () => {
   const files = await Array.fromAsync(
     new Bun.Glob(".github/workflows/*.yml").scan("."),
   )
@@ -519,12 +519,12 @@ test("standalone PR checks stay limited to Ghostty sources and the Codex footer"
   )
   const prWorkflows = workflows.filter((file) => file.on.pull_request !== undefined)
   expect(prWorkflows.map((file) => file.name).toSorted()).toEqual([
+    "Agent status lines",
     "CI",
-    "Codex footer",
     "libghostty-vt",
   ])
-  const footer = prWorkflows.find((file) => file.name === "Codex footer")
-  const paths = ["codex/statusline*.py", ".github/workflows/codex-footer.yml"]
+  const footer = prWorkflows.find((file) => file.name === "Agent status lines")
+  const paths = ["{claude,codex}/statusline*.py", ".github/workflows/codex-footer.yml"]
   expect(footer.on.pull_request.paths).toEqual(paths)
   expect(footer.on.push).toEqual({ branches: ["main"], paths })
   const dependency = prWorkflows.find((file) => file.name === "libghostty-vt")

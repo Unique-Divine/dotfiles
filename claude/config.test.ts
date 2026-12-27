@@ -187,9 +187,9 @@ describe("claude settings", () => {
   test("points the status line at this checkout's script", () => {
     expect(dotfileSettings.statusLine).toEqual({
       type: "command",
-      command: `bash ${statusLinePath}`,
+      command: `python3 ${statusLinePath}`,
     })
-    expect(statusLinePath).toBe(join(import.meta.dir, "statusline.sh"))
+    expect(statusLinePath).toBe(join(import.meta.dir, "statusline.py"))
   })
 
   test("adds owned keys to an empty runtime file", () => {
@@ -393,100 +393,5 @@ describe("claude settings", () => {
       expect(await Bun.file(settingsPath).text()).toBe(before)
       expect(await Bun.file(statePath).text()).toBe("{broken")
     })
-  })
-})
-
-/** Run the status line script with session JSON on stdin; strip colors. */
-const renderStatusLine = async (
-  session: object,
-  homeDir: string,
-): Promise<string> => {
-  const proc = Bun.spawn(["bash", statusLinePath], {
-    env: { ...process.env, HOME: homeDir },
-    stdin: new TextEncoder().encode(JSON.stringify(session)),
-    stdout: "pipe",
-  })
-  const out = await new Response(proc.stdout).text()
-  expect(await proc.exited).toBe(0)
-  return out.replace(/\x1b\[[0-9;]*m/g, "")
-}
-
-describe("claude status line", () => {
-  test("shows the lualine mode label, ~ path, and git branch", async () => {
-    const homeDir = await mkdtemp(join(tmpdir(), "claude-statusline-"))
-    const repo = join(homeDir, "code", "repo")
-
-    try {
-      await mkdir(repo, { recursive: true })
-      const git = (...args: string[]) =>
-        Bun.spawnSync(["git", "-C", repo, ...args], {
-          env: {
-            ...process.env,
-            GIT_AUTHOR_NAME: "t",
-            GIT_AUTHOR_EMAIL: "t@t",
-            GIT_COMMITTER_NAME: "t",
-            GIT_COMMITTER_EMAIL: "t@t",
-          },
-        })
-      git("init", "-q", "-b", "ud/sync")
-      git("commit", "-q", "--allow-empty", "-m", "init")
-
-      const workspace = { current_dir: repo }
-      expect(
-        await renderStatusLine({ workspace, vim: { mode: "INSERT" } }, homeDir),
-      ).toBe(" 入れる  ~/code/repo  \u{e0a0} ud/sync")
-      expect(
-        await renderStatusLine({ workspace, vim: { mode: "NORMAL" } }, homeDir),
-      ).toBe(" 普通  ~/code/repo  \u{e0a0} ud/sync")
-      expect(
-        await renderStatusLine(
-          { workspace: { current_dir: homeDir } },
-          homeDir,
-        ),
-      ).toBe("~")
-    } finally {
-      await rm(homeDir, { recursive: true, force: true })
-    }
-  })
-
-  test("orders path, model, context, and branch", async () => {
-    const repo = await mkdtemp(join(tmpdir(), "claude-statusline-"))
-
-    try {
-      Bun.spawnSync(["git", "init", "-q", "-b", "ud/sync", repo])
-      expect(
-        await renderStatusLine(
-          {
-            workspace: { current_dir: repo },
-            model: { display_name: "Opus 5.6" },
-            effort: { level: "medium" },
-            context_window: { used_percentage: 22 },
-          },
-          repo,
-        ),
-      ).toBe("~  \u{f06a9} Opus 5.6 (m)  \u{f09d1} 22%  \u{e0a0} ud/sync")
-    } finally {
-      await rm(repo, { recursive: true, force: true })
-    }
-  })
-
-  test.each([
-    ["minimal", " (min)"],
-    ["low", " (l)"],
-    ["medium", " (m)"],
-    ["high", " (h)"],
-    ["xhigh", " (xh)"],
-    ["max", " (max)"],
-    ["ultra", " (ult)"],
-    ["persistent", " (per)"],
-    [undefined, ""],
-  ])("labels effort %s as '%s'", async (level, label) => {
-    const session = {
-      model: { display_name: "Opus 5.6" },
-      ...(level && { effort: { level } }),
-    }
-    expect((await renderStatusLine(session, tmpdir())).trim()).toBe(
-      `\u{f06a9} Opus 5.6${label}`,
-    )
   })
 })
