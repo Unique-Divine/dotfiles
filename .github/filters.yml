@@ -1,6 +1,9 @@
 # Positive patterns only: paths-filter combines patterns with OR.
 bun:
-  - '**/*.{ts,tsx,js,mjs,cjs}'
+  - '**/*.{ts,tsx,js,mjs,cjs,mts,cts,jsx}'
+  # Herdr's native scripts already have their own checks.
+  - '*.{sh,bash,zsh,py,pl}'
+  - '!(herdr)/**/*.{sh,bash,zsh,py,pl}'
   - 'package.json'
   - 'bun.lock'
   - '.github/mise/**'
@@ -9,16 +12,14 @@ bun:
   - 'bunfig.toml'
   - 'bun/global/**'
   - '.nvmrc'
-  - 'linux/{bash,zsh}/**'
-  - 'bin/**'
-  - 'mise/*.py'
-  - 'codex/**'
-  - 'cursor/**'
-  - 'claude/**'
-  - 'grok/**'
-  - 'windows/sharex/**'
-  - 'justfile'
-  - 'herdr-release/**'
+  # Skip prose, but include the prompt read by git_mf.
+  - 'bin/git_mf.prompt.md'
+  - '{bin,linux/bash,linux/zsh,linux/omarchy/bin,windows/sharex}/**/!(*.md)'
+  - '{codex,cursor,claude,grok,mcp,herdr-cfg,herdr-release}/**/!(*.md)'
+  - '{runlog,mori,email}/**/!(*.md)'
+  # Catch new extensionless commands, including the root justfile.
+  - '+([^.])'
+  - '!(herdr)/**/+([^.])'
   - '.github/workflows/ci.yml'
 rust:
   - 'Cargo.{toml,lock}'

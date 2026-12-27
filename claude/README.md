@@ -43,13 +43,17 @@ claude.ai session link. Sync also removes the deprecated
 Object `dotfileSettings` also sets `statusLine` to run script
 `statusline.sh` from this checkout. The script mirrors the lualine setup in
 `nvim/init.lua`. It shows the vim mode as 普通 (NORMAL) or 入れる (INSERT) on
-onedark colors, the working directory with `$HOME` shortened to `~`, and the
-git branch. The entry holds an absolute path, so run `just sync` after moving
-the checkout. See the
+onedark colors, then the working directory with `$HOME` shortened to `~`, the
+model, the percent of the context window in use, and the git branch. The
+model segment is orange to mark Claude, and has the same robot icon and short
+effort label as the Codex footer, such as `(m)` for medium. The entry holds an
+absolute path, so run `just sync` after moving the checkout. See the
 [status line docs](https://code.claude.com/docs/en/statusline.md).
 
 ```bash
-echo '{"workspace":{"current_dir":"'"$PWD"'"},"vim":{"mode":"INSERT"}}' \
+echo '{"workspace":{"current_dir":"'"$PWD"'"},"vim":{"mode":"INSERT"},
+  "model":{"display_name":"Opus 5.6"},"effort":{"level":"medium"},
+  "context_window":{"used_percentage":22}}' \
   | bash claude/statusline.sh
 ```
 

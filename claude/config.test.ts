@@ -448,4 +448,45 @@ describe("claude status line", () => {
       await rm(homeDir, { recursive: true, force: true })
     }
   })
+
+  test("orders path, model, context, and branch", async () => {
+    const repo = await mkdtemp(join(tmpdir(), "claude-statusline-"))
+
+    try {
+      Bun.spawnSync(["git", "init", "-q", "-b", "ud/sync", repo])
+      expect(
+        await renderStatusLine(
+          {
+            workspace: { current_dir: repo },
+            model: { display_name: "Opus 5.6" },
+            effort: { level: "medium" },
+            context_window: { used_percentage: 22 },
+          },
+          repo,
+        ),
+      ).toBe("~  \u{f06a9} Opus 5.6 (m)  \u{f09d1} 22%  \u{e0a0} ud/sync")
+    } finally {
+      await rm(repo, { recursive: true, force: true })
+    }
+  })
+
+  test.each([
+    ["minimal", " (min)"],
+    ["low", " (l)"],
+    ["medium", " (m)"],
+    ["high", " (h)"],
+    ["xhigh", " (xh)"],
+    ["max", " (max)"],
+    ["ultra", " (ult)"],
+    ["persistent", " (per)"],
+    [undefined, ""],
+  ])("labels effort %s as '%s'", async (level, label) => {
+    const session = {
+      model: { display_name: "Opus 5.6" },
+      ...(level && { effort: { level } }),
+    }
+    expect((await renderStatusLine(session, tmpdir())).trim()).toBe(
+      `\u{f06a9} Opus 5.6${label}`,
+    )
+  })
 })
