@@ -196,6 +196,8 @@ setopt HIST_SAVE_NO_DUPS
 setopt HIST_IGNORE_DUPS
 # HIST_FIND_NO_DUPS: Prevents dups display in historical search
 setopt HIST_FIND_NO_DUPS
+# HIST_IGNORE_SPACE: Do not save commands that start with a space
+setopt HIST_IGNORE_SPACE
 
 # Binds C-p and C-n to forward and backward history search.
 bindkey '^p' history-search-backward
