@@ -21,9 +21,12 @@ fi
 # Needs ble.sh, which stores one command per line. Plain Bash can write a
 # multi-line command as raw lines that must stay together.
 _dotfiles_dedupe_history() {
-  local inode size tmp old
+  local inode size tmp old lock state="${XDG_STATE_HOME:-$HOME/.local/state}/dotfiles"
   [[ -s ${HISTFILE:-} ]] || return 0
-  exec {old}<"$HISTFILE" || return
+  # One cleanup at a time, or the second could replace what the first recovers.
+  mkdir -p "$state" && exec {lock}>"$state/history-dedupe.lock" || return
+  flock "$lock"
+  exec {old}<"$HISTFILE"
   read -r inode size < <(stat -Lc '%i %s' "/dev/fd/$old")
   if tmp=$(mktemp "$HISTFILE.XXXXXX") &&
     head -c "$size" "$HISTFILE" | LC_ALL=C awk '{ line[NR] = $0; last[$0] = NR }
@@ -36,7 +39,7 @@ _dotfiles_dedupe_history() {
   else
     command rm -f "$tmp"
   fi
-  exec {old}<&-
+  exec {old}<&- {lock}>&-
 }
 
 histedit() {
