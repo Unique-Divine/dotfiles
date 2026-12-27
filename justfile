@@ -26,21 +26,13 @@ test: test-rust test-bun test-nvim
 test-rust:
   cargo test --workspace --locked
 
-# Run test files in four isolated workers, keeping tests within a file sequential.
+# Only the PR workflow supplies BUN_PR_FILES. Local runs cover the full suite.
 test-bun:
-  just _bun-tests --parallel=4
+  bun ./ci-bun.ts --parallel=4
 
 # Reproduce ordering or shared-resource failures without workers.
 test-bun-serial:
-  just _bun-tests
-
-# The zsh symlink aliases linux/zsh. Workers otherwise run both copies.
-[private]
-_bun-tests *args:
-  bun test {{args}} \
-    --path-ignore-patterns "zsh/**" \
-    --path-ignore-patterns "**/herdr/scripts/release-workflows.test.ts" \
-    --path-ignore-patterns "**/bun/sources/**"
+  BUN_PR_FILES= bun ./ci-bun.ts
 
 # Neovim Lua unit tests; no plugins load.
 test-nvim:
