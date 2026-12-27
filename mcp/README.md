@@ -6,6 +6,10 @@ MCP-only command below. Existing definitions stay in place, even when they
 differ. Codex stores definitions needed by generated launchers, but does not
 win configuration disagreements during default sync.
 
+The [Codex footer](../codex/README.md#custom-footer) is local to Codex.
+`just sync` registers it before MCP sync, which skips `codex-footer` when
+exporting to Claude and Cursor.
+
 ```bash
 just mcp-sync --dry-run       # preview
 just mcp-sync --run           # union, without other machine setup
