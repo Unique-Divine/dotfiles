@@ -59,3 +59,20 @@ bun run codex/config.ts --check
 # Apply portable defaults
 bun run codex/config.ts --run
 ```
+
+## Custom Footer
+
+From the dotfiles checkout, register the local provider once per machine.
+
+```sh
+codex mcp add codex-footer -- python3 -u "$PWD/codex/statusline.py"
+```
+
+Start a new conversation and select **Dotfiles footer** in `/statusline`.
+Choose the default provider there to restore the built-in items. The shared
+MCP exporter skips `codex-footer` for Claude and Cursor.
+
+The footer reads the displayed thread's directory, model, reasoning effort
+and context usage. It shows 0% before the first token report, yellow at 50%
+and red at 72%. Git runs in that directory with a short timeout. Codex
+continues to draw the Vim indicator below the footer.
