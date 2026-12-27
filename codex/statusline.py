@@ -14,8 +14,8 @@ EFFORT_LABELS = {
     "high": "h",
     "xhigh": "xh",
     "max": "max",
-    "ultra": "u",
-    "persistent": "p",
+    "ultra": "ult",
+    "persistent": "per",
 }
 URI = "ui://codex-footer/footer"
 TOOL = {
@@ -61,7 +61,7 @@ def render(state):
     effort = model.get("reasoning_level")
     if effort:
         name += f" ({EFFORT_LABELS.get(effort, effort)})"
-    add(name, "status-model")
+    add(f"󰚩 {name}", "status-model")
     if cwd and (branch := git_branch(cwd)):
         add(f" {branch}", "status-branch")
     context = thread.get("usage", {}).get("context", {})
