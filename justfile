@@ -239,6 +239,7 @@ sync:
     ! is_wsl >/dev/null; then
     runlog_step omarchy-clock bash "$DOTFILES/linux/omarchy/sync-clock.sh"
     runlog_step omarchy-input bash "$DOTFILES/linux/omarchy/sync-input.sh"
+    runlog_step omarchy-superwhisper bash "$DOTFILES/linux/omarchy/sync-superwhisper.sh"
     runlog_step omarchy-tmux \
       "$DOTFILES/linux/omarchy/bin/omarchy-refresh-config" tmux/tmux.conf
   fi
