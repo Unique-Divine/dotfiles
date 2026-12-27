@@ -188,15 +188,6 @@ jobs:
       - run: just bun-policy
       - run: just test-bun
       - run: python3 -m unittest mise/prune_mori_test.py
-      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
-        with:
-          enable-cache: false
-      - name: Check Codex footer
-        run: |
-          uvx ruff check codex/statusline{,_test}.py
-          uvx ruff format --check codex/statusline{,_test}.py
-          uvx ty check codex/statusline.py
-          uvx pytest -q codex/statusline_test.py
   nvim:
     name: Neovim tooling
     needs: changes

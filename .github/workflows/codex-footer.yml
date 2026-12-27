@@ -1,0 +1,34 @@
+name: Codex footer
+on:
+  pull_request:
+    paths:
+      - 'codex/statusline*.py'
+      - '.github/workflows/codex-footer.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'codex/statusline*.py'
+      - '.github/workflows/codex-footer.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: codex-footer-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  footer:
+    name: Footer Python checks
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: false
+      - name: Check Codex footer
+        run: |
+          uvx ruff check codex/statusline{,_test}.py
+          uvx ruff format --check codex/statusline{,_test}.py
+          uvx ty check codex/statusline.py
+          uvx pytest -q codex/statusline_test.py
