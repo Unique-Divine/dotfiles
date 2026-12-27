@@ -30,11 +30,11 @@ function footer(cwd: string, context: Record<string, number>, effort = "medium")
 test("footer abbreviates effort and preserves unfamiliar levels", () => {
   for (const [level, label] of Object.entries({
     none: "none", minimal: "min", low: "l", medium: "m", high: "h",
-    xhigh: "xh", max: "max", ultra: "u", persistent: "p", future: "future",
+    xhigh: "xh", max: "max", ultra: "ult", persistent: "per", future: "future",
   })) {
-    expect(footer("", {}, level)[0].children).toEqual([`GPT-6.3 Astra (${label})`])
+    expect(footer("", {}, level)[0].children).toEqual([`󰚩 GPT-6.3 Astra (${label})`])
   }
-  expect(footer("", {}, "")[0].children).toEqual(["GPT-6.3 Astra"])
+  expect(footer("", {}, "")[0].children).toEqual(["󰚩 GPT-6.3 Astra"])
 })
 
 test("footer follows the displayed workspace and context", async () => {
@@ -47,7 +47,7 @@ test("footer follows the displayed workspace and context", async () => {
   try {
     const initial = footer(cwd, {})
     expect(initial).toHaveLength(3)
-    expect(initial[1].children).toEqual(["GPT-6.3 Astra (m)"])
+    expect(initial[1].children).toEqual(["󰚩 GPT-6.3 Astra (m)"])
     expect(initial[2].children).toEqual(["󰧑 0%"])
     expect(initial[2].props.color).toBe("cyan")
     git("init", "-b", "test")
