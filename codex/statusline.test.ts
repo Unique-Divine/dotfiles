@@ -23,7 +23,8 @@ function footer(cwd: string, context: Record<string, number>) {
   })
   const reply = JSON.parse(proc.stdout.toString())
   const row = JSON.parse(reply.result.contents[0].text)
-  return row.children.map((part: { children: unknown[] }) => part.children.at(-1))
+  expect(row.props.gap).toBe(2)
+  return row.children
 }
 
 test("footer follows the displayed workspace and context", async () => {
