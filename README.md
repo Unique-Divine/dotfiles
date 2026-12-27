@@ -84,10 +84,11 @@ PR head. A cancellation on an older head reports the superseding commit.
 
 ### AI CLI status lines
 
-Claude Code and Codex use [the same segment builder](aicli/statusline.ts).
+Claude Code, Codex and [Antigravity CLI](gemini/README.md) use
+[the same segment builder](aicli/statusline.ts).
 Each client passes the directory, model, effort and context percentage to
-`segments` and renders the returned text in order. Claude adds its Vim badge.
-Run `just test-statusline` for these three suites or `just test-bun` for all
+`segments` and renders the returned text in order. Claude and AGY add Vim badges.
+Run `just test-statusline` for these four suites or `just test-bun` for all
 Bun tests. Run `just sync` after upgrading from the Python scripts or moving
 Bun or the checkout, then reopen the clients.
 

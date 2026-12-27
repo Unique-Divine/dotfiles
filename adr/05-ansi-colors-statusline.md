@@ -112,6 +112,12 @@ The Vim badge uses reverse video, which swaps the text and background colors.
 The label takes the terminal's own background color, so it suits light and dark
 themes without a second color setting.
 
+## Antigravity CLI
+
+[AGY](../gemini/README.md) shares Claude’s ANSI renderer and Japanese Vim
+badge. The model uses ANSI yellow (33) so the three clients remain distinct.
+The earlier mockup and contrast measurements cover Claude and Codex only.
+
 ## Why Claude's Model Is Orange
 
 Orange identifies Claude at a glance, and cyan identifies Codex. Both lines use
@@ -209,7 +215,7 @@ just test-statusline
 
 ## Scope and Related Files
 
-This record covers the Claude Code and Codex status lines. The Grok status line
+This record covers Claude Code, Codex and Antigravity CLI. The Grok status line
 in `grok/statusline.sh` still uses exact onedark shades. Claude Code draws the
 line below the status line itself, with colors from its own theme file.
 
