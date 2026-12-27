@@ -3,10 +3,10 @@ import { mkdtemp, rm } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 
-function footer(cwd: string, context: Record<string, number>) {
+function footer(cwd: string, context: Record<string, number>, effort = "medium") {
   const thread = {
     workspace: { cwd },
-    model: { display_name: "GPT-6.3 Astra", reasoning_level: "medium" },
+    model: { display_name: "GPT-6.3 Astra", reasoning_level: effort },
     usage: { context },
   }
   const request = {
@@ -27,6 +27,16 @@ function footer(cwd: string, context: Record<string, number>) {
   return row.children
 }
 
+test("footer abbreviates effort and preserves unfamiliar levels", () => {
+  for (const [level, label] of Object.entries({
+    none: "none", minimal: "min", low: "l", medium: "m", high: "h",
+    xhigh: "xh", max: "max", ultra: "u", persistent: "p", future: "future",
+  })) {
+    expect(footer("", {}, level)[0].children).toEqual([`GPT-6.3 Astra (${label})`])
+  }
+  expect(footer("", {}, "")[0].children).toEqual(["GPT-6.3 Astra"])
+})
+
 test("footer follows the displayed workspace and context", async () => {
   const cwd = await mkdtemp(join(tmpdir(), "codex-footer-"))
   const git = (...args: string[]) => {
@@ -37,7 +47,7 @@ test("footer follows the displayed workspace and context", async () => {
   try {
     const initial = footer(cwd, {})
     expect(initial).toHaveLength(3)
-    expect(initial[1].children).toEqual(["GPT-6.3 Astra medium"])
+    expect(initial[1].children).toEqual(["GPT-6.3 Astra (m)"])
     expect(initial[2].children).toEqual(["󰧑 0%"])
     expect(initial[2].props.color).toBe("cyan")
     git("init", "-b", "test")
