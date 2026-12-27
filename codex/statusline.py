@@ -1,10 +1,12 @@
 """A Codex statusline provider using newline-delimited MCP over stdio."""
 
+from __future__ import annotations
+
 import json
 import os
 import subprocess
 import sys
-
+from typing import Any
 
 EFFORT_LABELS = {
     "none": "none",
@@ -29,33 +31,41 @@ TOOL = {
 }
 
 
-def git_branch(cwd):
+def git_branch(cwd: str) -> str:
     for args in (["branch", "--show-current"], ["rev-parse", "--short", "HEAD"]):
         try:
             result = subprocess.run(
                 ["git", "--no-optional-locks", "-C", cwd, *args],
-                stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
-                timeout=0.25, text=True, errors="replace",
+                check=False,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.DEVNULL,
+                timeout=0.25,
+                text=True,
+                errors="replace",
             )
         except (OSError, subprocess.TimeoutExpired):
             return ""
-        if result.returncode or result.stdout.strip():
+        if result.returncode:
+            return ""
+        if result.stdout.strip():
             return result.stdout.strip()
     return ""
 
 
-def render(state):
+def render(state: dict[str, Any]) -> dict[str, Any]:
     thread = state.get("thread", {})
     cwd = thread.get("workspace", {}).get("cwd")
     model = thread.get("model", {})
     parts = []
 
-    def add(value, color):
+    def add(value: str, color: str) -> None:
         parts.append({"type": "text", "props": {"color": color}, "children": [value]})
 
     if cwd:
         home = os.path.expanduser("~")
-        path = "~" + cwd[len(home):] if cwd == home or cwd.startswith(home + "/") else cwd
+        path = (
+            "~" + cwd[len(home) :] if cwd == home or cwd.startswith(home + "/") else cwd
+        )
         add(path, "status-path")
     name = model.get("display_name") or model.get("id") or "Codex"
     effort = model.get("reasoning_level")
@@ -71,11 +81,14 @@ def render(state):
         used = 0
     if used is not None:
         percent = round(used)
-        add(f"󰧑 {percent}%", "red" if percent >= 72 else "yellow" if percent >= 50 else "cyan")
+        add(
+            f"󰧑 {percent}%",
+            "red" if percent >= 72 else "yellow" if percent >= 50 else "cyan",
+        )
     return {"type": "row", "props": {"gap": 2, "wrap": "wrap"}, "children": parts}
 
 
-def respond(method, params):
+def respond(method: str, params: dict[str, Any]) -> dict[str, Any]:
     if method == "initialize":
         return {
             "protocolVersion": "2025-06-18",
@@ -116,9 +129,9 @@ def respond(method, params):
     raise KeyError(method)
 
 
-def main():
+def main() -> None:
     for line in sys.stdin.buffer:
-        reply = {"jsonrpc": "2.0", "id": None}
+        reply: dict[str, Any] = {"jsonrpc": "2.0", "id": None}
         try:
             request = json.loads(line)
             if not isinstance(request, dict) or not isinstance(
