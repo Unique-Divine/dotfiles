@@ -299,7 +299,6 @@ pub(super) fn navigator_rows(
     };
     let filtering = navigator.filter.is_some() || !query.is_empty();
     let federated = endpoints.len() > 1;
-    let depth_offset = u8::from(federated);
     let mut rows = Vec::new();
 
     for endpoint in endpoints {
@@ -411,13 +410,31 @@ pub(super) fn navigator_rows(
                                 || text(&pane.pane_id))
                         {
                             children.push(ClientNavigatorRow {
-                                depth: 1 + depth_offset,
+                                depth: 1,
                                 label,
                                 meta: meta.to_owned(),
-                                detail: format!(
-                                    "{} / {} / {}",
-                                    workspace.label, tab_display_label, pane.pane_id
-                                ),
+                                detail: if navigator.agents_only {
+                                    format!(
+                                        "{} ({}) / tab={} / pane={}",
+                                        workspace.label,
+                                        endpoint.label,
+                                        tab_display_label,
+                                        pane.pane_id
+                                    )
+                                } else {
+                                    format!(
+                                        "{} / {} / {}",
+                                        workspace.label, tab_display_label, pane.pane_id
+                                    )
+                                },
+                                pr: navigator.prs.as_ref().and_then(|prs| {
+                                    let agent = agent?;
+                                    let summary = prs.get(&pane.pane_id)?;
+                                    (endpoint.endpoint_id.is_local()
+                                        && !stale
+                                        && summary.matches(agent))
+                                    .then_some(summary.counts)
+                                }),
                                 agent: agent_kind.map(str::to_owned),
                                 status: Some(status),
                                 stale,
@@ -440,10 +457,18 @@ pub(super) fn navigator_rows(
                                 && workspace_matches)))
                 {
                     endpoint_rows.push(ClientNavigatorRow {
-                        depth: depth_offset,
-                        label: workspace.label.clone(),
+                        depth: 0,
+                        label: if federated {
+                            format!(
+                                "{}={}, machine={}",
+                                workspace.workspace_id, workspace.label, endpoint.label
+                            )
+                        } else {
+                            format!("{}={}", workspace.workspace_id, workspace.label)
+                        },
                         meta: workspace.branch.clone().unwrap_or_default(),
                         detail: workspace.new_workspace_cwd.clone(),
+                        pr: None,
                         agent: None,
                         status: None,
                         stale,
@@ -461,12 +486,15 @@ pub(super) fn navigator_rows(
         if !endpoint_rows.is_empty()
             || (!navigator.agents_only && (!filtering || endpoint_query_matches))
         {
-            if federated {
+            // Workspace headings name their machine. A machine needs its own row
+            // only while it has no workspace to show.
+            if federated && endpoint_rows.is_empty() {
                 rows.push(ClientNavigatorRow {
                     depth: 0,
-                    label: endpoint.label.to_owned(),
+                    label: format!("machine={}", endpoint.label),
                     meta: String::new(),
                     detail: String::new(),
+                    pr: None,
                     agent: None,
                     status: None,
                     stale,

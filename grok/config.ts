@@ -58,7 +58,7 @@ export const grokDirectory = (env: NodeJS.ProcessEnv = process.env): string => {
   const override = env.GROK_HOME?.trim()
 
   if (!override) {
-    return resolve(home, ".grok")
+    return resolve(home, ".grok-yolo")
   }
 
   if (override === "~") {
@@ -276,7 +276,7 @@ export const createProgram = (): Command => {
   program
     .name("grok-config")
     .description(
-      "Write ~/.grok config and pager files, preserving local state.",
+      "Write ~/.grok-yolo config and pager files, preserving local state.",
     )
     .option("--run", "write the runtime files if they differ")
     .option("--dry-run", "print the diff without writing")

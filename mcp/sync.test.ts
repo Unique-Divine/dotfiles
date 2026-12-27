@@ -30,6 +30,68 @@ async function plan(raw: Inventory, from?: Platform) {
 }
 
 describe("MCP union", () => {
+  test("Mori sync cannot restore per-release folders from a stale client", async () => {
+    const root = "/home/test/.local/share/mise/installs/github-unique-divine-jiyuu"
+    const old = {
+      command: `${root}/0.15.1/mori`,
+      env: {
+        CBM_CACHE_DIR: "/home/test/.cache/mori-0151/cache",
+        CBM_RUNTIME_DIR: "/home/test/.cache/mori-0151/runtime",
+        KEEP: "yes",
+      },
+    }
+    const current = { command: `${root}/latest/mori`, env: { KEEP: "yes" } }
+    const name = "mori-graph"
+    const raw = {
+      codex: { [name]: current },
+      claude: { [name]: old },
+      cursor: {},
+    }
+    const result = await plan(raw)
+    expect(result.codex[name]).toEqual(current)
+    expect(result.targets.claude.update[0]?.entry).toEqual(current)
+    expect((await plan(raw, "claude")).codex[name]).toEqual(current)
+    expect((await plan({ ...raw, codex: {} })).codex[name]).toEqual(current)
+    const switched = {
+      codex: { [name]: old },
+      claude: { [name]: current },
+      cursor: {},
+    }
+    expect((await plan(switched)).codex[name]).toEqual(current)
+    expect((await plan(switched, "codex")).targets.claude.update).toEqual([])
+    const shim = { ...raw, claude: { [name]: { ...old, command: "mori" } } }
+    expect((await plan(shim, "claude")).codex[name]?.env).toEqual({ KEEP: "yes" })
+    const custom = { ...current, env: { CBM_CACHE_DIR: "/comparison" } }
+    expect((await plan({ ...raw, codex: { [name]: custom } })).codex[name])
+      .toEqual(custom)
+  })
+
+  const cache = "/home/test/.cache/mori-0151/cache"
+  const runtime = "/home/test/.cache/mori-0151/runtime"
+  for (const [label, options] of Object.entries({
+    alias: { env: { MORI_CACHE_DIR: "/cmp" } },
+    custom: { env: { CBM_CACHE_DIR: "/cmp" } },
+    home: { args: ["--home", "/cmp"] },
+    inline: { args: ["--home=/cmp"] },
+    partial: { env: { CBM_RUNTIME_DIR: runtime } },
+    mixed: { env: { CBM_CACHE_DIR: "/cmp", CBM_RUNTIME_DIR: runtime } },
+    mismatched: {
+      env: { CBM_CACHE_DIR: cache, CBM_RUNTIME_DIR: runtime.replace("0151", "0148") },
+    },
+  })) {
+    test(`preserves pinned Mori command and settings for ${label}`, async () => {
+      const entry = {
+        command: "/tools/github-unique-divine-jiyuu/0.15.1/mori",
+        ...options,
+      }
+      const raw = inventory()
+      raw.claude["mori-graph"] = entry
+      const result = await plan(raw)
+      expect(result.codex["mori-graph"]).toEqual(entry)
+      expect(result.targets.claude.update).toEqual([])
+    })
+  }
+
   test("combines disjoint sets across every platform and is idempotent", async () => {
     const raw = {
       codex: { a: url("a") },

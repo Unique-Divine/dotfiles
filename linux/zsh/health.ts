@@ -139,6 +139,9 @@ function main(): number {
   run(["bash", "claude/native.sh", "--check"])
   if (omarchy) {
     if (!wsl) run(["bash", "linux/omarchy/sync-input.sh", "--check"])
+    check(runHealthCommand(["cmp", "-s", "linux/omarchy/tmux.conf",
+      join(home, ".config/tmux/tmux.conf")]),
+      "Omarchy's tmux.conf overrides ~/.tmux.conf; run: just sync")
     check(runHealthCommand(["omarchy", "install", "ai", "cli", "--check", "codex"]),
       "Codex check failed; run: just codex-install")
   } else {
@@ -148,6 +151,9 @@ function main(): number {
   run(["bash", "codex/sandbox-health.sh"])
   run(["bun", "run", "codex/config.ts", "--check"])
   run(["bash", "cursor/native.sh", "--check"])
+  run(["bash", "grok/native.sh", "--check"])
+  run(["bun", "run", "grok/config.ts", "--check"])
+  run(["bun", "run", "grok/herdr.ts", "--check"])
   for (const script of ["cursor/cli-config.ts", "mcp/sync.ts"]) {
     run(["bun", "run", script, "--check"])
   }
@@ -165,7 +171,7 @@ function main(): number {
   run(["bun", "run", "herdr-cfg/integrations.ts", "--check"])
   if (Bun.which("herdr")) run(["bun", "run", "herdr-cfg/plugins.ts", "--check"])
   else check(false, "herdr is missing from PATH (repair: just herdr-install)")
-  check(!!Bun.which("herdr-tmux"), "herdr-tmux is not installed; run: just mise-install")
+  check(!!Bun.which("herdr-jiyuu"), "herdr-jiyuu is not installed; run: just mise-install")
   if (wsl) {
     check(accessible(join(home, ".local/bin/wsl-clipboard"), constants.X_OK),
       "wsl-clipboard is not installed; run: just clipboard-install")
@@ -179,7 +185,12 @@ function main(): number {
 
   const repo = bashHelper('dotfiles_repo_root "$1"', process.env.DOTFILES || cwd)
   if (repo === undefined) check(false, "could not resolve the Boku workspace root")
-  else run(["bun", "run", "skillsSync.ts", "--health"], { REPO: repo })
+  else {
+    run(["bun", "run", "skillsSync.ts", "--health"], { REPO: repo })
+    const boku = process.env.BOKU || join(repo, "boku")
+    const ssh = join(boku, "dotfiles-priv/ssh/health.ts")
+    if (accessible(ssh, constants.F_OK)) run(["bun", ssh, "--optional"])
+  }
   return healthy ? 0 : 1
 }
 

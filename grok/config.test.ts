@@ -179,7 +179,7 @@ describe("grok config", () => {
       const help = await runConfig(root)
       expect(help).toMatchObject({ exitCode: 0, stderr: "" })
       expect(help.stdout).toContain("Usage:")
-      expect(await Bun.file(join(root, ".grok/config.toml")).exists()).toBe(
+      expect(await Bun.file(join(root, ".grok-yolo/config.toml")).exists()).toBe(
         false,
       )
 
@@ -187,7 +187,7 @@ describe("grok config", () => {
       expect(check.exitCode).toBe(1)
       expect(check.stdout).toContain("Grok config differs")
       expect(check.stdout).toContain("Grok pager differs")
-      expect(await Bun.file(join(root, ".grok/config.toml")).exists()).toBe(
+      expect(await Bun.file(join(root, ".grok-yolo/config.toml")).exists()).toBe(
         false,
       )
 
@@ -206,7 +206,7 @@ describe("grok config", () => {
     const secret = `secret-${crypto.randomUUID()}`
 
     try {
-      const dir = join(root, ".grok")
+      const dir = join(root, ".grok-yolo")
       await mkdir(dir, { recursive: true })
       await writeFile(
         join(dir, "config.toml"),

@@ -208,6 +208,18 @@ pub enum DockerCommand {
 
 #[derive(Debug, Subcommand)]
 pub enum HealthCommand {
+    /// Check workstation SSH aliases with the private Boku configuration.
+    Ssh {
+        /// Test fresh, noninteractive connections.
+        #[arg(long, conflicts_with = "fix")]
+        live: bool,
+        /// Restore managed configuration, preserving local changes.
+        #[arg(long)]
+        fix: bool,
+        /// Print findings as a JSON array.
+        #[arg(long)]
+        json: bool,
+    },
     /// Diagnose gpg-agent and optionally restart it.
     Gpg {
         /// Restart gpg-agent and refresh its terminal binding.

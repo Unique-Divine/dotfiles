@@ -67,21 +67,13 @@ nvim/
 - **Git Integration:** Gitsigns for inline git blame and hunk navigation
 
 ### Themes
-Two themes are configured with easy toggling:
 
-**Light Mode** (default when `vim.o.background = "light"`):
-- [Catppuccin Latte](https://github.com/catppuccin/nvim) with transparent
-  background
+Press `Super + Ctrl + T` to choose an Omarchy theme. Neovim follows the
+desktop at startup and while open. For example, `omarchy theme set flexoki-light`
+selects Catppuccin Latte in Neovim. `omarchy theme set nord` selects OneDark Deep.
 
-**Dark Mode** (default when `vim.o.background = "dark"`):
-- [OneDark](https://github.com/navarasu/onedark.nvim) with custom colors
-- Toggle styles with `<leader>ts`
-- Styles: dark, darker, cool, deep, warm, warmer, light
-
-To switch themes, change line 58 in `init.lua`:
-```lua
-vim.o.background = "light"  -- or "dark"
-```
+Without Omarchy, Neovim defaults to dark. Edit the light and dark choices in
+[color_theme.lua](lua/core/color_theme.lua). Cycle OneDark styles with `<leader>ts`.
 
 ### Plugins
 
@@ -184,7 +176,7 @@ local lazyPlugins = {
 - **Vim options:** Edit `lua/core/vim.lua`
 - **LSP settings:** Edit `lua/core/lsp.lua`
 - **Keymaps:** Distributed across relevant config files
-- **Theme colors:** Edit theme config in `init.lua` (lines 184-245)
+- **Theme colors:** Edit the Catppuccin and OneDark settings in `init.lua`
 
 ### Editing Structured Secrets With pass
 

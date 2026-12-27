@@ -33,8 +33,8 @@ if [ "$1" = integration ] && [ "$2" = status ]; then
   exit 0
 fi
 if [ "$1" = integration ] && [ "$2" = install ] && [ "$3" = grok ]; then
-  if [ ! -d "$HOME/.grok" ]; then
-    echo "grok config directory not found at $HOME/.grok" >&2
+  if [ "$GROK_HOME" != "$HOME/.grok-yolo" ] || [ ! -d "$GROK_HOME" ]; then
+    echo "grok config directory not found at $HOME/.grok-yolo" >&2
     exit 1
   fi
   printf '%s\\n' "grok: current (v2) (/tmp/grok)" > "$HERDR_STATUS_FILE"

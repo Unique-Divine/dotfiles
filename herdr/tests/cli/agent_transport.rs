@@ -281,3 +281,41 @@ fn prompt_wait_is_sent_as_one_agent_request() {
     server.join().unwrap();
     cleanup_test_base(&base);
 }
+
+#[test]
+fn guarded_input_stops_after_ping_when_server_lacks_guard_support() {
+    for (action, input) in [("prompt", "hello"), ("send-keys", "enter")] {
+        let base = unique_test_dir();
+        fs::create_dir_all(&base).unwrap();
+        let socket = base.join("herdr.sock");
+        let listener = UnixListener::bind(&socket).unwrap();
+        let server = thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            drop(listener);
+            let mut line = String::new();
+            BufReader::new(&stream).read_line(&mut line).unwrap();
+            let ping: serde_json::Value = serde_json::from_str(&line).unwrap();
+            assert_eq!(ping["method"], "ping");
+            write_fake_pong(&mut stream, &ping, "old", CURRENT_PROTOCOL);
+        });
+        let mut args = vec![
+            "agent",
+            action,
+            "w1:p1",
+            input,
+            "--guard-terminal",
+            "term_1",
+            "--guard-chat",
+            "codex:trial",
+        ];
+        if action == "send-keys" {
+            args.extend(["--guard-revision", "2"]);
+        }
+        let output = run_cli(&socket, &args);
+        assert_eq!(output.status.code(), Some(1), "{output:?}");
+        let error: serde_json::Value = serde_json::from_slice(&output.stderr).unwrap();
+        assert_eq!(error["error"]["code"], "agent_prompt_guard_unsupported");
+        server.join().unwrap();
+        cleanup_test_base(&base);
+    }
+}

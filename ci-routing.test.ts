@@ -31,10 +31,10 @@ const cases: [string, string[], string[]][] = [
       "justfile",
       "windows/sharex/sharex.test.ts",
     ],
-    ["bun", "rust"],
+    ["bun", "validate"],
   ],
-  ["Bun dependency", ["bun.lock"], ["bun"]],
-  ["release scripts", ["herdr-release/publish.ts"], ["bun"]],
+  ["Bun dependency", ["bun.lock"], ["bun", "validate"]],
+  ["release scripts", ["herdr-release/publish.ts"], ["bun", "validate"]],
   ["Claude config docs", ["claude/README.md"], ["bun"]],
   ["ordinary docs", ["README.md", "AGENTS.md"], []],
   ["Herdr docs", ["herdr/docs/guide.md"], ["herdr_test"]],
@@ -50,6 +50,16 @@ const cases: [string, string[], string[]][] = [
     "embedded TS",
     ["herdr/src/integration/assets/herdr-agent-state.ts"],
     ["bun", "herdr_native", "herdr_test"],
+  ],
+  [
+    "Ghostty inputs",
+    ["herdr/scripts/ghostty_inputs.py"],
+    ["herdr_native", "herdr_test"],
+  ],
+  [
+    "Ghostty install",
+    ["herdr/scripts/install_libghostty_vt.py"],
+    ["herdr_native", "herdr_test"],
   ],
   ["native Cargo", ["herdr/Cargo.lock"], ["herdr_native", "herdr_test"]],
   ["native provenance", ["herdr/UPSTREAM.md"], ["herdr_native", "herdr_test"]],
@@ -68,7 +78,6 @@ const cases: [string, string[], string[]][] = [
     ["herdr/scripts/package_windows_conpty.ps1"],
     ["herdr_native", "herdr_test"],
   ],
-  ["Cross Hub worker", ["windows/wsl-cross-hub/worker.py"], ["cross_hub"]],
   [
     "Windows Known Folders",
     ["windows/known-folders/sync.ps1"],
@@ -84,32 +93,23 @@ const cases: [string, string[], string[]][] = [
     ["herdr/.cargo/config.toml"],
     ["herdr_native", "herdr_test"],
   ],
-  ["plugin source", ["herdr-tmux/src/main.rs"], ["herdr_tmux"]],
-  ["plugin metadata", ["herdr-tmux/herdr-plugin.toml"], ["herdr_tmux"]],
-  [
-    "plugin packaging workflow",
-    [".github/workflows/herdr-tmux-package.yml"],
-    ["bun", "herdr_tmux"],
-  ],
-  [
-    "plugin release workflow",
-    [".github/workflows/herdr-tmux-release.yml"],
-    ["bun", "herdr_tmux"],
-  ],
   [
     "native workflow",
     [".github/workflows/herdr-native-build.yml"],
-    ["herdr_native"],
-  ],
-  [
-    "Zig cache",
-    [".github/actions/herdr-zig-cache/action.yml"],
     ["herdr_native", "herdr_test"],
   ],
-  ["Rust shell helper", ["linux/bash/bashlib.sh", "linux/zsh/ud/shell.sh"], ["bun", "rust"]],
+  [
+    "Herdr cache",
+    [".github/actions/herdr-cache/action.yml"],
+    ["herdr_native", "herdr_test"],
+  ],
+  ["Rust shell helper", ["linux/bash/bashlib.sh", "linux/zsh/ud/shell.sh"], ["bun", "rust", "nvim"]],
   ["legacy clipboard helper", ["bin/legacy-pbcopy"], ["bun", "rust"]],
-  ["root orchestrator", [".github/workflows/ci.yml"], Object.keys(filters)],
-  ["shared filters", [".github/filters.yml"], Object.keys(filters)],
+  ["root orchestrator", [".github/workflows/ci.yml"],
+    Object.keys(filters).filter((key) => key !== "routing")],
+  ["editor", ["nvim/lua/core/bun-lsp.lua"], ["nvim"]],
+  ["recipes", ["justfile"], ["bun"]],
+  ["shared filters", [".github/filters.yml"], ["routing"]],
 ]
 for (const [name, paths, domains] of cases) {
   test(`CI routes ${name}`, () => expect(affected(paths)).toEqual(domains))
@@ -134,19 +134,21 @@ const workflow = Bun.YAML.parse(
 const routing = workflow.jobs.changes.steps.find(
   (step: any) => step.id === "decision",
 )
-const gate = workflow.jobs.result.steps[0]
+const gate = workflow.jobs.result.steps.at(-1)
 
 // Execute the workflow's real shell scripts, including output and summary writes.
-async function runStep(script: string, env: Record<string, string>) {
+async function runStep(script: string, env: Record<string, string>, cwd = ".") {
   const dir = await mkdtemp(join(tmpdir(), "dotfiles-ci-"))
   try {
     const output = join(dir, "output")
     const summary = join(dir, "summary")
     const result = Bun.spawnSync(["bash", "-c", script], {
+      cwd,
       env: {
         ...process.env,
         ...env,
         GITHUB_OUTPUT: output,
+        GITHUB_ENV: join(dir, "env"),
         GITHUB_STEP_SUMMARY: summary,
       },
       stdout: "pipe",
@@ -156,6 +158,7 @@ async function runStep(script: string, env: Record<string, string>) {
       code: result.exitCode,
       stdout: result.stdout.toString(),
       stderr: result.stderr.toString(),
+      environment: await readFile(join(dir, "env"), "utf8").catch(() => ""),
       output: await readFile(output, "utf8").catch(() => ""),
       summary: await readFile(summary, "utf8").catch(() => ""),
     }
@@ -170,8 +173,10 @@ async function decide(
   domains: string[] = [],
   repository = "Unique-Divine/dotfiles",
   manualSuite = "",
+  temp = "",
 ) {
   const env: Record<string, string> = {
+    RUNNER_TEMP: temp,
     EVENT_NAME: event,
     REF: ref,
     REPOSITORY: repository,
@@ -195,17 +200,19 @@ const off = {
   platforms: "linux",
   prepare: "false",
   bun: "false",
+  nvim: "false",
   rust: "false",
   herdr_native: "false",
   herdr_test: "false",
-  herdr_tmux: "false",
   windows_verify: "false",
-  cross_hub: "false",
   validate: "false",
   publish: "false",
 }
 
 test("PRs and main pushes use component decisions and cross-dependencies", async () => {
+  expect(
+    await decide("pull_request", "refs/pull/65/merge", affected(["justfile"])),
+  ).toEqual({ ...off, bun: "true" })
   expect(
     await decide("pull_request", "refs/pull/65/merge", affected(["bun.lock"])),
   ).toEqual({ ...off, bun: "true", validate: "true" })
@@ -260,18 +267,58 @@ test("tag pushes run only the release pipeline and restrict publication to this 
   ).toMatchObject({ publish: "false" })
 })
 
+test("missing or misspelled routing rules fail before path detection", async () => {
+  const steps = workflow.jobs.changes.steps
+  const index = steps.findIndex((step: any) => step.id === "paths")
+  const guard = steps[index - 1]
+  expect(guard.id).toBe("verify-routing")
+  expect(guard.if).toBe(steps[index].if)
+  expect((await runStep(guard.run, {})).code).toBe(0)
+  const dir = await mkdtemp(join(tmpdir(), "dotfiles-filter-"))
+  try {
+    await mkdir(join(dir, ".github"))
+    for (const routing of [undefined, [".github/filter.yml"]]) {
+      await writeFile(join(dir, ".github/filters.yml"),
+        JSON.stringify({ ...filters, routing }))
+      const result = await runStep(guard.run, {}, dir)
+      expect(result.code).not.toBe(0)
+      expect(result.stderr).toContain("routing must match exactly")
+    }
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
+})
+
+test("filter edits select changed rules plus real path matches", async () => {
+  const temp = await mkdtemp(join(tmpdir(), "dotfiles-rules-"))
+  const run = (paths: string[] = []) =>
+    decide("pull_request", "refs/pull/109/merge",
+      affected([".github/filters.yml", ...paths]), undefined, "", temp)
+  try {
+    const base = join(temp, "base.yml")
+    await writeFile(base, JSON.stringify(filters))
+    expect(await run()).toEqual(off)
+    await writeFile(base, JSON.stringify({ ...filters, bun: ["bun.lock"] }))
+    expect(await run()).toEqual({ ...off, bun: "true" })
+    expect(await run(["herdr/src/main.rs"])).toEqual({
+      ...off, bun: "true", herdr_native: "true", herdr_test: "true", validate: "true",
+    })
+  } finally {
+    await rm(temp, { recursive: true, force: true })
+  }
+})
+
 test("shared CI inputs stay Linux-only on pull requests and main pushes", async () => {
   for (const [event, ref] of [
     ["pull_request", "refs/pull/335/merge"],
     ["push", "refs/heads/main"],
   ] as const) {
-    expect(await decide(event, ref, affected([".github/filters.yml"]))).toMatchObject({
+    expect(await decide(event, ref, affected([".github/workflows/ci.yml"]))).toMatchObject({
       platforms: "linux",
       herdr_native: "true",
-      herdr_tmux: "true",
-      cross_hub: "true",
       windows_verify: "false",
-          prepare: "false",
+      nvim: "true",
+      prepare: "false",
     })
   }
 })
@@ -280,9 +327,7 @@ test("scheduled and manual weekly runs select macOS and Windows without publishi
   const weekly = {
     ...off,
     platforms: "non-linux",
-    cross_hub: "true",
     herdr_native: "true",
-    herdr_tmux: "true",
     validate: "true",
     windows_verify: "true",
   }
@@ -294,7 +339,6 @@ test("scheduled and manual weekly runs select macOS and Windows without publishi
 
 for (const [file, linux, nonLinux] of [
   ["herdr-native-build.yml", 2, 3],
-  ["herdr-tmux-package.yml", 2, 2],
 ] as const) {
   test(`${file} builds the selected targets and releases retain the full set`, async () => {
     const reusable = Bun.YAML.parse(
@@ -303,13 +347,19 @@ for (const [file, linux, nonLinux] of [
     expect(reusable.on.workflow_call.inputs.platforms.default).toBe("all")
     expect(reusable.jobs.build.strategy.matrix).toContain("needs.targets.outputs.matrix")
     const select = reusable.jobs.targets.steps.find((step: any) => step.id === "select")
-    async function targets(platforms: string) {
-      const result = await runStep(select.run, { PLATFORMS: platforms })
+    async function targets(platforms: string, event = "push") {
+      const result = await runStep(select.run, {
+        PLATFORMS: platforms,
+        EVENT_NAME: event,
+      })
       expect(result.code).toBe(0)
       const matrix = JSON.parse(result.output.trim().slice("matrix=".length))
       return matrix.include.map((row: { target: string }) => row.target)
     }
     const routine = await targets("linux")
+    expect(await targets("linux", "pull_request")).toEqual(
+      file === "herdr-native-build.yml" ? ["x86_64-unknown-linux-musl"] : routine,
+    )
     expect(routine).toHaveLength(linux)
     expect(routine.every((target: string) => target.includes("-linux-"))).toBe(true)
     const weekly = await targets("non-linux")
@@ -319,23 +369,82 @@ for (const [file, linux, nonLinux] of [
   })
 }
 
-test("the legacy plugin branch selects only affected plugin checks", async () => {
-  expect(
-    await decide("push", "refs/heads/ud/herdr-tmux", Object.keys(filters)),
-  ).toEqual({ ...off, herdr_tmux: "true" })
-  expect(await decide("push", "refs/heads/ud/herdr-tmux", ["bun"])).toEqual(off)
+test("only same-repo PRs may use the verified Herdr profile", async () => {
+  const step = workflow.jobs.changes.steps.find((s: any) => s.id === "runner")
+  expect(step.if).toBe(
+    "github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository",
+  )
+  const profile = "namespace-profile-ud-4cpu-8gbram"
+  for (const value of ["", "namespace-profile-unknown", profile]) {
+    const result = await runStep(step.run, { PROFILE: value })
+    expect(result.code).toBe(0)
+    expect(result.output.trim()).toBe(value === profile ? `profile=${profile}` : "")
+  }
+})
+
+test("Herdr installs Zig only for a stale Ghostty pin", async () => {
+  const native = Bun.YAML.parse(
+    await Bun.file(".github/workflows/herdr-native-build.yml").text(),
+  ) as any
+  for (const job of [workflow.jobs["herdr-test"], native.jobs.build]) {
+    expect(
+      job.steps.some((s: any) => s.uses === "./.github/actions/herdr-cache"),
+    ).toBe(true)
+    expect(JSON.stringify(job)).not.toMatch(/setup-zig|LIBGHOSTTY_VT_(OPTIMIZE|SIMD)/)
+  }
+  const cache = Bun.YAML.parse(
+    await Bun.file(".github/actions/herdr-cache/action.yml").text(),
+  ) as any
+  const steps = cache.runs.steps
+  const check = steps.find((s: any) => s.id === "ghostty")
+  const mount = steps.find((s: any) => s.uses?.includes("nscloud-cache"))
+  expect(mount.with.path).toContain("~/.cache/herdr/libghostty-vt")
+  const prefetch = steps.find((s: any) => s.name === "Prefetch pinned libghostty-vt")
+  expect(prefetch.if).toBe("steps.ghostty.outputs.python != ''")
+  expect(prefetch.env.PYTHON_CMD).toBe("${{ steps.ghostty.outputs.python }}")
+  expect(prefetch.env.BUILD_TARGET).toBe("${{ inputs.target }}")
+  const target = "aarch64-unknown-linux-musl"
+  const timed = await runStep(prefetch.run, {
+    PYTHON_CMD: "echo",
+    BUILD_TARGET: target,
+  })
+  expect(timed.code).toBe(0)
+  expect(timed.stdout.trim()).toBe(
+    `herdr/scripts/install_libghostty_vt.py --target ${target}`,
+  )
+  expect(timed.stderr).toMatch(/libghostty-vt prefetch: [0-9.]+ seconds/)
+  const setup = steps.find((s: any) => s.uses?.includes("setup-zig"))
+  expect(setup.if).toBe("steps.ghostty.outputs.source == 'true'")
+  expect(setup.with.version).toBe("0.16.0")
+  for (const os of ["Linux", "macOS", "Windows"]) {
+    const command = os === "Windows" ? "python" : "python3"
+    for (const status of [0, 1, 2]) {
+      const result = await runStep(
+        `${command}() {
+          [[ "$*" == "herdr/scripts/ghostty_inputs.py --check-pin" ]] || return 99
+          return ${status}
+        }
+        ${check.run}`,
+        { RUNNER_OS: os },
+      )
+      expect(result.code, result.stderr).toBe(status === 2 ? 2 : 0)
+      expect(result.output.trim()).toBe(
+        [`python=${command}`, "source=true", ""][status]!,
+      )
+      expect(result.environment.trim()).toBe(
+        status === 1 ? "LIBGHOSTTY_VT_SOURCE=1" : "",
+      )
+    }
+  }
 })
 
 const selectors: Record<string, keyof typeof off> = {
   bun: "bun",
+  nvim: "nvim",
   "rust-test": "rust",
   clippy: "rust",
   "herdr-test": "herdr_test",
-  tmux: "herdr_tmux",
-  "tmux-release-build": "herdr_tmux",
   "windows-setup": "windows_verify",
-  "cross-hub-python": "cross_hub",
-  "cross-hub-desktop": "windows_verify",
   validate: "validate",
   build: "herdr_native",
   prepare: "prepare",
@@ -349,7 +458,7 @@ function results(selected: Record<string, string>) {
         job,
         {
           result:
-            job === "publish" || selected[component] === "true"
+            selected[component] === "true"
               ? "success"
               : "skipped",
         },
@@ -362,7 +471,6 @@ for (const selected of [
   off,
   { ...off, bun: "true", validate: "true" },
   { ...off, windows_verify: "true" },
-  { ...off, cross_hub: "true" },
   { ...Object.fromEntries(Object.keys(off).map((key) => [key, "true"])), platforms: "all" },
 ]) {
   test(`aggregate accepts successful selections ${JSON.stringify(selected)}`, async () => {
@@ -378,15 +486,12 @@ for (const [job, status, selected] of [
   ["changes", "failure", off],
   ["changes", "cancelled", off],
   ["bun", "failure", { ...off, bun: "true" }],
-  ["tmux-release-build", "failure", { ...off, herdr_tmux: "true" }],
-  ["tmux-release-build", "skipped", { ...off, herdr_tmux: "true" }],
   ["windows-setup", "failure", { ...off, windows_verify: "true" }],
-  ["cross-hub-python", "failure", { ...off, cross_hub: "true" }],
-  ["cross-hub-desktop", "skipped", { ...off, windows_verify: "true" }],
   ["windows-setup", "skipped", { ...off, windows_verify: "true" }],
   ["build", "cancelled", { ...off, herdr_native: "true" }],
   ["prepare", "skipped", { ...off, prepare: "true" }],
-  ["publish", "skipped", off],
+  ["nvim", "skipped", { ...off, nvim: "true" }],
+  ["publish", "skipped", { ...off, publish: "true" }],
   ["publish", "failure", { ...off, publish: "true" }],
 ] as const) {
   test(`aggregate rejects ${job} ${status}`, async () => {
@@ -398,7 +503,7 @@ for (const [job, status, selected] of [
   })
 }
 
-test("one event entry point owns path detection and the complete dependency graph", async () => {
+test("only Ghostty source verification runs separately from the PR graph", async () => {
   const files = await Array.fromAsync(
     new Bun.Glob(".github/workflows/*.yml").scan("."),
   )
@@ -407,10 +512,15 @@ test("one event entry point owns path detection and the complete dependency grap
       async (file) => Bun.YAML.parse(await Bun.file(file).text()) as any,
     ),
   )
-  expect(
-    workflows.filter((file) => file.on.pull_request !== undefined).length,
-  ).toBe(1)
-  expect(workflow.on.push.branches).toEqual(["main", "ud/herdr-tmux"])
+  const prWorkflows = workflows.filter((file) => file.on.pull_request !== undefined)
+  expect(prWorkflows.map((file) => file.name).toSorted()).toEqual(["CI", "libghostty-vt"])
+  const dependency = prWorkflows.find((file) => file.name === "libghostty-vt")
+  expect(dependency.on.schedule).toEqual([{ cron: "23 3 1 * *" }])
+  expect(dependency.on.pull_request.paths).toContain("herdr/vendor/libghostty-vt/**")
+  expect(dependency.on.pull_request.paths).toContain("herdr/crates/ghostty-vt/source.rs")
+  expect(dependency.on.pull_request.paths).not.toContain("herdr/**")
+  expect(dependency.jobs.publish.if).toContain("github.event_name == 'workflow_dispatch'")
+  expect(workflow.on.push.branches).toEqual(["main"])
   expect(workflow.on.push.tags).toEqual(["herdr-ud/*"])
   expect(workflow.on.schedule).toEqual([{ cron: "23 2 * * 0" }])
   expect(workflow.on.workflow_dispatch.inputs.suite.options).toEqual(["full", "weekly"])
@@ -436,7 +546,6 @@ test("one event entry point owns path detection and the complete dependency grap
       .toSorted(),
   )
   for (const [job, component] of Object.entries(selectors)) {
-    if (["prepare", "publish"].includes(job)) continue
     expect(workflow.jobs[job].if).toBe(
       `needs.changes.outputs.${component} == 'true'`,
     )
@@ -444,31 +553,6 @@ test("one event entry point owns path detection and the complete dependency grap
   expect(workflow.jobs.build.needs).toEqual(["changes", "validate"])
   expect(workflow.jobs.prepare.needs).toEqual(["changes", "validate", "build"])
   expect(workflow.jobs.prepare.if).toBe("needs.changes.outputs.prepare == 'true'")
-})
-
-test("tmux package and native Herdr artifacts stay separate in shared CI", async () => {
-  const packageFile = ".github/workflows/herdr-tmux-package.yml"
-  const releaseFile = ".github/workflows/herdr-tmux-release.yml"
-  const [packaging, release] = await Promise.all(
-    [packageFile, releaseFile].map(
-      async (file) => Bun.YAML.parse(await Bun.file(file).text()) as any,
-    ),
-  )
-  expect(workflow.jobs["tmux-release-build"].uses).toBe(`./${packageFile}`)
-  expect(release.jobs.package.uses).toBe(`./${packageFile}`)
-  expect(release.on.push.tags).toEqual(["herdr-tmux/v*"])
-  expect(packaging.permissions).toEqual({ contents: "read" })
-  expect(packaging.jobs.bundle.if).toBe("inputs.platforms == 'all'")
-  const nativeDownload = workflow.jobs.prepare.steps.find(
-    (step: any) => step.with?.pattern,
-  )
-  const nativeArtifact = picomatch(nativeDownload.with.pattern)
-  for (const job of [packaging.jobs.build, packaging.jobs.bundle]) {
-    const upload = job.steps.find((step: any) =>
-      step.uses?.startsWith("actions/upload-artifact@"),
-    )
-    expect(nativeArtifact(upload.with.name)).toBe(false)
-  }
 })
 
 test("macOS build setup installs only missing or mismatched pinned tools", async () => {
@@ -538,12 +622,19 @@ test("macOS build setup installs only missing or mismatched pinned tools", async
   }
 })
 
-test("non-release publication passes with only its internal no-op step", async () => {
-  const [noop, ...steps] = workflow.jobs.publish.steps
-  expect(noop.if).toBe("needs.changes.outputs.publish != 'true'")
-  expect(noop.uses).toBeUndefined()
-  expect((await runStep(noop.run, {})).code).toBe(0)
-  for (const step of steps) {
-    expect(step.if).toBe("needs.changes.outputs.publish == 'true'")
-  }
+test("only cancellation on a superseded PR head can pass", async () => {
+  const needs = results({ ...off, bun: "true" })
+  needs.bun!.result = "cancelled"
+  const run = (current: string) => runStep(gate.run, {
+    NEEDS: JSON.stringify(needs),
+    RUN_HEAD: "a".repeat(40),
+    CURRENT_HEAD: current,
+  })
+  expect((await run("a".repeat(40))).code).not.toBe(0)
+  expect((await run("")).code).not.toBe(0)
+  const superseded = await run("b".repeat(40))
+  expect(superseded.code).toBe(0)
+  expect(superseded.summary).toContain("Superseded")
+  needs.nvim!.result = "failure"
+  expect((await run("b".repeat(40))).code).not.toBe(0)
 })

@@ -67,26 +67,7 @@ vim.opt.rtp:prepend(lazypath)
 -- NOTE: Here is where you install your plugins.
 --  You can configure plugins using the `config` key.
 
-vim.cmd('highlight Comment guifg=#89b9e7')
---
---  You can also configure plugins after the setup call,
---    as they will be available in your neovim runtime.
-
--- Toggles theme between "light" | "dark" with `vim.o.background`.
--- Defaults to "dark" unless env var "NVIM_BG" says otherwise.
-do
-  local bg = vim.env.NVIM_BG or "dark"
-  ---@type table<string, boolean>
-  local bg_themes = {
-    light = true,
-    dark = true,
-  }
-  if not bg_themes[bg] then
-    bg = "dark"
-  end
-
-  vim.o.background = bg
-end
+vim.o.termguicolors = true
 
 ---@type LazySpec
 ---See [Lazy Plugin Spec](https://github.com/folke/lazy.nvim#-plugin-spec)
@@ -144,21 +125,7 @@ local lazyPlugins = {
     "catppuccin/nvim",
     name = "catppuccin",
     priority = 420,
-    config = function()
-      -- Early return if the background is not set to "light"
-      if vim.o.background ~= "light" then
-        return
-      end
-
-      vim.cmd.colorscheme "catppuccin"
-      -- colorscheme can be: catppuccin-latte, catppuccin-frappe, catpuccin-macchiato,
-      -- catpuccin-mocha
-      local theme = require("catppuccin")
-      theme.setup({
-        flavour = "latte", -- options: latte, frappe, macchiato, mocha
-        transparent_background = true,
-      })
-    end
+    opts = { flavour = "latte" },
   },
 
   --[[ THEME / DARK ]] --
@@ -212,15 +179,6 @@ local lazyPlugins = {
           -- ["@keyword"] = { fg = "$neo_blue" },
         },
       }
-
-      -- Early return if the background is not set to "dark"
-      -- The reason we call `require('onedark').setup` without loading when the
-      -- theme is light is because the "nvim-lualine/lualine.nvim" plugin depends
-      -- on "onedark" and shows a warning if it does not exist.
-      if vim.o.background ~= "dark" then
-        return
-      end
-      theme_onedark.load() -- officially load the theme
     end,
   },
 
@@ -242,7 +200,7 @@ local lazyPlugins = {
       require('lualine').setup({
         options = {
           icons_enabled = true,
-          theme = 'onedark', -- OR: 'onedark'
+          theme = 'auto',
           -- component_separators = '|',
           -- component_separators = { left = '', right = ''},
           section_separators = { left = '', right = '' },
@@ -373,7 +331,7 @@ end
 -- lua/lazy/init.lua). That happens with `nvim --noplugin` or :set noloadplugins.
 vim.o.loadplugins = true
 require('lazy').setup(lazyPlugins, lazyConfig)
-
+require("core.color_theme").setup()
 
 -- require('core/fmt-conform')
 

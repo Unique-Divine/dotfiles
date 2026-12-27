@@ -664,11 +664,15 @@ impl AppState {
     }
 
     pub fn close_selected_workspace(&mut self) {
+        let close_indices = self.workspace_close_indices(self.selected);
+        self.close_workspaces(close_indices);
+    }
+
+    pub(crate) fn close_workspaces(&mut self, close_indices: Vec<usize>) {
         if self.workspaces.is_empty() {
             return;
         }
         self.mark_session_dirty();
-        let close_indices = self.workspace_close_indices(self.selected);
 
         let mut terminal_ids = Vec::new();
         let mut pane_ids = Vec::new();
@@ -879,6 +883,20 @@ impl AppState {
     }
 
     pub(crate) fn workspace_close_indices(&self, ws_idx: usize) -> Vec<usize> {
+        let group = self.workspace_group_close_indices(ws_idx);
+        if group.iter().any(|index| {
+            *index != ws_idx
+                && self.workspaces[*index]
+                    .worktree_space()
+                    .is_some_and(|space| !space.is_linked_worktree)
+        }) {
+            vec![ws_idx]
+        } else {
+            group
+        }
+    }
+
+    pub(crate) fn workspace_group_close_indices(&self, ws_idx: usize) -> Vec<usize> {
         self.workspaces
             .get(ws_idx)
             .and_then(|ws| ws.worktree_space())
@@ -1630,6 +1648,22 @@ impl AppState {
                 let _ = cache_updates;
                 Vec::new()
             }
+            AppEvent::RestoredWorktreeSpaceChecked {
+                workspace_id,
+                expected,
+                valid,
+            } => {
+                if !valid {
+                    if let Some(workspace) = self.workspaces.iter_mut().find(|workspace| {
+                        workspace.id == workspace_id
+                            && workspace.worktree_space.as_ref() == Some(&expected)
+                    }) {
+                        workspace.worktree_space = None;
+                        self.session_dirty = true;
+                    }
+                }
+                Vec::new()
+            }
             AppEvent::WorktreeAddFinished(_) => Vec::new(),
             AppEvent::WorktreeRemoveFinished(_) => Vec::new(),
             AppEvent::WorktreeReadFinished(_) => Vec::new(),
@@ -1674,6 +1708,7 @@ impl AppState {
         ) = {
             let terminal = self.terminals.get_mut(&terminal_id)?;
             let previous_agent_name = terminal.agent_name.clone();
+            let had_session = terminal.persisted_agent_session.is_some();
             let had_completion = terminal.last_agent_completion_seq.is_some() || !previous_seen;
             let resume_revision = terminal.reported_resume_revision();
             let mutation = update(terminal);
@@ -1696,7 +1731,7 @@ impl AppState {
             let agent_name_changed = terminal.agent_name != previous_agent_name;
             let unchanged_change = (mutation.agent_released
                 || agent_name_changed
-                || (completion_reset && had_completion))
+                || (completion_reset && (had_session || had_completion)))
                 .then(|| terminal.unchanged_effective_state_change_at(now));
             (
                 mutation,
@@ -1718,7 +1753,9 @@ impl AppState {
         let change = mutation.effective_state_change.or(unchanged_change)?;
         let suppress_completion = force_suppress_completion
             || (change.state == AgentState::Idle && suppress_acquisition_completion);
-        if change.previous_state != change.state {
+        // A replacement session invalidates the previous chat's projected counts,
+        // even when both chats are idle.
+        if change.previous_state != change.state || mutation.session_ref_changed {
             self.next_agent_state_change_seq += 1;
             if let Some(terminal) = self.terminals.get_mut(&terminal_id) {
                 terminal.last_agent_state_change_seq = Some(self.next_agent_state_change_seq);
@@ -2563,6 +2600,46 @@ mod tests {
     }
 
     #[test]
+    fn restored_worktree_rejection_preserves_changed_and_missing_workspaces() {
+        let mut state = AppState::test_with_adversarial_identity_state();
+        let workspace_id = state.workspaces[0].id.clone();
+        let expected = crate::workspace::WorktreeSpaceMembership {
+            key: "saved-repo".into(),
+            label: "saved".into(),
+            repo_root: "/repo".into(),
+            checkout_path: "/checkout".into(),
+            is_linked_worktree: true,
+        };
+        let current = crate::workspace::WorktreeSpaceMembership {
+            key: "new-repo".into(),
+            ..expected.clone()
+        };
+        state.workspaces[0].worktree_space = Some(current.clone());
+        state.session_dirty = false;
+        state.assert_invariants_for_test();
+
+        for id in [workspace_id.clone(), "closed-workspace".into()] {
+            state.handle_app_event(AppEvent::RestoredWorktreeSpaceChecked {
+                workspace_id: id,
+                expected: expected.clone(),
+                valid: false,
+            });
+        }
+        assert_eq!(state.workspaces[0].worktree_space, Some(current.clone()));
+        assert!(!state.session_dirty);
+        state.assert_invariants_for_test();
+
+        state.handle_app_event(AppEvent::RestoredWorktreeSpaceChecked {
+            workspace_id,
+            expected: current,
+            valid: false,
+        });
+        assert!(state.workspaces[0].worktree_space.is_none());
+        assert!(state.session_dirty);
+        state.assert_invariants_for_test();
+    }
+
+    #[test]
     fn apply_workspace_git_statuses_ignores_stale_cwd() {
         let mut state = app_with_workspaces(&["one"]);
         let workspace_id = state.workspaces[0].id.clone();
@@ -3232,6 +3309,7 @@ mod tests {
         app.active = Some(0);
         app.toast_config.delay_seconds = 5;
         let pane_id = app.workspaces[1].tabs[0].root_pane;
+        let mut old_sequence = 0;
         for (seq, session, reason) in [(1, "old-session", "startup"), (2, "new-session", "clear")] {
             let updates = app.handle_app_event(AppEvent::AgentSessionReported {
                 pane_id,
@@ -3253,6 +3331,7 @@ mod tests {
                         observed_at: Instant::now(),
                     });
                 }
+                old_sequence = app.next_agent_state_change_seq;
                 assert!(!app.workspaces[1].panes[&pane_id].seen);
                 assert!(app.pending_agent_notifications.contains_key(&pane_id));
             } else {
@@ -3272,6 +3351,7 @@ mod tests {
                 .value,
             "new-session"
         );
+        assert!(terminal.last_agent_state_change_seq.unwrap() > old_sequence);
         assert!(terminal.last_agent_completion_seq.is_none());
         assert!(app.workspaces[1].panes[&pane_id].seen);
         assert!(!app.pending_agent_notifications.contains_key(&pane_id));

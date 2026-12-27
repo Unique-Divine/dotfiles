@@ -1,1 +1,2 @@
 {"src":"runlog/cli.ts","dst":".local/share/ud/plugins/ud-runs"}
+{"src":"bin/wsl-cross-hub","dst":".local/bin/wsl-cross-hub"}

@@ -6,7 +6,7 @@ import { grokDirectory } from "./config.ts"
 /**
  * Herdr's own installer owns the Grok session hook. It writes
  * `hooks/herdr.json` and `hooks/herdr-agent-state.sh` under `$GROK_HOME` or
- * `~/.grok`, and it does not edit other hook files.
+ * `~/.grok-yolo`, and it does not edit other hook files.
  */
 export const grokHookCurrent = (status: string): boolean =>
   status.split("\n").some((line) => /^grok:\s+current\b/.test(line))
@@ -34,7 +34,7 @@ const runHerdr = async (
   }
 
   const proc = Bun.spawn([herdr, ...args], {
-    env,
+    env: { ...env, GROK_HOME: grokDirectory(env) },
     stdout: "pipe",
     stderr: "pipe",
   })

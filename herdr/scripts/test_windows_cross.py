@@ -42,18 +42,20 @@ class WindowsCrossTests(unittest.TestCase):
                     with self.assertRaisesRegex(ValueError, "just setup-windows-cross"):
                         windows_cross.libc_path()
 
-    def test_missing_setup_does_not_run_build_or_download(self):
+    def test_lint_leaves_release_selection_to_cargo_without_sdk(self):
         with tempfile.TemporaryDirectory() as directory:
             with patch.object(windows_cross, "SDK_ROOT", Path(directory)), \
                     patch.dict(os.environ, {}, clear=True), \
                     patch.object(windows_cross.subprocess, "run") as run:
-                with self.assertRaisesRegex(ValueError, "just setup-windows-cross"):
-                    windows_cross.lint()
-                run.assert_not_called()
+                windows_cross.lint()
+                env = run.call_args.kwargs["env"]
+                self.assertNotIn(windows_cross.LIBC_ENV, env)
+                self.assertNotIn("LIBGHOSTTY_VT_SIMD", env)
+                self.assertEqual(env["HERDR_WINDOWS_CROSS_LIBC"], str(Path(directory) / "libc.txt"))
 
     def test_lint_passes_sdk_to_cargo_without_changing_parent_environment(self):
         with patch.object(windows_cross, "libc_path", return_value=Path("/sdk/libc.txt")), \
-                patch.dict(os.environ, {"KEEP_ME": "yes"}, clear=True), \
+                patch.dict(os.environ, {"KEEP_ME": "yes", windows_cross.LIBC_ENV: "custom"}, clear=True), \
                 patch.object(windows_cross.subprocess, "run") as run:
             windows_cross.lint()
             self.assertEqual(run.call_count, 2)
@@ -61,7 +63,7 @@ class WindowsCrossTests(unittest.TestCase):
             self.assertEqual(cargo.args[0][:2], ["cargo", "clippy"])
             self.assertEqual(cargo.kwargs["env"][windows_cross.LIBC_ENV], str(Path("/sdk/libc.txt")))
             self.assertEqual(cargo.kwargs["env"]["KEEP_ME"], "yes")
-            self.assertNotIn(windows_cross.LIBC_ENV, os.environ)
+            self.assertEqual(os.environ[windows_cross.LIBC_ENV], "custom")
 
     def test_license_acceptance_is_only_forwarded_when_explicit(self):
         with tempfile.TemporaryDirectory() as directory:

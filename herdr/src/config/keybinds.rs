@@ -364,6 +364,7 @@ pub struct Keybinds {
     pub workspace_picker: ActionKeybinds,
     pub goto: ActionKeybinds,
     pub goto_agents: ActionKeybinds,
+    pub display_panes: ActionKeybinds,
     pub detach: ActionKeybinds,
     pub reload_config: ActionKeybinds,
     pub open_notification_target: ActionKeybinds,
@@ -573,6 +574,7 @@ impl Config {
             workspace_picker: empty_action!(),
             goto: empty_action!(),
             goto_agents: empty_action!(),
+            display_panes: empty_action!(),
             detach: empty_action!(),
             reload_config: empty_action!(),
             open_notification_target: empty_action!(),
@@ -703,6 +705,7 @@ impl Config {
             apply_action!(keybinds.workspace_picker, workspace_picker, source);
             apply_action!(keybinds.goto, goto, source);
             apply_action!(keybinds.goto_agents, goto_agents, source);
+            apply_action!(keybinds.display_panes, display_panes, source);
             apply_action!(keybinds.detach, detach, source);
             apply_action!(keybinds.reload_config, reload_config, source);
             apply_action!(
@@ -1354,6 +1357,15 @@ fn parse_modifier_combo(s: &str) -> Option<KeyModifiers> {
 }
 
 pub(crate) fn parse_key_combo(s: &str) -> Option<KeyCombo> {
+    let s = s.trim();
+    // Labels are also used in endpoint profiles and command manifests. A literal
+    // plus is the key after the final separator, not an empty key token.
+    if s == "+" {
+        return Some((KeyCode::Char('+'), KeyModifiers::empty()));
+    }
+    if let Some(modifiers) = s.strip_suffix("++") {
+        return Some((KeyCode::Char('+'), parse_modifier_combo(modifiers)?));
+    }
     let parts: Vec<&str> = s.split('+').collect();
     let mut modifiers = KeyModifiers::empty();
     let mut key_str: Option<&str> = None;
@@ -1754,6 +1766,25 @@ next_tab = "prefix+n"
     }
 
     #[test]
+    fn display_panes_is_unbound_by_default_and_configurable() {
+        assert!(Config::default()
+            .keybinds()
+            .display_panes
+            .bindings
+            .is_empty());
+        let config: Config =
+            toml::from_str("[keys]\ndetach = \"prefix+d\"\ndisplay_panes = \"prefix+q\"\n")
+                .unwrap();
+        assert_eq!(
+            binding_triggers(&config.keybinds().display_panes),
+            vec![BindingTrigger::Prefix((
+                KeyCode::Char('q'),
+                KeyModifiers::empty()
+            ))]
+        );
+    }
+
+    #[test]
     fn agent_navigator_is_unbound_by_default_and_supports_profile_overrides() {
         assert!(Config::default().keybinds().goto_agents.bindings.is_empty());
         let config: Config = toml::from_str("[keys]\ngoto_agents = \"prefix+A\"\n").unwrap();
@@ -1938,6 +1969,73 @@ close_tab = "X"
     }
 
     #[test]
+    fn supported_key_labels_round_trip_through_the_combo_parser() {
+        let keys = [
+            "a",
+            "A",
+            "ğ",
+            "Ğ",
+            "space",
+            "enter",
+            "escape",
+            "tab",
+            "backspace",
+            "left",
+            "right",
+            "up",
+            "down",
+            "f1",
+            "f12",
+            "minus",
+            "comma",
+            "period",
+            "slash",
+            "backslash",
+            "quote",
+            "double_quote",
+            "semicolon",
+            "colon",
+            "percent",
+            "ampersand",
+            "backtick",
+            "plus",
+            "(",
+            ")",
+            "{",
+            "}",
+            "?",
+        ];
+        let modifiers = ["ctrl", "alt", "shift", "super", "hyper"];
+        for mask in 0..(1 << modifiers.len()) {
+            for key in keys {
+                let mut parts: Vec<_> = modifiers
+                    .iter()
+                    .enumerate()
+                    .filter_map(|(index, modifier)| (mask & (1 << index) != 0).then_some(*modifier))
+                    .collect();
+                parts.push(key);
+                let input = parts.join("+");
+                let combo = parse_key_combo(&input).expect("supported key combo");
+                let label = format_key_combo(combo);
+                assert_eq!(parse_key_combo(&label), Some(combo), "{input} -> {label}");
+            }
+        }
+    }
+
+    #[test]
+    fn literal_plus_does_not_accept_missing_or_extra_key_tokens() {
+        for invalid in ["", "ctrl+", "++", "ctrl+++", "ctrl++x", "x++", "unknown++"] {
+            assert_eq!(parse_key_combo(invalid), None, "{invalid}");
+        }
+        assert!(parse_binding_string("prefix+++").is_none());
+        assert_eq!(parse_key_combo(" + "), parse_key_combo("plus"));
+        assert_eq!(
+            parse_key_combo("ctrl + alt ++"),
+            parse_key_combo("ctrl+alt+plus")
+        );
+    }
+
+    #[test]
     fn shifted_punctuation_matches_enhanced_input() {
         let help = ActionKeybinds::prefix("?");
         assert!(help.matches_prefix_key(&TerminalKey::new(KeyCode::Char('?'), KeyModifiers::SHIFT)));
@@ -2058,6 +2156,43 @@ prefix = []
             .any(|diag| diag.contains("keys.prefix")));
         // A reload treats the empty list as invalid and keeps the current keybinds.
         assert!(config.live_keybinds_with_diagnostics().is_err());
+    }
+
+    #[test]
+    fn ctrl_keybind_matches_non_latin_layout_chord_with_base_key() {
+        let config: Config = toml::from_str(
+            r#"
+[keys]
+navigate_pane_down = "ctrl+w"
+"#,
+        )
+        .unwrap();
+        let keybinds = config.keybinds();
+
+        // Russian layout: "\u{0446}" on the physical `w` key, Ctrl held.
+        let key = crate::input::parse_terminal_key_sequence("\x1b[1094::119;5u").unwrap();
+        assert!(keybinds.navigate.pane_down.matches_direct_key(&key));
+        let without_base = crate::input::parse_terminal_key_sequence("\x1b[1094;5u").unwrap();
+        assert!(!keybinds
+            .navigate
+            .pane_down
+            .matches_direct_key(&without_base));
+    }
+
+    #[test]
+    fn latin_layout_ctrl_keybind_keeps_matching_layout_key() {
+        let config: Config = toml::from_str(
+            r#"
+[keys]
+navigate_pane_down = "ctrl+\u00f6"
+"#,
+        )
+        .unwrap();
+        let keybinds = config.keybinds();
+
+        // German layout: "\u{f6}" on the physical `;` key.
+        let key = crate::input::parse_terminal_key_sequence("\x1b[246::59;5u").unwrap();
+        assert!(keybinds.navigate.pane_down.matches_direct_key(&key));
     }
 
     #[test]

@@ -34,7 +34,8 @@ prompt starts; an untouched welcome screen has no conversation to restore.
 `just sync` installs the pinned fork release. Run `just herdr-install --check`
 from the dotfiles root to verify the installed binary against the release for
 this platform. Run `just herdr-install-source` to build the fork in the current
-checkout. Source builds require Zig 0.16.0. See
+checkout. Cargo uses [pinned Ghostty libraries](../herdr/GHOSTTY.md).
+See
 [Herdr Releases](../herdr-release/README.md) for versioned installs.
 
 ## Replace a running server
@@ -69,7 +70,7 @@ instead of silently skipping its integration. Install the missing CLI first.
 Grok is separate. After those three hooks, `just herdr-integrations` runs
 `herdr integration install grok` when `herdr integration status` does not
 report `grok: current`. Herdr writes `hooks/herdr.json` and
-`hooks/herdr-agent-state.sh` under `$GROK_HOME` or `~/.grok` and leaves every
+`hooks/herdr-agent-state.sh` under `$GROK_HOME` or `~/.grok-yolo` and leaves every
 other hook file alone. Resume uses `grok --resume <id>`.
 
 Run `just herdr-integrations` to repair hooks without running the full sync.
@@ -100,50 +101,81 @@ HERDR_CONFIG_PATH="$DOTFILES/herdr-cfg/config.toml" herdr config check
 herdr server reload-config
 ```
 
-The configuration key `keys.detach` uses `prefix+d`, matching tmux. Bindings
-`prefix+q` and `prefix+a` invoke the pane and agent picker actions in the
-`unique-divine.herdr-tmux` plugin.
+The configuration keys `keys.detach` and `keys.display_panes` use `prefix+d`
+and `prefix+q`, matching tmux. Binding `prefix+a` invokes the agent picker
+action in the `unique-divine.herdr-jiyuu` plugin.
+
+Pane numbers need a Herdr 0.9.14 client. A client that was already open before
+the upgrade keeps showing `config.toml has unknown keys` until you detach and
+attach again. The server does not need a restart: one older than 0.9.14 reports
+`display_panes` as an unknown key when it reloads the config, and the numbers
+still work.
 
 Press `:q` from the result list to close the agent picker (`prefix+a`),
 Go to Agent (`prefix+A`), or Go To (`prefix+g`). Press Tab to leave the
 search field. In the native pickers, Backspace on an already empty
 search also returns to the list. Go to Agent shows the exact CLI pane ID
-to the left of the harness.
+to the left of the harness. In both native pickers, `gg` selects the first
+pane and `G` selects the last row.
+
+Both native pickers head each workspace with its ID and name, such as
+`w1=human`. With saved machines, the heading also names the machine:
+`w1=human, machine=Local`. A machine with no workspace to show gets its own
+`machine=googlebox` row in Go To. Panes are indented once, because Herdr has
+no nesting below a workspace's tabs and their panes.
+
+### Light and Dark Themes
+
+Herdr uses its `terminal` theme, which draws with the terminal's own palette.
+Run `omarchy theme set <name>` and Omarchy updates Ghostty, so Herdr's sidebar,
+tabs, and menus change with it. No Herdr reload is needed.
+
+- Keep `theme.name = "terminal"`. A named theme such as `nord` fixes Herdr's
+  colors, so its menus stay dark in a light terminal.
+- Keep `theme.auto_switch = false`. It trusts the light or dark mode that the
+  terminal reports, and Ghostty 1.4.0+omarchy.2 reports light even under dark
+  themes. Herdr then draws light menus in a dark terminal.
+- Choosing a theme in Herdr's settings replaces `theme.name`. Set it back to
+  `terminal` to follow Omarchy again.
+
+To see what a terminal reports, run this directly in it, outside Herdr. A reply
+containing `997;1n` means dark and `997;2n` means light:
+
+```bash
+printf '\e[?996n'; IFS= read -rs -t 1 -d n reply; printf '%q\n' "${reply}n"
+```
 
 ## Install or Update the Plugin
 
 The dotfiles sync installs the release pinned in `mise/mise.lock` and
-registers its executable with Herdr. To refresh the plugin from the checkout
-without a full sync, run these recipes from the dotfiles root.
+registers its executable with Herdr. To refresh the plugin without a full sync, run these recipes from the dotfiles root.
 
 ```bash
 just mise-install
-just herdr-tmux-register
+just herdr-jiyuu-register
 ```
 
-See the [prebuilt release instructions](../herdr-tmux/README.md#prebuilt-release)
+See the [prebuilt release instructions](https://github.com/Unique-Divine/jiyuu/blob/main/herdr-jiyuu/README.md#prebuilt-release)
 for installation without a dotfiles checkout.
 
-Recipe `herdr-tmux-register` creates a fresh registration or refreshes an
-enabled registration whose commands already use the mise release. Source,
-Cargo, manually installed, GitHub, and disabled registrations need an
-explicit switch. To move an enabled local registration to mise, install
-the pinned release first. From a running Herdr session, check the binary
-version, unlink the existing registration, and register the release.
+Recipe `herdr-jiyuu-register` creates a fresh registration or refreshes an
+enabled registration whose commands already use the mise release. If an older
+version of this recipe registered `herdr-tmux`, it also reloads the key bindings
+and removes that registration. Source, Cargo, manually installed, GitHub, and disabled registrations
+need an explicit switch. To move an enabled local registration to mise, install
+the pinned release first, then run these commands from a running Herdr session.
 
 ```bash
-herdr_tmux_bin="$(mise which herdr-tmux --tool github:Unique-Divine/dotfiles)" &&
-  "$herdr_tmux_bin" --version &&
-  herdr plugin unlink unique-divine.herdr-tmux &&
-  just herdr-tmux-register
+herdr plugin unlink unique-divine.herdr-jiyuu
+just herdr-jiyuu-register
 ```
 
-To return to the local build, unlink the release registration and run the
-source build and link recipe from the dotfiles root.
+To use a local build, unlink the release registration and run the source build
+and link recipe from a jiyuu checkout.
 
 ```bash
-herdr plugin unlink unique-divine.herdr-tmux
-just --justfile herdr-tmux/justfile plugin-link
+herdr plugin unlink unique-divine.herdr-jiyuu
+just --justfile herdr-jiyuu/justfile plugin-link
 ```
 
 If the release registration fails after unlinking the source, run the source
@@ -155,17 +187,18 @@ The tmux layout bindings are available in Herdr too:
 
 - `prefix =` unzooms the active tab and stacks its panes evenly top-to-bottom.
 - `prefix _` unzooms the active tab and spreads its panes evenly left-to-right.
-- `prefix q` opens a popup that lists the active tab's panes in geometric
-  reading order. Press `0`–`9` without Enter to focus a pane.
+- `prefix q` draws a large number over each visible pane, in geometric reading
+  order. Press `0`–`9`, or the letter shown for later panes, to focus a pane.
+  Press `q` to close the numbers.
 - `prefix a` opens a popup that lists all live agents across the session.
   Each row shows the agent kind, colored state and icon, tab position, and
   terminal title. Workspace IDs appear when the list spans workspaces.
   Press `0` through `9` to focus one of the first ten matching idle, done, or
   blocked agents. Use arrows or `j`/`k` and Enter to focus any row.
 
-The layout commands preserve existing pane processes and scrollback. Both
-pickers support search with `/` and cancel with Escape from navigation mode.
-They validate the selected pane or agent before focusing it.
+The layout commands preserve existing pane processes and scrollback. The agent
+picker supports search with `/` and closes with `:q`. It validates the selected
+agent before focusing it.
 
 ## Tabs and Agent Navigation
 
@@ -200,7 +233,7 @@ from both the client and the endpoint.
 
 If `Ctrl-b a` appears to do nothing even from a standalone terminal, run these
 commands on the endpoint. The action list should include
-`unique-divine.herdr-tmux.focus-agent`. The numbered picker closes immediately
+`unique-divine.herdr-jiyuu.focus-agent`. The numbered picker closes immediately
 when the session has no agents. The native `Ctrl-b A` picker displays an empty
 list in the same session.
 
@@ -209,7 +242,7 @@ herdr --session googlebox plugin action list
 herdr --session googlebox agent list
 ```
 
-With the managed herdr-tmux 0.3.0 plugin registered on the endpoint,
+With the managed `herdr-jiyuu` plugin registered on the endpoint,
 `Ctrl-b t` opens the tab editor.
 [Tab Editor Verification](https://github.com/Unique-Divine/dotfiles/issues/226)
 

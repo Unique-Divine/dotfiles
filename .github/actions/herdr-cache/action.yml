@@ -1,0 +1,75 @@
+name: Cache Herdr dependencies
+description: Restore Cargo output and select the libghostty-vt build mode
+inputs:
+  profile:
+    description: Namespace profile, empty on GitHub runners
+    required: false
+    default: ''
+  rust-key:
+    description: Rust build cache key on GitHub runners
+    required: true
+  target:
+    description: Rust target triple
+    required: true
+runs:
+  using: composite
+  steps:
+    - uses: Swatinem/rust-cache@v2
+      if: inputs.profile == ''
+      with:
+        workspaces: herdr
+        key: ${{ inputs.rust-key }}
+    - name: Mount the Namespace cache volume
+      if: inputs.profile != ''
+      uses: namespacelabs/nscloud-cache-action@1124a6f3ce44e5cf84cc22111530961f4d2a15f9 # v1.7.0
+      with:
+        path: |
+          ~/.cargo/registry
+          ~/.cargo/git
+          ~/.cache/herdr/libghostty-vt
+          herdr/target
+    - name: Check libghostty-vt pin
+      id: ghostty
+      shell: bash
+      run: |
+        set -euo pipefail
+        python_cmd=python3
+        if [[ "$RUNNER_OS" == Windows ]]; then python_cmd=python; fi
+        if "$python_cmd" herdr/scripts/ghostty_inputs.py --check-pin; then
+          echo "python=$python_cmd" >> "$GITHUB_OUTPUT"
+        else
+          status=$?
+          if [[ "$status" != 1 ]]; then exit "$status"; fi
+          echo "LIBGHOSTTY_VT_SOURCE=1" >> "$GITHUB_ENV"
+          echo "source=true" >> "$GITHUB_OUTPUT"
+        fi
+    - name: Prefetch pinned libghostty-vt
+      if: steps.ghostty.outputs.python != ''
+      shell: bash
+      env:
+        PYTHON_CMD: ${{ steps.ghostty.outputs.python }}
+        BUILD_TARGET: ${{ inputs.target }}
+      run: |
+        set -euo pipefail
+        TIMEFORMAT='libghostty-vt prefetch: %3R seconds'
+        time "$PYTHON_CMD" herdr/scripts/install_libghostty_vt.py --target "$BUILD_TARGET"
+    - uses: vercel-labs/setup-zig@v1.0.2
+      if: steps.ghostty.outputs.source == 'true'
+      with:
+        version: 0.16.0
+    - name: Report restored build inputs
+      shell: bash
+      env:
+        PROVIDER: ${{ inputs.profile || 'GitHub' }}
+        BUILD_TARGET: ${{ inputs.target }}
+      run: |
+        set -euo pipefail
+        target="$GITHUB_WORKSPACE/herdr/target"
+        deps="$target/$BUILD_TARGET/release/deps"
+        if [[ "$BUILD_TARGET" == x86_64-unknown-linux-gnu ]]; then
+          deps="$target/debug/deps"
+        fi
+        cargo=absent
+        if [[ -d "$deps" ]]; then cargo=present; fi
+        echo "$PROVIDER ($BUILD_TARGET) | Cargo deps directory $cargo" \
+          | tee -a "$GITHUB_STEP_SUMMARY"

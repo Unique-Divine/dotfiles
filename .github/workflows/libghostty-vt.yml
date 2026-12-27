@@ -1,0 +1,192 @@
+name: libghostty-vt
+
+on:
+  pull_request:
+    paths: &inputs
+      - .github/workflows/libghostty-vt.yml
+      - herdr/vendor/libghostty-vt/**
+      - herdr/vendor/libghostty-vt.vendor.json
+      - herdr/vendor/libghostty-vt.patches.md
+      - herdr/vendor/patches/libghostty-vt/**
+      - herdr/crates/ghostty-vt/build.rs
+      - herdr/crates/ghostty-vt/source.rs
+      - herdr/scripts/ghostty_inputs.py
+      - herdr/scripts/*publish_ghostty.py
+      - herdr/scripts/test_vendor_libghostty_vt.py
+  push:
+    branches: [main]
+    paths: *inputs
+  schedule:
+    - cron: '23 3 1 * *'
+  workflow_dispatch:
+    inputs:
+      linux_only:
+        description: Run monthly Linux maintenance only
+        type: boolean
+        default: false
+      publish:
+        description: Publish a dependency release from main
+        type: boolean
+        default: false
+      version:
+        description: Dependency version
+        type: string
+        default: v1.3.2-ud.1
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  prepare:
+    runs-on: ubuntu-24.04
+    outputs:
+      matrix: ${{ steps.targets.outputs.matrix }}
+      fingerprint: ${{ steps.targets.outputs.fingerprint }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Check source patches and publisher
+        working-directory: herdr
+        run: |
+          python3 -m unittest scripts.test_vendor_libghostty_vt
+          python3 scripts/test_publish_ghostty.py
+      - id: targets
+        working-directory: herdr
+        env:
+          LINUX_ONLY: ${{ github.event_name == 'schedule' || inputs.linux_only }}
+          PUBLISH: ${{ inputs.publish }}
+        run: |
+          if [[ "$PUBLISH" == true && ("$GITHUB_REF" != refs/heads/main || "$LINUX_ONLY" == true) ]]; then
+            echo "Publication requires all seven targets on main" >&2
+            exit 1
+          fi
+          python3 scripts/publish_ghostty.py --matrix >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: prepare
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.prepare.outputs.matrix) }}
+    runs-on: >-
+      ${{ startsWith(matrix.target, 'x86_64-unknown-linux') &&
+          vars.HERDR_PR_RUNNER == 'namespace-profile-ud-4cpu-8gbram' &&
+          vars.HERDR_PR_RUNNER || matrix.runner }}
+    defaults:
+      run:
+        working-directory: herdr
+        shell: bash
+    env:
+      LIBGHOSTTY_VT_SOURCE: '1'
+      LIBGHOSTTY_VT_OPTIMIZE: ReleaseFast
+      LIBGHOSTTY_VT_SIMD: 'true'
+      TARGET: ${{ matrix.target }}
+      CARGO_TARGET_DIR: ${{ github.workspace }}/herdr/target
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: 1.96.1
+          targets: ${{ matrix.target }}
+      - uses: vercel-labs/setup-zig@v1.0.2
+        with:
+          version: 0.16.0
+      - if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake ninja-build musl-tools
+      - name: Install pinned macOS build tools
+        if: runner.os == 'macOS'
+        uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5
+        with:
+          version: '2026.11.5'
+          working_directory: ${{ runner.temp }}
+          install_args: aqua:Kitware/CMake@4.4.3 aqua:ninja-build/ninja@1.13.2
+          cache: false
+          export_path: false
+      - if: runner.os == 'macOS'
+        run: |
+          cmake="$(mise --cd "$RUNNER_TEMP" which cmake --tool aqua:Kitware/CMake@4.4.3)"
+          ninja="$(mise --cd "$RUNNER_TEMP" which ninja --tool aqua:ninja-build/ninja@1.13.2)"
+          test "$("$cmake" --version | awk 'NR == 1 {print $3}')" = 4.4.3
+          test "$("$ninja" --version)" = 1.13.2
+          dirname "$cmake" >> "$GITHUB_PATH"
+          dirname "$ninja" >> "$GITHUB_PATH"
+      - name: Test upstream VT on Linux
+        if: matrix.target == 'x86_64-unknown-linux-gnu'
+        working-directory: herdr/vendor/libghostty-vt
+        run: zig build test-lib-vt -j1 -Demit-lib-vt -Dversion-string="$(cat VERSION)"
+      - name: Test bindings and collect the source-built archive
+        env:
+          EXPECTED: ${{ needs.prepare.outputs.fingerprint }}
+        run: |
+          test "$(python scripts/ghostty_inputs.py | tr -d '\r')" = "$EXPECTED"
+          cargo test --locked -p ghostty-vt --target "$TARGET"
+          python scripts/publish_ghostty.py --collect "$TARGET"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: vt-${{ matrix.target }}
+          path: herdr/assets-out/
+          if-no-files-found: error
+
+  verify:
+    if: github.event_name != 'schedule' && !inputs.linux_only
+    needs: build
+    runs-on: ubuntu-24.04
+    env:
+      VERSION: ${{ inputs.version || 'v1.3.2-ud.1' }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: vt-*
+          merge-multiple: true
+          path: assets-out
+      - name: Verify release bundle
+        run: |
+          python3 herdr/scripts/publish_ghostty.py --assemble "$VERSION"
+          (cd assets-out && sha256sum --check SHA256SUMS)
+      - uses: actions/upload-artifact@v7
+        with:
+          name: libghostty-vt-release
+          path: assets-out/
+          if-no-files-found: error
+
+  publish:
+    needs: verify
+    if: github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: libghostty-vt-release
+          path: assets-out
+      - name: Publish tested archives
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          (cd assets-out && sha256sum --check SHA256SUMS)
+          test "$(jq -r .version assets-out/libghostty-vt.release.json)" = "$VERSION"
+          test "$(jq -r .commit assets-out/provenance.json)" = "$GITHUB_SHA"
+          tag="libghostty-vt/$VERSION"
+          if git ls-remote --exit-code --tags "$GITHUB_SERVER_URL/$GH_REPO.git" "refs/tags/$tag"; then
+            echo "Tag already exists" >&2
+            exit 1
+          else
+            test "$?" = 2
+          fi
+          gh release create "$tag" assets-out/* --latest=false \
+            --target "$GITHUB_SHA" --title "$tag" \
+            --notes "Built from $GITHUB_SHA by $GITHUB_SERVER_URL/$GH_REPO/actions/runs/$GITHUB_RUN_ID"

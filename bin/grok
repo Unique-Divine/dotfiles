@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+set -eu
+export GROK_HOME="${GROK_HOME:-$HOME/.grok-yolo}"
+export GROK_DISABLE_AUTOUPDATER=1
+if [[ $# == 1 && $1 == login ]]; then
+  set -- login --device-auth
+fi
+exec "$HOME/.local/share/grok-yolo/grok" "$@"

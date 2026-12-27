@@ -121,19 +121,19 @@ describe("active command filesystem reconciliation", () => {
     })
   })
 
-  test("preserves standalone herdr-tmux and continues installing links", async () => {
+  test("preserves standalone herdr-jiyuu and continues installing links", async () => {
     await withFixture(async (root) => {
       const shims = join(root, "shims")
       const bin = join(root, "bin")
       await mkdir(shims)
       await mkdir(bin)
-      for (const name of ["herdr-tmux", "gh"]) {
+      for (const name of ["herdr-jiyuu", "gh"]) {
         await writeFile(join(shims, name), "shim")
       }
-      await writeFile(join(bin, "herdr-tmux"), "standalone")
-      const active = ["herdr-tmux", "gh"]
+      await writeFile(join(bin, "herdr-jiyuu"), "standalone")
+      const active = ["herdr-jiyuu", "gh"]
       expect(await reconcileLinks("--run", shims, bin, active)).toBe(0)
-      expect(await readFile(join(bin, "herdr-tmux"), "utf8")).toBe("standalone")
+      expect(await readFile(join(bin, "herdr-jiyuu"), "utf8")).toBe("standalone")
       expect(await readlink(join(bin, "gh"))).toBe(join(shims, "gh"))
       expect(await reconcileLinks("--check", shims, bin, active)).toBe(1)
 
@@ -143,17 +143,17 @@ describe("active command filesystem reconciliation", () => {
     })
   })
 
-  test("an unmanaged herdr-tmux symlink remains a blocking conflict", async () => {
+  test("an unmanaged herdr-jiyuu symlink remains a blocking conflict", async () => {
     await withFixture(async (root) => {
       const shims = join(root, "shims")
       const bin = join(root, "bin")
       await mkdir(shims)
       await mkdir(bin)
-      await writeFile(join(shims, "herdr-tmux"), "shim")
-      const link = join(bin, "herdr-tmux")
-      await symlink("/opt/herdr-tmux", link)
-      expect(await reconcileLinks("--run", shims, bin, ["herdr-tmux"])).toBe(1)
-      expect(await readlink(link)).toBe("/opt/herdr-tmux")
+      await writeFile(join(shims, "herdr-jiyuu"), "shim")
+      const link = join(bin, "herdr-jiyuu")
+      await symlink("/opt/herdr-jiyuu", link)
+      expect(await reconcileLinks("--run", shims, bin, ["herdr-jiyuu"])).toBe(1)
+      expect(await readlink(link)).toBe("/opt/herdr-jiyuu")
     })
   })
 

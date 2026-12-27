@@ -61,25 +61,27 @@ bun test linux/zsh/clipboard.test.ts
 ```
 
 
-The [root CI workflow](.github/workflows/ci.yml) detects changes once using
-[shared path filters](.github/filters.yml) for four components:
+The [root CI workflow](.github/workflows/ci.yml) uses
+[shared path filters](.github/filters.yml) to select checks for PRs and
+`main` pushes. Editing a filter selects its component alongside any other
+matching paths. Changing the workflow itself selects every component.
 
 | Component | Checks |
 | --- | --- |
 | Bun and shell scripts | `just typecheck`, `just test-bun` |
+| Neovim | Headless Lua tests with the locked binary and no plugins |
 | Root Cargo workspace | `just test-rust`, Clippy |
-| Herdr native inputs | Five platform builds, smoke tests, release preparation |
-| herdr-tmux package | Linux and macOS format, tests, Clippy, package checks |
+| Herdr | Nextest and the private D-Bus shutdown test |
+| Herdr native inputs | Linux builds and smoke tests |
+| Herdr release scripts and native inputs | Candidate validation |
 
-`just test` runs both local test suites. The routing summary explains which
-components run. `CI result` requires every selected job to pass and accepts
-intentional skips. The publish check passes without setup or publication on
-non-release events, using step-level conditions.
+`just test` runs the root Rust, Bun and Neovim suites. The CI summary lists
+selected jobs. `CI result` requires every selected job to pass on the current
+PR head. A cancellation on an older head reports the superseding commit.
 
-Manual CI runs force all component checks without publishing. PRs and main
-pushes use changed paths; pushes to `ud/herdr-tmux` check only affected plugin
-inputs. Herdr tag pushes run the release pipeline. Changes to the orchestrator
-or shared filters verify every component. See [Herdr release verification](herdr-release/README.md#verify-a-release-candidate-before-merge)
+Manual `full` runs check all components. The weekly suite verifies macOS and Windows.
+Only `herdr-ud/*` tag pushes in this repository run the publish job.
+See [Herdr release verification](herdr-release/README.md#verify-a-release-candidate-before-merge)
 for native build and publishing rules.
 
 
@@ -288,8 +290,8 @@ existing input methods. `just health` checks that Mozc is installed and
 enabled. Use **Super + I** to switch between English and Japanese. If sync
 runs outside the desktop session, it defers input setup until the next sync.
 
-`just sync` starts `just mori-reindex` in the background for an accepted
-[Mori](https://github.com/Unique-Divine/jiyuu/tree/main/mori) setup. Sync
+`just sync` starts `just mori-reindex` in the background when
+[Mori](https://github.com/Unique-Divine/jiyuu/tree/main/mori) is installed. Sync
 refreshes inactive repos using the clients' saved targets. For an explicit
 foreground reindex and cross-repo link pass, run `just mori-reindex`, or add
 `--plan` to preview it. Runs share a lock and keep their log and result in
@@ -417,7 +419,9 @@ See the [Codex skills documentation](https://developers.openai.com/codex/concept
 
 ### Terminal Environment: tmux, zsh, bun
 
-- Tmux with Dracula theme and plugin manager
+- Tmux with Dracula theme and plugin manager. On Omarchy, sync and
+  `omarchy refresh tmux` replace the stock `~/.config/tmux/tmux.conf`, which
+  would override `~/.tmux.conf`.
 - Zsh configured for Node.js, Rust, Go, and Python development
 - Bun JavaScript/TypeScript runtime integration
 - `tree-sitter-cli` support for Neovim parser installation on the `main` branch

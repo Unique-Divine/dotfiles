@@ -258,6 +258,7 @@ fn every_dialog_and_menu_occludes_its_panel_not_the_whole_screen() {
         }),
         ClientShellOverlay::ConfirmClose(ClientConfirmCloseOverlay {
             workspace_id: "ws_1".into(),
+            close_group: false,
             tab_target: None,
             title: "close".into(),
             detail: "confirm".into(),
@@ -268,6 +269,7 @@ fn every_dialog_and_menu_occludes_its_panel_not_the_whole_screen() {
             scroll: 0,
         }),
         ClientShellOverlay::Navigator(ClientNavigatorOverlay {
+            prs: None,
             agents_only: false,
             pending_g: false,
             pending_colon: false,
@@ -315,6 +317,7 @@ fn every_dialog_and_menu_occludes_its_panel_not_the_whole_screen() {
             section: ClientSettingsSection::Theme,
             selected: 0,
             original_theme_name: String::new(),
+            theme_preview: None,
             original_palette: palette,
             integrations: Vec::new(),
             integration_messages: Vec::new(),

@@ -34,14 +34,19 @@ test("sync uses checkout paths from a shell without zshenv", async () => {
     const dotfiles = join(repo, "boku", "dotfiles")
     const source = join(import.meta.dir, "../..")
     const clockPlugin = "linux/omarchy/plugins/ud.clock"
+    const manaPlugin = "linux/omarchy/plugins/ud.mana"
     for (const file of [
       "bin/pbcopy",
       "bin/pbpaste",
       "justfile",
       "linux/ghostty/config.ghostty",
+      "linux/omarchy/shell.json",
       "linux/omarchy/sync-clock.sh",
       "linux/omarchy/sync-input.sh",
+      "linux/omarchy/tmux.conf",
+      "linux/omarchy/bin/omarchy-refresh-config",
       `${clockPlugin}/manifest.json`,
+      `${manaPlugin}/manifest.json`,
       "runlog/runlog.sh",
       "systemd/codex-update.service",
       "systemd/codex-update.timer",
@@ -171,8 +176,16 @@ esac
     ])
 
     if (process.platform === "linux") {
+      const shellLink = join(home, ".config/omarchy/shell.json")
+      await expect(readlink(shellLink)).rejects.toMatchObject({ code: "ENOENT" })
+      await mkdir(dirname(shellLink), { recursive: true })
+      await writeFile(shellLink, "{}")
       const clockLink = join(home, ".config/omarchy/plugins/ud.clock")
+      const manaLink = join(home, ".config/omarchy/plugins/ud.mana")
       await expect(readlink(clockLink)).rejects.toMatchObject({ code: "ENOENT" })
+      const tmuxOverride = join(home, ".config/tmux/tmux.conf")
+      await mkdir(dirname(tmuxOverride), { recursive: true })
+      await writeFile(tmuxOverride, "stock\n")
       await writeFile(release, "ID=omarchy\n")
       const omarchySync = sync()
       expect(omarchySync).toContain(
@@ -181,7 +194,21 @@ esac
       expect(omarchySync).toContain(
         "Japanese input setup deferred. Sync again from the desktop.",
       )
+      expect(await readlink(shellLink)).toBe(join(dotfiles, "linux/omarchy/shell.json"))
+      expect(await readFile(shellLink + ".~1~", "utf8")).toBe("{}")
+      expect(await readFile(tmuxOverride + ".~1~", "utf8")).toBe("stock\n")
+      expect(await readFile(tmuxOverride, "utf8")).toBe(
+        await readFile(join(dotfiles, "linux/omarchy/tmux.conf"), "utf8"),
+      )
       expect(await readlink(clockLink)).toBe(join(dotfiles, clockPlugin))
+      expect(await readlink(manaLink)).toBe(join(dotfiles, manaPlugin))
+
+      // Omarchy ignores XDG_CONFIG_HOME, so its file is replaced regardless.
+      await writeFile(tmuxOverride, "stock\n")
+      expect(sync({ XDG_CONFIG_HOME: join(root, "xdg") })).toContain(
+        "Replaced Omarchy's tmux config. Restart tmux if it is running.",
+      )
+      expect(await readFile(tmuxOverride, "utf8")).not.toBe("stock\n")
     }
 
     const zsh = Bun.spawnSync(

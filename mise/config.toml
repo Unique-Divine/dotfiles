@@ -15,6 +15,9 @@ lockfile = true
 auto_install = false
 not_found_auto_install = false
 
+[tool_alias]
+herdr-jiyuu = "github:Unique-Divine/jiyuu"
+
 [tools]
 zig = "0.16.0"
 gh = "2.103.3"
@@ -35,28 +38,30 @@ eza = { version = "0.23.5", os = ["linux"] }
 "aqua:neovim/neovim" = "0.12.6"
 "github:mbrt/gmailctl" = "0.13.0"
 # Mori provides the `mori` CLI and MCP server `mori-graph`.
-"github:Unique-Divine/jiyuu" = { version = "0.15.1", version_prefix = "mori/v" }
-# grok = "1.0.77"
+"github:Unique-Divine/jiyuu" = { version = "0.15.2", version_prefix = "mori/v" }
 # uvx runs the Telegram MCP server (uniquedivine-telegram-mcp) from PyPI.
 uv = "0.13.7"
 helm = "4.3.0"
 foundry = "1.10.1"
 yamlfmt = "0.21.0"
 taplo = "0.10.0"
+# Runs the Herdr test recipes in herdr/justfile.
+"aqua:nextest-rs/nextest/cargo-nextest" = "0.9.154"
 
-[tools."github:Unique-Divine/dotfiles"]
-version = "0.3.1"
-version_prefix = "herdr-tmux/v"
+# Mori already uses the key for this repository, so the plugin has an alias.
+[tools.herdr-jiyuu]
+version = "0.4.2"
+version_prefix = "herdr-jiyuu/v"
 os = ["linux", "macos"]
 
-[tools."github:Unique-Divine/dotfiles".platforms.linux-arm64]
-asset_pattern = "herdr-tmux-v{{ version }}-aarch64-unknown-linux-musl.tar.gz"
+[tools.herdr-jiyuu.platforms.linux-arm64]
+asset_pattern = "herdr-jiyuu-v{{ version }}-aarch64-unknown-linux-musl.tar.gz"
 
-[tools."github:Unique-Divine/dotfiles".platforms.linux-x64]
-asset_pattern = "herdr-tmux-v{{ version }}-x86_64-unknown-linux-musl.tar.gz"
+[tools.herdr-jiyuu.platforms.linux-x64]
+asset_pattern = "herdr-jiyuu-v{{ version }}-x86_64-unknown-linux-musl.tar.gz"
 
-[tools."github:Unique-Divine/dotfiles".platforms.macos-arm64]
-asset_pattern = "herdr-tmux-v{{ version }}-aarch64-apple-darwin.tar.gz"
+[tools.herdr-jiyuu.platforms.macos-arm64]
+asset_pattern = "herdr-jiyuu-v{{ version }}-aarch64-apple-darwin.tar.gz"
 
-[tools."github:Unique-Divine/dotfiles".platforms.macos-x64]
-asset_pattern = "herdr-tmux-v{{ version }}-x86_64-apple-darwin.tar.gz"
+[tools.herdr-jiyuu.platforms.macos-x64]
+asset_pattern = "herdr-jiyuu-v{{ version }}-x86_64-apple-darwin.tar.gz"

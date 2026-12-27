@@ -1,5 +1,5 @@
 {
-  "exclude": ["bun/sources", "bun/global/node_modules"],
+  "exclude": ["bun/sources", "bun/global/node_modules", "herdr/vendor/libghostty-vt/zig-pkg"],
   "compilerOptions": {
     // Enable latest features
     "lib": ["ESNext", "DOM"],

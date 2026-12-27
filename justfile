@@ -35,7 +35,6 @@ test-bun:
 # Neovim Lua unit tests; no plugins load.
 test-nvim:
   nvim --headless -u NONE -l nvim/tests/lsp_tooling_test.lua
-  nvim --headless -u NONE -l windows/wsl-cross-hub/nvim-cross-hub-test.lua
 
 alias t := test
 
@@ -134,6 +133,10 @@ gh-rev-install:
   cargo install --path "$gh_rev_dir" --locked --root "$HOME/.local"
   "$HOME/.local/bin/gh-rev" --help >/dev/null
 
+# Install the watcher that marks active agent panes in tmux window labels.
+tmux-agent-watch-install:
+  cargo install --path "${REPO:?}/boku/jiyuu/tmux-agent-watch" --locked --root "$HOME/.local"
+
 # Install Herdr source or a release, or check the managed release with --check.
 herdr-install *ARGS:
   bun run herdr-release/install.ts {{ARGS}}
@@ -141,7 +144,7 @@ herdr-install *ARGS:
 # Install or repair Codex, Claude Code, Cursor, and Grok Herdr hooks.
 herdr-integrations:
   bun run herdr-cfg/integrations.ts --run
-  # bun run grok/herdr.ts --run
+  bun run grok/herdr.ts --run
 
 # Preview one agent per tab in the current workspace; use --run to move.
 [positional-arguments]
@@ -157,15 +160,7 @@ herdr-install-source:
     echo "cargo is required to build vendored Herdr" >&2
     exit 1
   fi
-  herdr_zig="${ZIG:-}"
-  if [[ -z "$herdr_zig" ]]; then
-    herdr_zig="$("$HOME/.local/bin/mise" which zig 2>/dev/null || true)"
-  fi
-  if [[ -z "$herdr_zig" ]] || [[ "$("$herdr_zig" version)" != 0.16.0 ]]; then
-    echo "Zig 0.16.0 is required; run just mise-install or set ZIG" >&2
-    exit 1
-  fi
-  ZIG="$herdr_zig" cargo install --path herdr --locked --root "$HOME/.local" --force
+  cargo install --path herdr --locked --root "$HOME/.local" --force
 
 # Run the WSL clipboard bridge from the source workspace.
 clipboard *ARGS:
@@ -212,7 +207,7 @@ sync:
   runlog_trap_signals
   i_bash_stamp="${XDG_CACHE_HOME:-$HOME/.cache}/dotfiles/i-bash.stamp"
   i_bash_max_age_seconds=$((24 * 60 * 60))
-  if is_omarchy || [[ ! -f /usr/share/bash-completion/bash_completion || ! -f "$i_bash_stamp" || ! -x /usr/bin/bwrap ]] || (( $(date +%s) \
+  if is_omarchy || [[ ! -f /usr/share/bash-completion/bash_completion || ! -f "$i_bash_stamp" || ! -x /usr/bin/bwrap || ! -x /usr/bin/protoc ]] || (( $(date +%s) \
     - $(stat --format='%Y' "$i_bash_stamp") >= i_bash_max_age_seconds )) ||
     bash codex/noble-apparmor.sh --needed; then
     runlog_step i-bash just i-bash
@@ -221,6 +216,11 @@ sync:
   fi
   runlog_step bun-bootstrap just bun-bootstrap
   runlog_step codex-install just codex-install
+  runlog_step rust-install just rust-install
+  if ! command -v cargo >/dev/null; then
+    export PATH="$HOME/.cargo/bin:$PATH"
+  fi
+  runlog_step grok-install just grok-install
   runlog_step bun-install bun install
   # Functions and sourced files run unwrapped: wrapping them in runlog_step
   # would turn off set -e inside them and change variable scope.
@@ -239,27 +239,28 @@ sync:
     ! is_wsl >/dev/null; then
     runlog_step omarchy-clock bash "$DOTFILES/linux/omarchy/sync-clock.sh"
     runlog_step omarchy-input bash "$DOTFILES/linux/omarchy/sync-input.sh"
+    runlog_step omarchy-tmux \
+      "$DOTFILES/linux/omarchy/bin/omarchy-refresh-config" tmux/tmux.conf
   fi
+  # Plugins are cosmetic, so a failed download must not stop the sync.
+  runlog_step tmux-plugins just tmux-plugins || true
   runlog_step mise-install just mise-install
   runlog_step bash-bootstrap python3 linux/bash/bootstrap.py
-  runlog_step rust-install just rust-install
-  if ! command -v cargo >/dev/null; then
-    export PATH="$HOME/.cargo/bin:$PATH"
-  fi
   # Jiyuu provides gh-rev and the public skills that later steps install.
   runlog_step i-jiyuu just i-jiyuu
   runlog_step bun-sync just bun-sync
   runlog_step claude-install just claude-install
   runlog_step cursor-install just cursor-install
-  # runlog_step grok-install just grok-install
   # The vendor removes old releases, so a stale pin fails on a machine that
   # still needs the download. Moshi must never stop the rest of the sync.
   runlog_step moshi-install just moshi-install || true
   runlog_step ud-install just ud-install
+  runlog_step ssh-sync just ssh-sync
   runlog_step herdr-install just herdr-install --sync
-  runlog_step herdr-tmux-register just herdr-tmux-register
+  runlog_step herdr-jiyuu-register just herdr-jiyuu-register
   runlog_step i-zinit just i-zinit
   runlog_step gh-rev-install just gh-rev-install
+  runlog_step tmux-agent-watch-install just tmux-agent-watch-install || true
   if is_wsl >/dev/null; then
     runlog_step clipboard-install just clipboard-install
     runlog_step win-sync just win-sync
@@ -272,7 +273,7 @@ sync:
     runlog_event step name=clipboard-install msg=skipped
   fi
   runlog_step codex-config bun run codex/config.ts --run
-  # runlog_step grok-config bun run grok/config.ts --run
+  runlog_step grok-config bun run grok/config.ts --run
   runlog_step cursor-cli-config bun run cursor/cli-config.ts --run
   runlog_step mcp-sync just mcp-sync --run
   # Sai ships outside the Jiyuu pins, as an installed CLI.
@@ -284,20 +285,10 @@ sync:
   # Refresh inactive repositories in the same cache used by Mori's MCP server.
   # Mori replays each client's saved targets during reindexing. Run an explicit
   # link command with those targets when index_status reports a stale client.
-  if mori_bin=$(mise which mori 2>/dev/null); then
-    mori_version_dir=${mori_bin%/*}
-    mori_version=${mori_version_dir##*/}
-    mori_state="$HOME/.cache/mori-${mori_version//./}"
-    if [[ -f "$mori_state/accepted" && -d "$mori_state/cache" &&
-          -d "$mori_state/runtime" ]]; then
-      runlog_step mori-reindex env "PATH=${mori_bin%/*}:$PATH" \
-        "CBM_CACHE_DIR=$mori_state/cache" "CBM_RUNTIME_DIR=$mori_state/runtime" \
-        just mori-reindex --background --no-link || true
-    fi
-  else
-    runlog_step mori-reindex env -u CBM_CACHE_DIR -u CBM_RUNTIME_DIR \
-      just mori-reindex --background || true
-  fi
+  mori_dir="$HOME/.local/share/mise/installs/github-unique-divine-jiyuu/latest"
+  runlog_step mori-reindex env "PATH=$mori_dir:$PATH" \
+    just mori-reindex --background --no-link || true
+  runlog_step mori-prune python3 -I mise/prune_mori.py || true
   # Pruning old runs must never fail the sync.
   runlog_step prune bun run runlog/cli.ts prune || true
 
@@ -310,6 +301,24 @@ sai-sync:
     exit 0
   fi
   sai update
+
+# Install the tmux plugin manager if missing, then the plugins in tmux.conf.
+tmux-plugins:
+  #!/usr/bin/env bash
+  set -Eeuo pipefail
+  if ! command -v tmux >/dev/null; then
+    echo "tmux not on PATH; skipped"
+    exit 0
+  fi
+  tpm="$HOME/.tmux/plugins/tpm"
+  if [[ ! -d "$tpm" ]]; then
+    git clone --depth 1 https://github.com/tmux-plugins/tpm "$tpm"
+  fi
+  # A private server reads the current config. A running one may predate it.
+  TMUX_TMPDIR="$(mktemp -d)"
+  export TMUX_TMPDIR
+  trap 'rm -rf "$TMUX_TMPDIR"' EXIT
+  env -u TMUX "$tpm/bin/install_plugins"
 
 # Install a pinned mise if missing, then the CLI tools in mise/mise.lock.
 mise-install:
@@ -326,10 +335,10 @@ mise-install:
   bun mise/links.ts --run
 
 # Register the pinned Herdr plugin binary with Herdr.
-herdr-tmux-register:
+herdr-jiyuu-register:
   #!/usr/bin/env bash
   set -Eeuo pipefail
-  plugin_id=unique-divine.herdr-tmux
+  plugin_id=unique-divine.herdr-jiyuu
   plugin_data="${XDG_DATA_HOME:-$HOME/.local/share}"
   if [[ "$plugin_data" != /* ]]; then
     printf '%s\n' 'Herdr plugin data directory must be absolute.' >&2
@@ -339,7 +348,7 @@ herdr-tmux-register:
   if [[ -d "$plugin_data" ]]; then
     plugin_data="$(cd -P -- "$plugin_data" && pwd -P)"
   fi
-  managed_root="${plugin_data%/}/herdr-tmux/plugin"
+  managed_root="${plugin_data%/}/herdr-jiyuu/plugin"
   existing=$("${HERDR_BIN_PATH:-herdr}" plugin list --plugin "$plugin_id" \
     --json | jq -ce '.result.plugins | arrays')
   if jq -e --arg root "$managed_root" '
@@ -348,21 +357,46 @@ herdr-tmux-register:
         .enabled == true))
   ' <<<"$existing" >/dev/null; then
     mise_bin="$HOME/.local/bin/mise"
-    tool=github:Unique-Divine/dotfiles
-    herdr_tmux=$("$mise_bin" which herdr-tmux --tool "$tool")
-    current="$(cd -P -- "$(dirname "$herdr_tmux")" && pwd -P)/${herdr_tmux##*/}"
+    tool=herdr-jiyuu
+    herdr_jiyuu=$("$mise_bin" which herdr-jiyuu --tool "$tool")
+    current="$(cd -P -- "$(dirname "$herdr_jiyuu")" && pwd -P)/${herdr_jiyuu##*/}"
     install_dir=$("$mise_bin" where "$tool")
     install_dir="$(cd -P -- "$install_dir" && pwd -P)"
     # A manifest can outlive an older release after mise prunes its executable.
     managed_installs="${install_dir%/*}/"
-    if jq -e --arg current "$current" --arg installs "$managed_installs" '
+    # Releases through 0.4.1 came from dotfiles.
+    dotfiles_installs="${install_dir%/*/*}/github-unique-divine-dotfiles/"
+    if jq -e --arg current "$current" --arg installs "$managed_installs" \
+      --arg old_installs "$dotfiles_installs" '
       length == 0 or (.[0]
         | [(.actions // [])[], (.panes // [])[] | .command[0]]
         | unique | length == 1 and (.[0] |
-          . == $current or (type == "string" and startswith($installs) and
-            (ltrimstr($installs) | test("^[0-9]+[.][0-9]+[.][0-9]+/herdr-tmux$")))))
+          . == $current or (type == "string" and
+            (startswith($installs) or startswith($old_installs)) and
+            (ltrimstr($installs) | ltrimstr($old_installs)
+              | test("^[0-9]+[.][0-9]+[.][0-9]+/herdr-jiyuu$")))))
     ' <<<"$existing" >/dev/null; then
-      XDG_DATA_HOME="$plugin_data" "$herdr_tmux" plugin register
+      XDG_DATA_HOME="$plugin_data" "$herdr_jiyuu" plugin register
+      # herdr-jiyuu replaced herdr-tmux in 0.4.0. Remove only a copy that this
+      # recipe registered, after the running session loads the new bindings.
+      old=$("${HERDR_BIN_PATH:-herdr}" plugin list \
+        --plugin unique-divine.herdr-tmux --json |
+        jq -ce '.result.plugins | arrays')
+      if jq -e --arg root "${plugin_data%/}/herdr-tmux/plugin" \
+        --arg installs "$dotfiles_installs" '
+        length == 1 and (.[0]
+          | .plugin_root == $root and .source.kind == "local" and
+            .enabled == true and
+            ([(.actions // [])[], (.panes // [])[] | .command[0]]
+              | unique | length == 1 and (.[0] | type == "string" and
+                startswith($installs) and (ltrimstr($installs)
+                  | test("^[0-9]+[.][0-9]+[.][0-9]+/herdr-tmux$")))))
+      ' <<<"$old" >/dev/null; then
+        # Both commands need a running server. Without one, the next run retries.
+        if "${HERDR_BIN_PATH:-herdr}" server reload-config; then
+          "${HERDR_BIN_PATH:-herdr}" plugin unlink unique-divine.herdr-tmux
+        fi
+      fi
       exit 0
     fi
   fi
@@ -442,11 +476,6 @@ win-sync:
   rsync -rt --exclude '*.test.ts' --exclude 'audio-capture/ac/' \
     windows/ "$dest/"
   echo "synced windows/ -> $win_home\\dotfiles\\windows"
-  python3 windows/wsl-cross-hub/editor_runtime.py "$PWD" "$dotfiles_root"
-
-# Install the pinned Windows Neovim release and the synced dotfiles config.
-win-neovim-install: win-sync
-  cd /mnt/c && cmd.exe /c '%USERPROFILE%\dotfiles\windows\wsl-cross-hub\client.cmd -Operation editor-install'
 
 # Preview or sync WSL skills and portable MCP entries to native Windows Codex.
 windows-codex-sync *ARGS:
@@ -476,32 +505,6 @@ audio-capture-run *ARGS:
 audio-capture-test:
   cd /mnt/c && "$(wslpath -u "$(cmd.exe /c 'echo %LOCALAPPDATA%' 2>/dev/null | tr -d '\r')")/Programs/audio-capture/audio-capture.exe" --self-test
 
-# Build a self-contained WSL Cross Hub desktop package for this Windows host.
-wsl-cross-hub-desktop-build: (_wsl-cross-hub-desktop "build")
-
-# Install the WSL Cross Hub tray app with per-user Windows shortcuts.
-wsl-cross-hub-desktop-install: (_wsl-cross-hub-desktop "install")
-
-[private]
-_wsl-cross-hub-desktop operation: win-sync
-  #!/usr/bin/env bash
-  set -euo pipefail
-  revision="$(git rev-parse --short=12 HEAD)"
-  if [[ -n "$(git status --porcelain -- windows/wsl-cross-hub)" ]]; then
-    revision="$revision-dirty"
-  fi
-  cd /mnt/c
-  cmd.exe /c "%USERPROFILE%\dotfiles\windows\wsl-cross-hub\{{operation}}-desktop.cmd -SourceRevision $revision"
-
-# Remove the WSL Cross Hub tray app and its shortcuts while keeping state.
-wsl-cross-hub-desktop-uninstall: win-sync
-  cd /mnt/c && cmd.exe /c '%USERPROFILE%\dotfiles\windows\wsl-cross-hub\uninstall-desktop.cmd'
-
-# Measure Linux storage from inside an already-running WSL distro.
-[positional-arguments]
-wsl-cross-hub-guest-report *ARGS:
-  python3 windows/wsl-cross-hub/guest_report.py "$@"
-
 # Generate the ShareX hotkey JSON used by Windows.
 sharex-generate:
   bun run windows/sharex/managed-hotkeys.ts --write
@@ -515,6 +518,17 @@ sharex-sync *ARGS: sharex-generate
 runs *ARGS:
   # Arguments pass through quoted, never re-parsed.
   bun run runlog/cli.ts "$@"
+
+# Install SSH includes when the private workstation checkout supports this host.
+ssh-sync:
+  #!/usr/bin/env bash
+  set -Eeuo pipefail
+  source linux/bash/bashlib.sh
+  repo="$(dotfiles_repo_root "$PWD")"
+  script="${BOKU:-$repo/boku}/dotfiles-priv/ssh/health.ts"
+  if [[ -f "$script" ]]; then
+    bun "$script" --sync
+  fi
 
 # Check required tools and drift without changing dotfile-managed state.
 health:
@@ -610,7 +624,7 @@ codex-install:
     bash codex/native.sh --run
   fi
 
-# Install the Grok CLI when it's missing, then verify it runs.
+# Install or verify the pinned Grok YOLO fork.
 grok-install:
   bash grok/native.sh --run
 
@@ -791,11 +805,13 @@ i-bash:
   # Ask for sudo only when a package is missing, so a set-up machine syncs
   # without a password prompt (and over SSH without a terminal).
   apt_packages=(build-essential openssh-server ca-certificates gnupg \
-    curl trash-cli clang-format sqlite3 pass unzip bubblewrap rsync bash-completion zsh)
+    curl trash-cli clang-format protobuf-compiler sqlite3 pass unzip bubblewrap rsync bash-completion zsh)
   source linux/bash/bashlib.sh
   if is_omarchy; then
     omarchy pkg add base-devel openssh mosh ca-certificates gnupg curl trash-cli \
-      clang sqlite pass unzip bubblewrap rsync bash-completion zsh go kubectl ghostty tailscale
+      clang protobuf sqlite pass unzip bubblewrap rsync bash-completion zsh go kubectl ghostty tailscale \
+      telegram-desktop
+    bash linux/omarchy/sync-telegram.sh
     just bun-bootstrap
     exit 0
   fi

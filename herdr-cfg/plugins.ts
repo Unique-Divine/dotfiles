@@ -131,31 +131,31 @@ export function repairHint(
       (env.HOME ? join(env.HOME, ".local/share") : undefined)
     const dataDir = dataPath && canonicalOrOriginal(dataPath)
     if (
-      plugin.plugin_id === "unique-divine.herdr-tmux" &&
+      plugin.plugin_id === "unique-divine.herdr-jiyuu" &&
       dataDir &&
-      plugin.plugin_root === join(dataDir, "herdr-tmux/plugin")
+      plugin.plugin_root === join(dataDir, "herdr-jiyuu/plugin")
     ) {
       const miseDir = canonicalOrOriginal(
         env.MISE_DATA_DIR || join(dataDir, "mise"),
       )
-      const installRoot =
-        canonicalOrOriginal(
-          join(miseDir, "installs/github-unique-divine-dotfiles"),
-        ) + "/"
+      // Releases through 0.4.1 came from dotfiles.
+      const installRoots = ["herdr-jiyuu", "github-unique-divine-dotfiles"].map(
+        (name) => canonicalOrOriginal(join(miseDir, "installs", name)) + "/",
+      )
       const entries = [...(plugin.actions ?? []), ...(plugin.panes ?? [])]
       if (
         entries.length > 0 &&
-        entries.every(
-          ({ command: [executable] }) =>
-            executable?.startsWith(installRoot) &&
-            /^[^./][^/]*\/herdr-tmux$/.test(
-              executable.slice(installRoot.length),
-            ),
+        entries.every(({ command: [executable] }) =>
+          installRoots.some(
+            (root) =>
+              executable?.startsWith(root) &&
+              /^[^./][^/]*\/herdr-jiyuu$/.test(executable.slice(root.length)),
+          ),
         )
       ) {
-        return "just mise-install && just herdr-tmux-register"
+        return "just mise-install && just herdr-jiyuu-register"
       }
-      return "restore the herdr-tmux binary used by this registration"
+      return "restore the herdr-jiyuu binary used by this registration"
     }
     return `rebuild the plugin in ${plugin.plugin_root}`
   }
