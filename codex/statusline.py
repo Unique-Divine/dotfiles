@@ -57,6 +57,8 @@ def render(state: dict[str, Any]) -> dict[str, Any]:
     cwd = thread.get("workspace", {}).get("cwd")
     model = thread.get("model", {})
     parts = []
+    # ANSI names follow the terminal theme; Codex's status-* colors do not.
+    # See adr/05-ansi-colors-statusline.md.
 
     def add(value: str, color: str) -> None:
         parts.append({"type": "text", "props": {"color": color}, "children": [value]})
@@ -66,14 +68,14 @@ def render(state: dict[str, Any]) -> dict[str, Any]:
         path = (
             "~" + cwd[len(home) :] if cwd == home or cwd.startswith(home + "/") else cwd
         )
-        add(path, "status-path")
+        add(path, "green")
     name = model.get("display_name") or model.get("id") or "Codex"
     effort = model.get("reasoning_level")
     if effort:
         name += f" ({EFFORT_LABELS.get(effort, effort)})"
-    add(f"󰚩 {name}", "status-model")
+    add(f"󰚩 {name}", "cyan")
     if cwd and (branch := git_branch(cwd)):
-        add(f" {branch}", "status-branch")
+        add(f" {branch}", "magenta")
     context = thread.get("usage", {}).get("context", {})
     used = context.get("used_percentage")
     # A new thread has no token report yet. Match the built-in 0% display.

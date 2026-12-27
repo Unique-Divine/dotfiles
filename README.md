@@ -37,6 +37,7 @@ machines.
 - [02. Manage global JavaScript tools with Bun](adr/02-locked-bun-global-tools.md)
 - [03. Pin upstream CLI binaries with mise](adr/03-mise-binary-versions.md)
 - [04. Reconcile managed links with Bun](adr/04-bun-managed-links.md)
+- [05. Use terminal theme colors in agent status lines](adr/05-ansi-colors-statusline.md)
 
 ## Benchmarks and Testing
 
