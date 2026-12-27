@@ -40,21 +40,22 @@ claude.ai session link. Sync also removes the deprecated
 `includeCoAuthoredBy` key. See the
 [settings reference](https://code.claude.com/docs/en/settings-reference.md).
 
-Object `dotfileSettings` also sets `statusLine` to run script
-`statusline.sh` from this checkout. The script mirrors the lualine setup in
-`nvim/init.lua`. It shows the vim mode as 普通 (NORMAL) or 入れる (INSERT) on
-onedark colors, then the working directory with `$HOME` shortened to `~`, the
-model, the percent of the context window in use, and the git branch. The
-model segment is orange to mark Claude, and has the same robot icon and short
-effort label as the Codex footer, such as `(m)` for medium. The entry holds an
-absolute path, so run `just sync` after moving the checkout. See the
-[status line docs](https://code.claude.com/docs/en/statusline.md).
+Object `dotfileSettings` also sets `statusLine` to run script `statusline.py`
+from this checkout with Python 3 and only the standard library. It shows the vim
+mode as 普通 (NORMAL) or 入れる (INSERT), then the working directory with `$HOME`
+shortened to `~`, the model, the percent of the context window in use, and the
+git branch. The model has the same robot icon and short effort label as the
+Codex footer, such as `(m)` for medium. The colors follow the terminal theme,
+and the model is orange to mark Claude. See [ADR
+05](../adr/05-ansi-colors-statusline.md) for the reasons. The entry holds an
+absolute path, so run `just sync` after moving the checkout. See the [status
+line docs](https://code.claude.com/docs/en/statusline.md).
 
 ```bash
 echo '{"workspace":{"current_dir":"'"$PWD"'"},"vim":{"mode":"INSERT"},
   "model":{"display_name":"Opus 5.6"},"effort":{"level":"medium"},
   "context_window":{"used_percentage":22}}' \
-  | bash claude/statusline.sh
+  | python3 claude/statusline.py
 ```
 
 Claude Code runs its classic renderer, which prints to the normal terminal

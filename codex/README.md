@@ -68,4 +68,6 @@ Claude and Cursor skip this server.
 The footer reads the displayed thread's directory, model, reasoning effort
 and context usage. It shows 0% before the first token report, yellow at 50%
 and red at 72%. Git runs in that directory with a short timeout. Codex
-continues to draw the Vim indicator below the footer.
+continues to draw the Vim indicator below the footer. The colors follow the
+terminal theme instead of the Codex theme. See
+[ADR 05](../adr/05-ansi-colors-statusline.md) for the reasons.
