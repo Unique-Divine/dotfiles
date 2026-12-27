@@ -318,6 +318,8 @@ export const desiredEntries = (
   const desired: DesiredEntries = { entries: {}, urlNames: [], skip: [] }
 
   for (const [name, server] of Object.entries(codexServers).sort(byName)) {
+    // Only Codex supplies the thread snapshot for this footer.
+    if (name === "codex-footer") continue
     const kind = classifyServer(server)
 
     if (kind === "stdio") {
