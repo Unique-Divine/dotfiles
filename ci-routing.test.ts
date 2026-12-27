@@ -524,7 +524,12 @@ test("standalone PR checks stay limited to Ghostty sources and the agent status 
     "libghostty-vt",
   ])
   const footer = prWorkflows.find((file) => file.name === "Agent status lines")
-  const paths = ["{claude,codex}/statusline*.py", ".github/workflows/codex-footer.yml"]
+  // GitHub path filters do not expand braces, so list each directory.
+  const paths = [
+    "claude/statusline*.py",
+    "codex/statusline*.py",
+    ".github/workflows/codex-footer.yml",
+  ]
   expect(footer.on.pull_request.paths).toEqual(paths)
   expect(footer.on.push).toEqual({ branches: ["main"], paths })
   const dependency = prWorkflows.find((file) => file.name === "libghostty-vt")
