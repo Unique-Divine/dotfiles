@@ -6,6 +6,17 @@ import subprocess
 import sys
 
 
+EFFORT_LABELS = {
+    "none": "none",
+    "minimal": "min",
+    "low": "l",
+    "medium": "m",
+    "high": "h",
+    "xhigh": "xh",
+    "max": "max",
+    "ultra": "u",
+    "persistent": "p",
+}
 URI = "ui://codex-footer/footer"
 TOOL = {
     "name": "statusline",
@@ -48,7 +59,9 @@ def render(state):
         add(path, "status-path")
     name = model.get("display_name") or model.get("id") or "Codex"
     effort = model.get("reasoning_level")
-    add(f"{name} {effort}" if effort else name, "status-model")
+    if effort:
+        name += f" ({EFFORT_LABELS.get(effort, effort)})"
+    add(name, "status-model")
     if cwd and (branch := git_branch(cwd)):
         add(f" {branch}", "status-branch")
     context = thread.get("usage", {}).get("context", {})
