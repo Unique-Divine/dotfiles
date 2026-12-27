@@ -60,3 +60,21 @@ export function segments({ cwd, model, effort, used }: Status): Segment[] {
   if (branch) parts.push({ style: "branch", text: ` ${branch}` })
   return parts
 }
+
+const colors = { path: 34, branch: 35, cyan: 36, yellow: 33, red: 31 }
+
+function paint(sgr: string | number, text: string) {
+  return `\x1b[${sgr}m${text}\x1b[0m`
+}
+
+// Claude and Antigravity accept ANSI text on stdout and report Vim state.
+export function ansiLine(status: Status, mode: string | undefined, modelColor: string) {
+  const line = segments(status).map(({ style, text }) =>
+    paint(style === "model" ? modelColor : colors[style], text)
+  ).join(" ".repeat(gap))
+
+  if (!mode) return line
+  const label = mode === "NORMAL" ? "普通" : mode === "INSERT" ? "入れる" : mode
+  const color = mode === "NORMAL" ? 32 : mode === "INSERT" ? 34 : 35
+  return paint(`1;7;${color}`, ` ${label} `) + " " + line
+}
