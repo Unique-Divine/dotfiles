@@ -33,12 +33,12 @@ machines.
 
 ## Architecture Decisions
 
-- [01. Keep Zsh startup offline-safe](adr/01-offline-safe-zsh-startup.md)
-- [02. Manage global JavaScript tools with Bun](adr/02-locked-bun-global-tools.md)
-- [03. Pin upstream CLI binaries with mise](adr/03-mise-binary-versions.md)
-- [04. Reconcile managed links with Bun](adr/04-bun-managed-links.md)
-- [05. Use terminal theme colors in agent status lines](adr/05-ansi-colors-statusline.md)
-- [06. Select CI checks in one workflow](adr/06-ci-check-selection.md)
+- [ADR01: Keep Zsh Startup Offline-Safe](adr/01-offline-safe-zsh-startup.md)
+- [ADR02: Manage Global JavaScript Tools With Bun](adr/02-locked-bun-global-tools.md)
+- [ADR03: Pin Upstream CLI Binaries With mise](adr/03-mise-binary-versions.md)
+- [ADR04: Reconcile Managed Links With Bun](adr/04-bun-managed-links.md)
+- [ADR05: Use Terminal Theme Colors in Agent Status Lines](adr/05-ansi-colors-statusline.md)
+- [ADR06: Select CI Checks in One Workflow](adr/06-ci-check-selection.md)
 
 ## Benchmarks and Testing
 
@@ -67,7 +67,7 @@ The [root CI workflow](.github/workflows/ci.yml) uses
 [shared path filters](.github/filters.yml) to select checks for PRs and
 `main` pushes. Editing a filter selects its component alongside any other
 matching paths. Changing the workflow itself selects every component.
-[ADR 06](adr/06-ci-check-selection.md) explains the setup and how to add a check.
+[ADR06](adr/06-ci-check-selection.md) explains the setup and how to add a check.
 
 | Component | Checks |
 | --- | --- |

@@ -7,7 +7,7 @@ combined into one percentage.
 
 ## 2026-12-14. Compare Bun and Python for Managed Links
 
-See [ADR 04](adr/04-bun-managed-links.md#completed-port-benchmark) for the paired
+See [ADR04](adr/04-bun-managed-links.md#completed-port-benchmark) for the paired
 benchmark of the completed port and the earlier Bun prototype.
 
 ## 2026-12-14. Manage Dotfiles Links With Python

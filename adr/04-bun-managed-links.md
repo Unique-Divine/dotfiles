@@ -1,8 +1,4 @@
-# Reconcile Managed Links With Bun
-
-## Status
-
-Implemented
+# ADR04: Reconcile Managed Links With Bun
 
 ## Context
 
@@ -62,3 +58,14 @@ implementation after two warm-up pairs.
 | Bun, JSONL | 35.6 ms | 20.4 to 45.3 ms | 48.2 ms | 28.7 to 94.0 ms |
 
 The repeat-run ranges overlap. These timings cover the link step alone.
+
+## Related Decisions
+
+- [ADR01](01-offline-safe-zsh-startup.md) covers the shell startup files that
+  this step links into the home directory.
+- [ADR02](02-locked-bun-global-tools.md) made Bun the JavaScript runtime on each
+  workstation.
+
+## Status
+
+Implemented
