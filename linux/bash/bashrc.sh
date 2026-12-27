@@ -232,16 +232,7 @@ if [[ -n ${BLE_VERSION:-} ]]; then
   bleopt history_share=1
   bleopt highlight_syntax= highlight_filename= highlight_variable=
   bleopt complete_auto_complete= edit_bell=
-  _dotfiles_vi_keys() {
-    bleopt keymap_vi_mode_show=
-    # Like Zsh: Ctrl-C drops the line and returns to the newest history entry,
-    # and Enter runs a recalled multi-line command.
-    ble-bind -m vi_imap -f C-c discard-line
-    ble-bind -m vi_nmap -f C-c discard-line
-    ble-bind -m vi_imap -f C-m 'accept-line syntax'
-    ble-bind -m vi_imap -f RET 'accept-line syntax'
-  }
-  blehook/eval-after-load keymap_vi _dotfiles_vi_keys
+  blehook/eval-after-load keymap_vi 'bleopt keymap_vi_mode_show='
   # Keep Enter submitting a command selected by the prefix-search keys.
   ble-bind -m nsearch -f RET nsearch/accept-line
   ble-bind -m nsearch -f C-m nsearch/accept-line
