@@ -592,6 +592,29 @@ url = "https://github.com/astral-sh/uv/releases/download/0.13.7/uv-x86_64-apple-
 url_api = "https://api.github.com/repos/astral-sh/uv/releases/assets/704009775"
 provenance = "github-attestations"
 
+[[tools.wacli]]
+version = "0.31.0"
+backend = "aqua:openclaw/wacli"
+specifiers = ["0.31.0"]
+
+[tools.wacli."platforms.linux-arm64"]
+checksum = "sha256:0ab1108db10bb32c0e4e2d92766e4914b99958c634c2baa0276531f1aad4ec23"
+checksum_source = "mise-versions"
+url = "https://github.com/openclaw/wacli/releases/download/v0.31.0/wacli_0.31.0_linux_arm64.tar.gz"
+url_api = "https://api.github.com/repos/openclaw/wacli/releases/assets/931976336"
+
+[tools.wacli."platforms.linux-x64"]
+checksum = "sha256:fc6cda6e09caa11512effd121388ea5395c5d54a748c0798a4dbe4704a83260d"
+checksum_source = "mise-versions"
+url = "https://github.com/openclaw/wacli/releases/download/v0.31.0/wacli_0.31.0_linux_amd64.tar.gz"
+url_api = "https://api.github.com/repos/openclaw/wacli/releases/assets/931976199"
+
+[tools.wacli."platforms.macos-arm64"]
+checksum = "sha256:94210577de74639d34f463d84adc44b07d9b75c46043a981efbe70d2a39a275e"
+checksum_source = "mise-versions"
+url = "https://github.com/openclaw/wacli/releases/download/v0.31.0/wacli_0.31.0_darwin_arm64.tar.gz"
+url_api = "https://api.github.com/repos/openclaw/wacli/releases/assets/931976092"
+
 [[tools.yamlfmt]]
 version = "0.21.0"
 backend = "aqua:google/yamlfmt"
