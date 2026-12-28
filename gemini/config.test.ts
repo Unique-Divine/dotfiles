@@ -75,14 +75,14 @@ test("preflight and repair keybindings without touching personal shortcuts", () 
   writeFileSync(keys, "[]")
   expect(run("--run").success).toBe(false)
   expect(existsSync(path)).toBe(false)
-  const local = { "edit.yank": ["ctrl+y"], "cli.escape": ["esc"] }
+  const local = { "edit.yank": ["ctrl+y"], "cli.escape": ["ctrl+o", "ctrl+c"] }
   writeFileSync(keys, JSON.stringify(local))
   expect(run("--dry-run").success).toBe(true)
   expect(JSON.parse(readFileSync(keys, "utf8"))).toEqual(local)
   expect(run("--run").success).toBe(true)
   expect(JSON.parse(readFileSync(keys, "utf8"))).toEqual({
     ...local,
-    "cli.escape": ["ctrl+o", "ctrl+c"],
+    "cli.escape": ["ctrl+o"],
     "view.toggle_trajectory": ["ctrl+t"],
     "cli.cycle_mode": ["shift+tab"],
   })
@@ -105,7 +105,7 @@ test("preflight linked AGY keys and update their target in place", () => {
   writeFileSync(target, "{}")
   expect(run("--run").success).toBe(true)
   expect(readlinkSync(link)).toBe(target)
-  expect(JSON.parse(readFileSync(target, "utf8"))["cli.escape"]).toEqual(["ctrl+o", "ctrl+c"])
+  expect(JSON.parse(readFileSync(target, "utf8"))["cli.escape"]).toEqual(["ctrl+o"])
   expect(run("--check").success).toBe(true)
 })
 

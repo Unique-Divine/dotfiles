@@ -49,7 +49,7 @@ async function readSettings(path: string): Promise<Record<string, unknown>> {
 }
 
 const keybindings = {
-  "cli.escape": ["ctrl+o", "ctrl+c"],
+  "cli.escape": ["ctrl+o"],
   "view.toggle_trajectory": ["ctrl+t"],
   "cli.cycle_mode": ["shift+tab"],
 }
