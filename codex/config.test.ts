@@ -289,3 +289,18 @@ test("keep local Codex keys while moving interrupt and copy off Esc and Ctrl+O",
     },
   })
 })
+
+test("reject personal Ctrl+O collisions before writing Codex settings", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "codex-keys-"))
+  const runtimePath = join(dir, "config.toml")
+  try {
+    for (const action of ["list.accept", "approval.approve"]) {
+      const text = `[tui.keymap]\nglobal.copy = []\n${action} = ["ctrl-o"]\n`
+      await writeFile(runtimePath, text)
+      await expect(applyConfig({ runtimePath, quiet: true })).rejects.toThrow(action)
+      expect(await Bun.file(runtimePath).text()).toBe(text)
+    }
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
+})

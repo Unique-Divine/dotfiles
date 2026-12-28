@@ -3,6 +3,7 @@ import { homedir } from "node:os"
 import { dirname, join } from "node:path"
 import { Command } from "commander"
 
+import { keybindingsTarget } from "../aicli/keybindings.ts"
 import { changedKeyPaths, formatKeyChanges } from "../configDiff.ts"
 
 export const settings = {
@@ -53,16 +54,21 @@ const keybindings = {
 
 export async function applyConfig(options: Options) {
   const dir = join(homedir(), ".gemini/antigravity-cli")
+  const keysPath = await keybindingsTarget(join(dir, "keybindings.json"))
   const files = [
     { path: join(dir, "settings.json"), owned: settings },
-    { path: join(dir, "keybindings.json"), owned: keybindings },
+    { path: keysPath, owned: keybindings },
   ]
   // Validate both files before writing either one.
-  const current = await Promise.all(files.map(file => readSettings(file.path)))
+  const current = await Promise.all(files.map(async ({ path, owned }) => {
+    const before = await readSettings(path)
+    if (path === keysPath && Object.values(before).some(value =>
+      !Array.isArray(value) || value.some(key => typeof key !== "string")
+    )) throw new Error(`Expected shortcut arrays in ${path}. File left unchanged.`)
+    return { path, before, next: { ...before, ...owned } }
+  }))
   let changed = false
-  for (const [i, { path, owned }] of files.entries()) {
-    const before = current[i]!
-    const next = { ...before, ...owned }
+  for (const { path, before, next } of current) {
     const changes = changedKeyPaths(before, next)
     if (!changes.length) continue
     changed = true

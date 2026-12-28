@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, test } from "bun:test"
+import { readlinkSync, symlinkSync } from "node:fs"
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
@@ -79,4 +80,22 @@ test("preflight and repair keybindings without touching personal shortcuts", () 
   expect(run("--check").success).toBe(true)
   writeFileSync(keys, JSON.stringify(local))
   expect(run("--check").success).toBe(false)
+})
+
+test("preflight linked AGY keys and update their target in place", () => {
+  const link = join(dirname(path), "keybindings.json")
+  const target = join(home, "keys.json")
+  mkdirSync(dirname(path), { recursive: true })
+  symlinkSync(target, link)
+  expect(run("--run").success).toBe(false)
+  for (const invalid of [42, [42]]) {
+    writeFileSync(target, JSON.stringify({ "edit.yank": invalid }))
+    expect(run("--run").success).toBe(false)
+    expect(existsSync(path)).toBe(false)
+  }
+  writeFileSync(target, "{}")
+  expect(run("--run").success).toBe(true)
+  expect(readlinkSync(link)).toBe(target)
+  expect(JSON.parse(readFileSync(target, "utf8"))["cli.escape"]).toEqual(["ctrl+o", "ctrl+c"])
+  expect(run("--check").success).toBe(true)
 })

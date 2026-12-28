@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { mkdir, mkdtemp, rm, stat, writeFile } from "node:fs/promises"
+import { mkdir, mkdtemp, readlink, rm, stat, symlink, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 
@@ -425,5 +425,33 @@ test("Claude preflights keybindings and preserves personal context blocks", asyn
     expect((await runSettings(home, ["--check"])).exitCode).toBe(0)
     await writeFile(path, original)
     expect((await runSettings(home, ["--check"])).exitCode).toBe(1)
+  })
+})
+
+test("repair linked shortcuts and report owned aliases without values", async () => {
+  await withHome({}, async (home, settingsPath) => {
+    const link = join(home, ".claude/keybindings.json")
+    const target = join(home, "keys.json")
+    const before = await Bun.file(settingsPath).text()
+    await symlink(target, link)
+    expect((await runSettings(home, ["--run"])).exitCode).not.toBe(0)
+    await writeFile(target, '{"bindings":[{"context":"Chat","bindings":{"ctrl+j":42}}]}')
+    expect((await runSettings(home, ["--run"])).exitCode).not.toBe(0)
+    expect(await Bun.file(settingsPath).text()).toBe(before)
+    const keys = { bindings: [
+      { context: "Chat", bindings: { escape: null, esc: "chat:cancel" } },
+      { context: "Global", bindings: { "control+t": "private-action" } },
+    ] }
+    await writeFile(target, JSON.stringify(keys))
+    const dry = await runSettings(home, ["--dry-run"])
+    expect(dry.stdout).toContain("Chat.esc")
+    expect(dry.stdout).toContain('Global."control+t"')
+    expect(dry.stdout).not.toContain("private-action")
+    expect((await runSettings(home, ["--run"])).exitCode).toBe(0)
+    expect(await readlink(link)).toBe(target)
+    const { bindings } = await Bun.file(target).json()
+    expect(bindings[0].bindings).toEqual({ escape: null })
+    expect(bindings[1].bindings).not.toHaveProperty("control+t")
+    expect((await runSettings(home, ["--check"])).exitCode).toBe(0)
   })
 })

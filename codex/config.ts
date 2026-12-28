@@ -98,6 +98,23 @@ const mergeTables = (runtime: TomlTable, owned: TomlTable): TomlTable => {
   return merged
 }
 
+// Codex validates list and approval actions together. Do not install a
+// second meaning for Ctrl+O over a personal binding in either context.
+function checkListCancel(keymap: TomlTable) {
+  for (const context of ["list", "approval"]) {
+    const actions = keymap[context]
+    if (!isTomlTable(actions)) continue
+    for (const [action, keys] of Object.entries(actions)) {
+      if (context === "list" && action === "cancel") continue
+      for (const key of Array.isArray(keys) ? keys : [keys]) {
+        if (typeof key === "string" && /^(ctrl|control)[+-]o(\s|$)/i.test(key.trim())) {
+          throw new Error(`Ctrl+O conflicts with tui.keymap.${context}.${action}`)
+        }
+      }
+    }
+  }
+}
+
 export const mergeRuntimeConfig = (
   runtimeConfig: TomlTable,
   config: TomlTable = dotfileConfig,
@@ -111,7 +128,14 @@ export const mergeRuntimeConfig = (
     if (key in cleanedRuntimeConfig) delete managedConfig[key]
   }
 
-  return mergeTables(cleanedRuntimeConfig, managedConfig)
+  const merged = mergeTables(cleanedRuntimeConfig, managedConfig)
+  const tui = merged.tui
+  if (isTomlTable(tui) && isTomlTable(tui.keymap) &&
+      isTomlTable(tui.keymap.list) && Array.isArray(tui.keymap.list.cancel) &&
+      tui.keymap.list.cancel.some(key => key === "ctrl-o")) {
+    checkListCancel(tui.keymap)
+  }
+  return merged
 }
 
 const schemaDirective =

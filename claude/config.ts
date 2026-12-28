@@ -3,7 +3,8 @@ import { dirname, resolve } from "node:path"
 import { bash } from "@uniquedivine/bash"
 import { Command } from "commander"
 
-import { unifiedDiff } from "../configDiff.ts"
+import { keybindingsTarget } from "../aicli/keybindings.ts"
+import { changedKeyPaths, formatKeyChanges, unifiedDiff } from "../configDiff.ts"
 
 type JsonPrimitive = string | number | boolean | null
 type JsonValue = JsonPrimitive | JsonValue[] | JsonObject
@@ -457,12 +458,18 @@ export const keybindings = [
   { context: "DiffDialog", bindings: { "ctrl+o": "diff:dismiss" } },
 ] satisfies JsonObject[]
 
-export function mergeKeybindings(config: JsonObject): JsonObject {
+function canonicalShortcut(key: string) {
+  return key.trim().toLowerCase().replace(/\s+/g, " ")
+    .replace(/\bcontrol\+/g, "ctrl+").replace(/^esc$/, "escape")
+}
+
+export function mergeKeybindings(config: JsonObject) {
   const blocks = config.bindings === undefined ? [] : config.bindings
   if (!Array.isArray(blocks)) throw new Error("Expected Claude bindings array")
   const next = blocks.map(block => {
     if (!isJsonObject(block) || typeof block.context !== "string" ||
-        !isJsonObject(block.bindings)) {
+        !isJsonObject(block.bindings) ||
+        Object.values(block.bindings).some(v => v !== null && typeof v !== "string")) {
       throw new Error("Expected context blocks in Claude keybindings.json")
     }
     return { ...block, context: block.context, bindings: block.bindings }
@@ -471,8 +478,14 @@ export function mergeKeybindings(config: JsonObject): JsonObject {
   // Claude resolves duplicate contexts in file order. Update the last one.
   for (const { context, bindings } of keybindings) {
     const block = next.findLast(item => item.context === context)
-    if (block) block.bindings = { ...block.bindings, ...bindings }
-    else next.push({ context, bindings })
+    if (!block) {
+      next.push({ context, bindings })
+      continue
+    }
+    const personal = Object.entries(block.bindings).filter(([key]) =>
+      !Object.hasOwn(bindings, canonicalShortcut(key))
+    )
+    block.bindings = { ...Object.fromEntries(personal), ...bindings }
   }
   return { ...config, bindings: next }
 }
@@ -491,12 +504,16 @@ export async function applyConfig({
   dryRun = false,
   quiet = false,
 }: ConfigOptions = {}): Promise<boolean> {
-  const keysPath = resolve(dirname(settingsPath), "keybindings.json")
+  const keysPath = await keybindingsTarget(resolve(dirname(settingsPath), "keybindings.json"))
   const [{ config: keys }] = await Promise.all([
     readJsonObject(keysPath), readJsonObject(settingsPath), readJsonObject(statePath),
   ])
   const nextKeys = mergeKeybindings(keys)
-  const keysChanged = stringify(keys) !== stringify(nextKeys)
+  const changes = nextKeys.bindings.flatMap(({ context, bindings }, i) => {
+    const old = Array.isArray(keys.bindings) ? keys.bindings[i] : undefined
+    const before = isJsonObject(old) && isJsonObject(old.bindings) ? old.bindings : {}
+    return changedKeyPaths(before, bindings, context)
+  })
   // State repair can be blocked by running Claude. Check it before settings
   // writes so that a blocked setup leaves all files untouched.
   const stateChanged = await applyState({
@@ -509,11 +526,11 @@ export async function applyConfig({
     dryRun,
     quiet,
   })
-  if (keysChanged) {
-    if (!quiet) console.log(`Claude Code keybindings differ: ${keysPath}`)
+  if (changes.length) {
+    if (!quiet) console.log(keysPath, formatKeyChanges(changes))
     if (!dryRun) await writeConfig(keysPath, stringify(nextKeys))
   }
-  return stateChanged || settingsChanged || keysChanged
+  return stateChanged || settingsChanged || changes.length > 0
 }
 
 interface CliOptions {
