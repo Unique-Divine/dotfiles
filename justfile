@@ -822,7 +822,7 @@ i-bash:
   source linux/bash/bashlib.sh
   if is_omarchy; then
     omarchy pkg add base-devel openssh mosh ca-certificates gnupg curl trash-cli \
-      clang protobuf sqlite pass unzip bubblewrap rsync bash-completion zsh go kubectl ghostty tailscale \
+      clang protobuf sqlite pass unzip bubblewrap rsync bash-completion zsh go ghostty tailscale \
       telegram-desktop
     bash linux/omarchy/sync-telegram.sh
     just bun-bootstrap
