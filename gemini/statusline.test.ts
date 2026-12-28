@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { mkdtempSync, rmSync } from "node:fs"
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 
@@ -9,6 +9,7 @@ import { render } from "./statusline.ts"
 test("AGY command shows one yellow effort label with context and mode instead of Git", () => {
   const home = mkdtempSync(join(tmpdir(), "agy line "))
   try {
+    writeFileSync(join(home, "bunfig.toml"), 'preload = ["./missing-preload.ts"]')
     expect(Bun.spawnSync(["git", "init", "-b", "ud/userbox", home]).success).toBe(true)
     const session = {
       model: { id: "neon", display_name: "Gemini Neon (Medium)", effort: "medium" },
@@ -16,7 +17,8 @@ test("AGY command shows one yellow effort label with context and mode instead of
       vim: { mode: "INSERT" }, cycle_mode: "auto",
     }
     const result = Bun.spawnSync(["sh", "-c", settings.statusLine.command], {
-      stdin: Buffer.from(JSON.stringify(session)), env: { ...process.env, HOME: home },
+      stdin: Buffer.from(JSON.stringify(session)),
+      cwd: home, env: { ...process.env, HOME: home },
     })
     expect(result.exitCode).toBe(0)
     expect(result.stdout.toString()).toBe(

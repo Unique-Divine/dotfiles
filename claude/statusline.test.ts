@@ -19,6 +19,7 @@ test("omits absent data and preserves Vim labels and reverse video", () => {
 test("configured command reads JSON and the current theme on every invocation", () => {
   const home = mkdtempSync(join(tmpdir(), "claude line "))
   try {
+    writeFileSync(join(home, "bunfig.toml"), 'preload = ["./missing-preload.ts"]')
     expect(Bun.spawnSync(["git", "init", "-b", "ud/sync", home]).success).toBe(true)
     const theme = join(home, ".local/state/omarchy/current/theme")
     mkdirSync(theme, { recursive: true })
@@ -32,7 +33,7 @@ test("configured command reads JSON and the current theme on every invocation", 
         effort: { level: "medium" }, context_window: { used_percentage: 50 },
       }
       const result = Bun.spawnSync(["sh", "-c", dotfileSettings.statusLine.command], {
-        env: { ...process.env, HOME: home },
+        cwd: home, env: { ...process.env, HOME: home },
         stdin: Buffer.from(JSON.stringify(session)),
       })
       expect(result.exitCode).toBe(0)

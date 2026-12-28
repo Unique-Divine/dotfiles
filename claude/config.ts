@@ -66,7 +66,8 @@ export const dotfileSettings = {
   },
   statusLine: {
     type: "command",
-    command: [process.execPath, statusLinePath].map(path => Bun.$.escape(path)).join(" "),
+    command: [process.execPath, "--config=/dev/null", statusLinePath]
+      .map(path => Bun.$.escape(path)).join(" "),
   },
   // Like Codex's `alternate_screen = "never"`: keep chat output in the
   // multiplexer's scrollback.

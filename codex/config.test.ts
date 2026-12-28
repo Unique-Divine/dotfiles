@@ -91,7 +91,7 @@ describe("codex config", () => {
     expect(merged.mcp_servers).toEqual({
       "codex-footer": {
         command: process.execPath,
-        args: [join(import.meta.dir, "statusline.ts")],
+        args: ["--config=/dev/null", join(import.meta.dir, "statusline.ts")],
       },
     })
     expect(merged.tui).toEqual(dotfileConfig.tui)

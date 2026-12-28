@@ -189,7 +189,7 @@ describe("claude settings", () => {
   test("points the status line at this checkout's script", () => {
     expect(dotfileSettings.statusLine).toEqual({
       type: "command",
-      command: `${Bun.$.escape(process.execPath)} ${Bun.$.escape(statusLinePath)}`,
+      command: `${Bun.$.escape(process.execPath)} "--config=/dev/null" ${Bun.$.escape(statusLinePath)}`,
     })
     expect(statusLinePath).toBe(join(import.meta.dir, "statusline.ts"))
     const migrated = mergeRuntimeSettings({

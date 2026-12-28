@@ -17,7 +17,7 @@ export const settings = {
   colorScheme: "terminal",
   statusLine: {
     type: "command",
-    command: [process.execPath, join(import.meta.dir, "statusline.ts")]
+    command: [process.execPath, "--config=/dev/null", join(import.meta.dir, "statusline.ts")]
       .map(path => Bun.$.escape(path)).join(" "),
   },
 }
