@@ -20,78 +20,80 @@ self-updates so the binary stays at the locked version.
 
 ## Permissions and Planning
 
-**Use this profile only in trusted workspaces.** On every machine that runs
-`just sync`, AGY can edit files and run host commands outside the workspace
-without asking. Explicit ask and deny rules and administrator restrictions
-still apply.
+**Use this profile only in trusted workspaces.** AGY can edit files and run host
+commands outside the workspace without asking. No sandbox or reviewer checks a
+command first. Explicit ask and deny rules and administrator restrictions still
+apply, so use `/permissions` to add a rule for any command that should stop.
 
-### How to Plan
+### Why the Settings Are Like This
 
-Leave AGY in `auto`, which the status line shows as `yolo mode`, and start the
-request with the slash command `/plan`:
+Agent chats start in `~/boku`, but the work spans sibling repos such as
+`~/ud-web` and network tools such as `gh`. AGY's terminal sandbox confines
+commands to the workspace and restricts network access. With the sandbox on,
+ordinary research keeps leaving it, and AGY spams you with permission questions,
+even while it is only planning.
 
-```text
-/plan Group the open Dependabot PRs into one release branch
-```
-
-AGY researches the task, writes a plan, and waits for approval before it
-changes code. Open the plan with `/artifact`, then approve it or reply with
-changes. This matches planning in Claude Code and Codex: research runs without
-permission questions, and the plan is the point where AGY stops.
-
-Don't press Shift+Tab to plan. Execution mode `plan` adds the same `/plan`
-instruction to each prompt, but it also leaves `auto`. With the earlier
-sandboxed settings, planning in that mode produced repeated permission
-questions. Type `/plan` for each request that needs a plan instead.
-
-### Why These Settings Go Together
-
-Agent chats start in `~/boku` but work across sibling repos such as `~/ud-web`,
-and they use network tools such as `gh`. The profile gives AGY the same access
+These four settings work together to prevent that. They give AGY the same access
 as Codex with `approval_policy = "never"` and
 `sandbox_mode = "danger-full-access"`.
 
 | Setting | Value | Reason |
 | --- | --- | --- |
-| `agentMode` | `auto` | Start in the mode that applies edits without a diff prompt |
-| `toolPermission` | `always-proceed` | Run commands, web requests, and MCP tools without asking, in every execution mode |
-| `enableTerminalSandbox` | `false` | Let commands reach sibling repos, the home directory, and the network |
-| `artifactReviewPolicy` | `always-proceed` | Don't stop for review of every document AGY writes; `/plan` still asks for approval |
+| `agentMode` | `auto` | Applies edits without a diff prompt. The status line shows it as `yolo mode`. |
+| `toolPermission` | `always-proceed` | Runs commands, web requests, and MCP tools without asking. |
+| `enableTerminalSandbox` | `false` | Lets commands reach sibling repos, the home directory, and the network. |
+| `artifactReviewPolicy` | `always-proceed` | Lets AGY write documents without stopping for review of each one. |
 
-Change them as a set. Each partial version brings back a problem:
+Keep all four. Mode `auto` turns on the sandbox by default and sends commands
+that leave it to a reviewer, which can still ask you. Setting `always-proceed`
+overrides that review. If the sandbox stays on, commands can still fail when
+they need files or network access outside it.
 
-- **`auto` alone** turns on the terminal sandbox. A reviewer checks commands
-  that need to leave it and can still stop to ask.
-- **`proceed-in-sandbox` with the sandbox on** was an earlier version of this
-  profile
-  ([Unique-Divine/dotfiles#389](https://github.com/Unique-Divine/dotfiles/pull/389)).
-  It asked about `gh` and about commands in repos outside `~/boku`.
-  The sandbox also blocked `just gemini --run` from writing AGY's own settings.
-- **`always-proceed` with the sandbox on** removes the questions, but sandboxed
-  commands can still fail on files and network access outside the sandbox.
+### How to Plan in AGY
 
-The tradeoff is that no sandbox or reviewer checks a command before it reaches
-the host. Add ask or deny rules with `/permissions` for commands that should
-still stop.
+1. Stay in `yolo mode`.
+2. Start the request with the slash command `/plan`:
 
-On December 28, 2026, AGY 1.6.4 used these settings to plan and merge a
-dependency update in `~/ud-web` from a `~/boku` chat. Its `git` and `gh`
-commands ran without the sandbox, and it still waited for approval of the plan.
-Shift+Tab `plan` mode was not retested with these settings.
+   ```text
+   /plan Group the open Dependabot PRs into one release branch
+   ```
 
-## Settings Ownership
+3. Let AGY research. It can read other repos and run commands without asking.
+4. Open the plan with `/artifact`. AGY waits for your approval before it changes
+   code. Approve the plan, or reply with changes.
 
-To change the persistent policy, edit [config.ts](config.ts) and run sync again.
-Sync leaves `allowNonWorkspaceAccess` alone, so AGY's file tools can treat
-paths outside the workspace differently on each machine. Check it in `/config`.
+Planning then works as it does in Claude Code and Codex: the plan is the one
+place where AGY stops for you.
+
+Use `/plan` instead of pressing Shift+Tab to reach `plan mode`. Both give AGY the
+same planning instruction. Shift+Tab also leaves `yolo mode` and applies the
+instruction to every prompt until you switch back, while `/plan` applies it to
+one request.
+
+## How Dotfiles Controls the Settings
+
+The [config module](config.ts) is the source for these settings. Its `settings`
+object lists every key that dotfiles manages. Command `just sync`, or
+`just gemini --run` for AGY alone, writes those keys into
+`~/.gemini/antigravity-cli/settings.json`.
+
+The settings file is generated in place, not symlinked, because AGY also saves
+local choices there. Sync replaces only the managed keys, including the entire
+`statusLine` command. It keeps model and effort choices, trusted workspaces,
+permission rules, and other local preferences.
+
+1. To change a managed setting on every machine, edit `config.ts` and sync.
+   A change made in `/config` lasts only until the next sync.
+2. To see which managed keys differ, run `just gemini --dry-run`.
+3. To apply a change to AGY, sync and then start a fresh session.
+
+Setting `allowNonWorkspaceAccess` controls AGY's file tools outside the
+workspace. Dotfiles doesn't manage it, so check it in `/config` on each machine.
 
 Sync also manages [shortcuts](../aicli/README.md) in the adjacent
-`keybindings.json`. The settings file is `~/.gemini/antigravity-cli/settings.json`.
-Sync owns the keys listed in `settings`, including the entire `statusLine`
-command. It preserves model and effort choices, trusted workspaces, permission
-lists and other local preferences. If the file is malformed, repair it before
-retrying. After moving Bun or the checkout, run `just gemini --run` to refresh
-both absolute paths.
+`keybindings.json`. If either file is malformed, repair it before retrying.
+After moving Bun or the checkout, run `just gemini --run` to refresh both
+absolute paths.
 
 ## Prompt and Status Line
 
