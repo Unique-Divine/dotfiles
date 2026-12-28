@@ -600,14 +600,7 @@ bun-activate-mdtoc VERSION="0.1.0":
 
 # Install or verify the native Claude CLI and its command resolution.
 claude-install:
-  #!/usr/bin/env bash
-  set -euo pipefail
-  source linux/bash/bashlib.sh
-  if is_omarchy; then
-    omarchy install ai cli --check claude || omarchy install ai cli claude
-  else
-    bash claude/native.sh --run
-  fi
+  bash claude/native.sh --run
 
 # Check the native Claude installation without installing or updating it.
 claude-health:
@@ -621,15 +614,19 @@ cursor-install:
 cursor-health:
   @bash cursor/native.sh --check
 
-# Install the standalone Codex CLI when it's missing, then verify it runs.
+# Install the standalone Codex CLI and make it the only copy on Omarchy.
 codex-install:
   #!/usr/bin/env bash
   set -euo pipefail
   source linux/bash/bashlib.sh
+  bash codex/native.sh --run
   if is_omarchy; then
-    omarchy install ai cli --check codex || omarchy install ai cli codex
-  else
-    bash codex/native.sh --run
+    export PATH="$HOME/.local/bin:$PATH"
+    omarchy pkg drop openai-codex
+    # Omarchy skips its package when it finds ours, along with this setup.
+    omarchy install ai cli codex
+    omarchy-agent-launcher codex
+    omarchy-agent-integrate-herdr codex
   fi
 
 # Install or verify the pinned Grok YOLO fork.

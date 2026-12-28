@@ -343,7 +343,12 @@ Claude updates independently of the Bun package lock.
 
 Codex works the same way: `just sync` and `just codex-install` install the
 standalone CLI with OpenAI's installer when it's missing
-([`codex/native.sh`](codex/native.sh)).
+([`codex/native.sh`](codex/native.sh)). It is the only Codex install on every
+machine. On Omarchy, the launcher and account switcher run whichever `codex` is
+on `PATH`, so they use this copy too. The same commands remove Omarchy's
+`openai-codex` package, which would be a second copy on its own update schedule.
+Don't symlink `/usr/bin/codex` to the standalone instead: pacman owns that path
+and can overwrite the link.
 
 `just sync` installs the Cursor CLI before configuring its integrations.
 Use `just cursor-install` to repair it and `just cursor-health` to check
