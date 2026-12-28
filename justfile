@@ -34,6 +34,15 @@ test-bun:
 test-bun-serial:
   BUN_PR_FILES= bun ./ci-bun.ts
 
+# Lint, type-check, and test the Claude Code and Codex status lines.
+test-statusline:
+  uvx ruff check claude/statusline*.py codex/statusline*.py
+  uvx ruff format --check claude/statusline*.py codex/statusline*.py
+  uvx ty check claude/statusline.py codex/statusline.py
+  # The test files share a name, so pytest runs them separately.
+  uvx pytest -q claude/statusline_test.py
+  uvx pytest -q codex/statusline_test.py
+
 # Neovim Lua unit tests; no plugins load.
 test-nvim:
   nvim --headless -u NONE -l nvim/tests/lsp_tooling_test.lua

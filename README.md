@@ -38,6 +38,7 @@ machines.
 - [03. Pin upstream CLI binaries with mise](adr/03-mise-binary-versions.md)
 - [04. Reconcile managed links with Bun](adr/04-bun-managed-links.md)
 - [05. Use terminal theme colors in agent status lines](adr/05-ansi-colors-statusline.md)
+- [06. Select CI checks in one workflow](adr/06-ci-check-selection.md)
 
 ## Benchmarks and Testing
 
@@ -66,10 +67,12 @@ The [root CI workflow](.github/workflows/ci.yml) uses
 [shared path filters](.github/filters.yml) to select checks for PRs and
 `main` pushes. Editing a filter selects its component alongside any other
 matching paths. Changing the workflow itself selects every component.
+[ADR 06](adr/06-ci-check-selection.md) explains the setup and how to add a check.
 
 | Component | Checks |
 | --- | --- |
 | Bun and shell scripts | `just typecheck`, `just test-bun` |
+| Claude Code and Codex status lines | `just test-statusline` |
 | Neovim | Headless Lua tests with the locked binary and no plugins |
 | Root Cargo workspace | `just test-rust`, Clippy |
 | Herdr | Nextest and the private D-Bus shutdown test |

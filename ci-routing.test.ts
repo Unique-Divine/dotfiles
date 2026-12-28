@@ -114,6 +114,9 @@ const cases: [string, string[], string[]][] = [
     Object.keys(filters).filter((key) => key !== "routing")],
   ["editor", ["nvim/lua/core/bun-lsp.lua"], ["nvim"]],
   ["recipes", ["justfile"], ["bun"]],
+  ["Claude status line", ["claude/statusline.py"], ["bun", "statusline"]],
+  ["Codex status line test", ["codex/statusline_test.py"], ["bun", "statusline"]],
+  ["Grok status line", ["grok/statusline.sh"], ["bun"]],
   ["shared filters", [".github/filters.yml"], ["routing"]],
 ]
 for (const [name, paths, domains] of cases) {
@@ -206,6 +209,7 @@ const off = {
   prepare: "false",
   bun: "false",
   nvim: "false",
+  statusline: "false",
   rust: "false",
   herdr_native: "false",
   herdr_test: "false",
@@ -446,6 +450,7 @@ test("Herdr installs Zig only for a stale Ghostty pin", async () => {
 const selectors: Record<string, keyof typeof off> = {
   bun: "bun",
   nvim: "nvim",
+  statusline: "statusline",
   "rust-test": "rust",
   clippy: "rust",
   "herdr-test": "herdr_test",
@@ -496,6 +501,8 @@ for (const [job, status, selected] of [
   ["build", "cancelled", { ...off, herdr_native: "true" }],
   ["prepare", "skipped", { ...off, prepare: "true" }],
   ["nvim", "skipped", { ...off, nvim: "true" }],
+  ["statusline", "failure", { ...off, statusline: "true" }],
+  ["statusline", "skipped", { ...off, statusline: "true" }],
   ["publish", "skipped", { ...off, publish: "true" }],
   ["publish", "failure", { ...off, publish: "true" }],
 ] as const) {
@@ -508,7 +515,7 @@ for (const [job, status, selected] of [
   })
 }
 
-test("standalone PR checks stay limited to Ghostty sources and the agent status lines", async () => {
+test("standalone PR checks stay limited to Ghostty sources", async () => {
   const files = await Array.fromAsync(
     new Bun.Glob(".github/workflows/*.yml").scan("."),
   )
@@ -519,19 +526,9 @@ test("standalone PR checks stay limited to Ghostty sources and the agent status 
   )
   const prWorkflows = workflows.filter((file) => file.on.pull_request !== undefined)
   expect(prWorkflows.map((file) => file.name).toSorted()).toEqual([
-    "Agent status lines",
     "CI",
     "libghostty-vt",
   ])
-  const footer = prWorkflows.find((file) => file.name === "Agent status lines")
-  // GitHub path filters do not expand braces, so list each directory.
-  const paths = [
-    "claude/statusline*.py",
-    "codex/statusline*.py",
-    ".github/workflows/codex-footer.yml",
-  ]
-  expect(footer.on.pull_request.paths).toEqual(paths)
-  expect(footer.on.push).toEqual({ branches: ["main"], paths })
   const dependency = prWorkflows.find((file) => file.name === "libghostty-vt")
   expect(dependency.on.schedule).toEqual([{ cron: "23 3 1 * *" }])
   expect(dependency.on.pull_request.paths).toContain("herdr/vendor/libghostty-vt/**")
