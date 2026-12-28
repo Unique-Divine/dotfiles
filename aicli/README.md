@@ -1,5 +1,7 @@
 # Vim Shortcuts in Coding CLIs
 
+See [ADR07](../adr/07-unified-ai-cli-keybindings.md) for the decision and live test procedure.
+
 Run `just sync` and start fresh sessions. The config checks in `just health`
 cover keybindings. These shortcuts apply at the prompt during generation.
 Dialogs and idle prompts can handle keys differently.

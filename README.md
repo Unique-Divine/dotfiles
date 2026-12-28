@@ -39,6 +39,7 @@ machines.
 - [ADR04: Reconcile Managed Links With Bun](adr/04-bun-managed-links.md)
 - [ADR05: Use Terminal Theme Colors in Agent Status Lines](adr/05-ansi-colors-statusline.md)
 - [ADR06: Select CI Checks in One Workflow](adr/06-ci-check-selection.md)
+- [ADR07: Unify Vim Keybindings Across Coding CLIs](adr/07-unified-ai-cli-keybindings.md)
 
 ## Benchmarks and Testing
 
