@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Install or verify the standalone Codex CLI.
-#   --check  verify Codex on PATH and its companion executables (default)
+#   --check  verify the install and that PATH selects it (default)
 #   --run    install or repair it with OpenAI's installer
 # Installer: https://learn.chatgpt.com/docs/codex/cli
 set -Eeuo pipefail
@@ -14,14 +14,9 @@ executable_file() {
 }
 
 codex_ok() {
-  local bin package_bin package_dir manifest
-  bin="$(type -P codex || true)"
-  # The installer can create the launcher before this shell's PATH includes it.
-  if [[ "$mode" == --run ]]; then
-    bin="${bin:-$local_bin}"
-  fi
-  executable_file "$bin" && "$bin" --version >/dev/null 2>&1 || return 1
-  package_bin="$(readlink -f -- "$bin")" || return 1
+  local package_bin package_dir manifest
+  executable_file "$local_bin" && "$local_bin" --version >/dev/null 2>&1 || return 1
+  package_bin="$(readlink -f -- "$local_bin")" || return 1
   package_bin="${package_bin%/*}"
   executable_file "$package_bin/codex-code-mode-host" || return 1
   package_dir="${package_bin%/*}"
@@ -40,6 +35,17 @@ codex_ok() {
   fi
 }
 
+# First codex on PATH. Omarchy's account dispatcher isn't an install: it runs
+# the next codex on PATH.
+selected_codex() {
+  local bin
+  while IFS= read -r bin; do
+    [[ "$bin" == */omarchy/agent-accounts/bin/* ]] && continue
+    printf '%s\n' "$bin"
+    return
+  done < <(type -aP codex)
+}
+
 case "$mode" in
   --run)
     if ! codex_ok; then
@@ -51,6 +57,15 @@ case "$mode" in
 esac
 
 if ! codex_ok; then
-  echo "Codex or a companion executable is missing or broken. Check PATH and run just codex-install to repair." >&2
+  echo "Codex at $local_bin or a companion executable is missing or broken. Run just codex-install to repair." >&2
   exit 1
+fi
+
+# The installer can create the launcher before this shell's PATH includes it.
+if [[ "$mode" == --check ]]; then
+  selected="$(selected_codex)"
+  if [[ -z "$selected" || ! "$selected" -ef "$local_bin" ]]; then
+    echo "Codex resolves to ${selected:-nothing}, expected $local_bin. Check PATH and remove other Codex installs." >&2
+    exit 1
+  fi
 fi
