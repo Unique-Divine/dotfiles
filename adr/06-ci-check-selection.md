@@ -74,9 +74,9 @@ The pattern has four parts, and it can be copied to another repo.
   not only the files beside the test.
 - **Keep the decision in one place.** One job knows the event and the changed
   files. Other jobs only read its answer.
-- **Run more when unsure.** An unknown file or missing data selects the full
-  Bun suite. An extra run costs minutes, and a skipped test can let a bug
-  through.
+- **Run more when unsure.** Once CI selects the Bun job, an unmapped input or
+  missing file list runs the full Bun suite. A file outside the Bun filters
+  cannot select that job on its own.
 - **Require what was selected.** A skipped job is fine only if the decision said
   to skip it.
 
