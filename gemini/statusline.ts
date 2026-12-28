@@ -2,7 +2,7 @@ import { ansiLine, gap } from "../aicli/statusline.ts"
 
 interface Session {
   cwd?: string
-  workspace?: { current_dir?: string }
+  workspace?: { project_dir?: string, current_dir?: string }
   model?: { display_name?: string, id?: string, effort?: string } | null
   context_window?: {
     used_percentage?: number | null
@@ -46,7 +46,7 @@ export function render(session: Session) {
     ? display.slice(0, -effort.length - 3)
     : display || model?.id
   const line = ansiLine({
-    cwd: session.workspace?.current_dir || session.cwd,
+    cwd: session.workspace?.project_dir || session.workspace?.current_dir || session.cwd,
     model: name,
     effort,
     windowSize: workingWindow(session.context_window),

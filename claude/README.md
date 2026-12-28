@@ -43,7 +43,7 @@ claude.ai session link. Sync also removes the deprecated
 
 Object `dotfileSettings` also sets `statusLine` to run script `statusline.ts`
 from this checkout with Bun. It shows the vim
-mode as 普通 (NORMAL) or 入れる (INSERT), then the working directory with `$HOME`
+mode as 普通 (NORMAL) or 入れる (INSERT), then the project directory with `$HOME`
 shortened to `~`, the model, the percent of the context window in use, and the
 git branch. The model has the same robot icon and short effort label as the
 Codex footer, such as `(m)` for medium. The colors follow the terminal theme,

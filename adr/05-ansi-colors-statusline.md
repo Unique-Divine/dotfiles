@@ -8,12 +8,12 @@ All three lines come from Bun scripts in this repo and share one builder,
 `aicli/statusline.ts`, which sets the order and the labels.
 
 ```text
-Claude Code:  入れる  ~/boku  󰚩 Opus 5.6 (m)  󰧑 22% (400K)   ud/userbox
-Antigravity:  入れる  ~/boku  󰚩 Gemini Carbon (m)  󰧑 14% (512K)  ⏵⏵ yolo mode (esc shift+tab)
-Codex:        ~/boku  󰚩 GPT-6.3 Astra (m)  󰧑 38% (258K)   ud/userbox
+Claude Code:  入れる   ~/boku  󰚩 Opus 5.6 (m)  󰧑 22% (400K)   ud/userbox
+Antigravity:  入れる   ~/boku  󰚩 Gemini Carbon (m)  󰧑 14% (512K)  ⏵⏵ yolo mode (esc shift+tab)
+Codex:         ~/boku  󰚩 GPT-6.3 Astra (m)  󰧑 38% (258K)   ud/userbox
 ```
 
-Each line shows the working directory, the model with its reasoning effort, and
+Each line shows the workspace directory, the model with its reasoning effort, and
 the percent of the context window in use. Claude Code and Codex end with the
 Git branch. Because a custom status line hides Antigravity's built-in footer,
 Antigravity ends with the active `Shift+Tab` execution mode instead. Claude Code
@@ -22,16 +22,6 @@ own Vim indicator.
 
 Claude Code and Codex show context usage before the Git branch. Antigravity
 shows it before the execution mode.
-
-The brain shows the client's percentage followed by the window in tokens.
-Codex excludes a 12k baseline from its percentage. Claude Code can report
-a 1M maximum while using a smaller automatic window. We infer the
-matching menu size from the input tokens and rounded percentage.
-Use `/autocompact` to verify it. Antigravity uses its auto-compaction
-ceiling, which we recover from input tokens and the unrounded percentage.
-Check `/context` for the ceiling. Grok uses the full session window and
-reports its compaction threshold separately. If the window is unknown
-or ambiguous, only the percentage appears.
 
 This decision began with Claude Code and Codex, before Antigravity was added.
 Omarchy themes recolor the terminal, but most of these colors stayed the same
@@ -148,20 +138,72 @@ The fallback covers machines without Omarchy and the themes that define no
 orange. Of the 24 themes that ship with Omarchy, those are White, Solitude, and
 Last Horizon.
 
-## What the Colors Mean
+## Workspace Directory
 
-The context window is the only part whose color carries a warning:
+The folder icon `` matches the shell prompt. Claude Code and Antigravity
+prefer `workspace.project_dir` so the path stays tied to the project when
+a command runs elsewhere. They fall back to `workspace.current_dir`, then
+`cwd`. Codex exposes `thread.workspace.cwd`. The Git branch belongs to
+the displayed path. Antigravity displays its mode in place of a branch.
 
-- Cyan below 50%
-- Yellow from 50%
-- Red from 72%
+New Herdr panes default to `~/boku` unless the caller supplies a directory.
+The footer displays what the client reports. It cannot change where a chat
+starts or tell you which worktree a particular command touched.
 
-All three use the same thresholds. The other colors only separate one part from
-the next.
+## Context Window in the Status Line
 
-Antigravity is the one overlap. Its model name and its `yolo mode` badge are
-yellow, so from 50% they share that color with the context window. The model
-name never changes color, and the warning is always on the percentage.
+Read `󰧑 86% (400K)` as 86% of a 400,000-token working window in use.
+The percentage comes from the client. The size explains what the client
+measured. We round the size to whole thousands or millions because the
+line has to fit in a split pane. We omit the size when we cannot tell
+which window the percentage refers to.
+
+Showing the model maximum beside the percentage gave a misleading result
+in two clients. On 2026-12-28 we opened fresh sessions on Userbox, asked
+for a short reply, and compared each footer with the client's own usage
+data. These were the windows in those sessions. The renderer looks up
+the size on each update so a different model or setting can change it.
+
+| Client | What we saw | How the footer gets the size |
+| --- | --- | --- |
+| Claude Code 2.1.358, Opus 5.6 | 48,011 input tokens at 12%. The model maximum was 1M. | Compare the rounded percentage against the available window sizes. Only 400K fit. `/autocompact` confirmed it. |
+| Antigravity 1.6.4, Gemini Carbon | 26,725 input tokens at 5.2197265625%. The maximum was 1,048,576. | Divide 26,725 by 0.052197265625 to get 512K. A second turn gave the same result. `/context` confirmed the server's 512K ceiling. |
+| Codex 0.180.0, GPT-6.3 Astra | Codex reported a usable window of 258,400 tokens. | Display 258K. Codex subtracts a 12K baseline from both usage and capacity before calculating its percentage. |
+
+Claude's rounded percentage can fit several sizes early in a conversation.
+A custom size outside the menu can also fool the estimate. Check
+`/autocompact` before using that number in an experiment.
+
+### What the Colors Mean
+
+Color follows the displayed percentage after rounding. All three clients
+use the same boundaries so a glance across panes tells you which chats
+have used the largest share of their window.
+
+| Displayed usage | Color |
+| --- | --- |
+| 0% to 59% | Cyan |
+| 60% to 92% | Yellow |
+| 93% to 100% | Red |
+
+The earlier rule turned red at 72%. An Opus session could still have
+about 79K tokens to go at that point (367K minus 72% of 400K).
+Reserving red for the last few percent makes that warning less frequent.
+
+**A chat can compact while the indicator is yellow.** Claude Code usually
+compacts near 367K of 400K, around 92%. Astra's default limit corresponds
+to about 94% on screen. Gemini Carbon reported the full 512K as its
+trigger. These are expectations from settings and client behavior.
+The color changes neither trigger compaction nor predict reasoning quality.
+
+We checked 59%, 60%, 92% and 93% with synthetic readings for all three
+clients. The preview showed cyan, yellow, yellow and red respectively.
+Model, branch and mode colors stay fixed when usage changes.
+
+See the [Userbox measurements and calculations](https://github.com/Unique-Divine/boku/blob/ud/userbox/epics/stark/31-compaction-2026-12-28.md#how-to-read-the-brain-icon),
+[Claude Code status fields](https://code.claude.com/docs/en/statusline#context-window-fields),
+[Antigravity context command](https://antigravity.google/docs/cli/commands/context/)
+and [Codex percentage calculation](https://github.com/openai/codex/blob/rust-v0.180.0/codex-rs/protocol/src/protocol.rs#L2848-L2893).
 
 ## Considered Options
 
@@ -188,7 +230,7 @@ this repo. The scripts hold no copy of any theme's palette.
 The theme author controls the result, which has some costs:
 
 - A color name is not a promise. Red is `#50f872`, a green, in Hackerman, so the
-  72% warning does not look red there. Orange is a blue in Lumon and Lupine.
+  93% warning does not look red there. Orange is a blue in Lumon and Lupine.
 - Orange in Catppuccin is `#f6b6ab`, a pale peach. It still differs from the
   Codex cyan.
 - Magenta in Catppuccin Latte has a contrast ratio of 2.3, so the branch is
@@ -215,7 +257,7 @@ Print the raw codes that the Claude script sends:
 
 ```sh
 echo '{"cwd":"'"$PWD"'","vim":{"mode":"INSERT"},"model":{"id":"opus"},
-  "context_window":{"used_percentage":55}}' \
+  "context_window":{"used_percentage":60}}' \
   | bun claude/statusline.ts | cat -v
 ```
 
@@ -231,7 +273,9 @@ just test-statusline
 ## Scope and Related Files
 
 This record covers Claude Code, Codex, and Antigravity CLI. The Grok status line
-in `grok/statusline.sh` still uses exact onedark shades. Claude Code draws the
+in `grok/statusline.sh` uses the same context colors and shows the current
+directory because Grok has no project directory field. Its other colors
+use exact onedark shades. Claude Code draws the
 line below the status line itself, with colors from its own theme file.
 
 - [Claude Code status line](../claude/statusline.ts) and its
