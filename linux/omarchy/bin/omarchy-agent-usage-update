@@ -1,0 +1,46 @@
+#!/bin/sh
+# Read Antigravity usage with Omarchy's unreleased collector.
+#
+# agy 1.6 saves its sign-in under a name that Omarchy 4.6.3 and older don't look
+# for. omarchy-agent-usage-agy beside this file is an unmodified copy from
+# https://github.com/omacom/omarchy at c4bbdfa5b2a3. The stock updater ignores
+# PATH when it picks collectors, so run that one here and leave it the rest.
+#
+# Once the installed collector knows the new name, this only runs the stock
+# updater. Delete both files then.
+set -eu
+stock=/usr/share/omarchy/bin
+if grep -q antigravity-unified "$stock/omarchy-agent-usage-agy"; then
+  exec "$stock/omarchy-agent-usage-update" "$@"
+fi
+export OMARCHY_PATH="${OMARCHY_PATH:-/usr/share/omarchy}"
+
+status=0
+"$stock/omarchy-agent-usage-update" --except agy "$@" || status=$?
+
+# Same arguments as the stock updater: flags, --except <agent>, agent names.
+flags="" named="" wanted="" excluded=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --force | --limits-only) flags="$flags $1" ;;
+    --except) shift; [ "${1:-}" != agy ] || excluded=1 ;;
+    agy) wanted=1 ;;
+    *) named=1 ;;
+  esac
+  [ $# -eq 0 ] || shift
+done
+[ -z "$excluded" ] || exit "$status"
+[ -n "$wanted" ] || [ -z "$named" ] || exit "$status"
+
+dir="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/agents/usage"
+tmp="$(mktemp "$dir/.agy.XXXXXX")"
+trap 'rm -f "$tmp"' EXIT
+# shellcheck disable=SC2086 # flags holds separate words
+if nice "$(dirname "$(readlink -f "$0")")/omarchy-agent-usage-agy" $flags >"$tmp" &&
+  jq -e . "$tmp" >/dev/null 2>&1; then
+  mv "$tmp" "$dir/agy.json"
+else
+  echo "omarchy-agent-usage-update: agy collector failed" >&2
+  status=1
+fi
+exit "$status"
