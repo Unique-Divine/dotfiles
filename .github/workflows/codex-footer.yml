@@ -1,12 +1,14 @@
-name: Codex footer
+name: Agent status lines
 on:
   pull_request:
     paths:
+      - 'claude/statusline*.py'
       - 'codex/statusline*.py'
       - '.github/workflows/codex-footer.yml'
   push:
     branches: [main]
     paths:
+      - 'claude/statusline*.py'
       - 'codex/statusline*.py'
       - '.github/workflows/codex-footer.yml'
 
@@ -26,9 +28,11 @@ jobs:
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           enable-cache: false
-      - name: Check Codex footer
+      - name: Check status line scripts
         run: |
-          uvx ruff check codex/statusline{,_test}.py
-          uvx ruff format --check codex/statusline{,_test}.py
-          uvx ty check codex/statusline.py
+          uvx ruff check {claude,codex}/statusline{,_test}.py
+          uvx ruff format --check {claude,codex}/statusline{,_test}.py
+          uvx ty check {claude,codex}/statusline.py
+          # The test files share a name, so pytest runs them separately.
+          uvx pytest -q claude/statusline_test.py
           uvx pytest -q codex/statusline_test.py

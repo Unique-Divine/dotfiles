@@ -2,7 +2,7 @@
 # Grok status line. Reads the session JSON on stdin and prints one line:
 #   <path> <branch> <model> <context>
 # The path shortens $HOME to "~". Colors match the onedark lualine setup in
-# claude/statusline.sh. Grok does not send the editor mode, so this line has
+# claude/statusline.py. Grok does not send the editor mode, so this line has
 # no mode chip.
 #
 # Usage: echo '{"workspace":{"current_dir":"/tmp"}}' | bash statusline.sh
