@@ -8,9 +8,9 @@ All three lines come from Bun scripts in this repo and share one builder,
 `aicli/statusline.ts`, which sets the order and the labels.
 
 ```text
-Claude Code:  入れる  ~/boku  󰚩 Opus 5.6 (m)  󰧑 22% (~400k)   ud/userbox
-Antigravity:  入れる  ~/boku  󰚩 Gemini Carbon (m)  󰧑 14% (1.05M)  ⏵⏵ yolo mode (esc shift+tab)
-Codex:        ~/boku  󰚩 GPT-6.3 Astra (m)  󰧑 38% (258.4k)   ud/userbox
+Claude Code:  入れる  ~/boku  󰚩 Opus 5.6 (m)  󰧑 22% (400K)   ud/userbox
+Antigravity:  入れる  ~/boku  󰚩 Gemini Carbon (m)  󰧑 14% (512K)  ⏵⏵ yolo mode (esc shift+tab)
+Codex:        ~/boku  󰚩 GPT-6.3 Astra (m)  󰧑 38% (258K)   ud/userbox
 ```
 
 Each line shows the working directory, the model with its reasoning effort, and
@@ -25,10 +25,13 @@ shows it before the execution mode.
 
 The brain shows the client's percentage followed by the window in tokens.
 Codex excludes a 12k baseline from its percentage. Claude Code can report
-a 1M maximum while using a smaller automatic window. A tilde marks the
-one menu size consistent with the input tokens and rounded percentage.
-Use `/autocompact` to verify it. If the size is unknown or ambiguous,
-only the percentage appears. Grok uses the same notation in its shell script.
+a 1M maximum while using a smaller automatic window. We infer the
+matching menu size from the input tokens and rounded percentage.
+Use `/autocompact` to verify it. Antigravity uses its auto-compaction
+ceiling, which we recover from input tokens and the unrounded percentage.
+Check `/context` for the ceiling. Grok uses the full session window and
+reports its compaction threshold separately. If the window is unknown
+or ambiguous, only the percentage appears.
 
 This decision began with Claude Code and Codex, before Antigravity was added.
 Omarchy themes recolor the terminal, but most of these colors stayed the same

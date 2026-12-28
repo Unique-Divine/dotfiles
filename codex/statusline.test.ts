@@ -56,7 +56,7 @@ test("configured MCP server handles discovery, errors and repeated reads", () =>
     expect(row.children).toEqual([
       { type: "text", props: { color: "green" }, children: ["~"] },
       { type: "text", props: { color: "cyan" }, children: ["󰚩 GPT-6.3 Astra (m)"] },
-      { type: "text", props: { color: "red" }, children: ["󰧑 72% (258.4k)"] },
+      { type: "text", props: { color: "red" }, children: ["󰧑 72% (258K)"] },
       { type: "text", props: { color: "magenta" }, children: [" ud/sync"] },
     ])
   } finally {

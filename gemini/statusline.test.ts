@@ -13,7 +13,7 @@ test("AGY command shows one yellow effort label with context and mode instead of
     expect(Bun.spawnSync(["git", "init", "-b", "ud/userbox", home]).success).toBe(true)
     const session = {
       model: { id: "neon", display_name: "Gemini Neon (Medium)", effort: "medium" },
-      workspace: { current_dir: home }, context_window: { used_percentage: 14.24, context_window_size: 1048576 },
+      workspace: { current_dir: home }, context_window: { used_percentage: 5.2197265625, total_input_tokens: 26725, context_window_size: 1048576 },
       vim: { mode: "INSERT" }, cycle_mode: "auto",
     }
     const result = Bun.spawnSync(["sh", "-c", settings.statusLine.command], {
@@ -23,7 +23,7 @@ test("AGY command shows one yellow effort label with context and mode instead of
     expect(result.exitCode).toBe(0)
     expect(result.stdout.toString()).toBe(
       "\x1b[1;7;34m 入れる \x1b[0m \x1b[34m~\x1b[0m  " +
-      "\x1b[33m󰚩 Gemini Neon (m)\x1b[0m  \x1b[36m󰧑 14% (1.05M)\x1b[0m  " +
+      "\x1b[33m󰚩 Gemini Neon (m)\x1b[0m  \x1b[36m󰧑 5% (512K)\x1b[0m  " +
       "\x1b[33m⏵⏵ yolo mode\x1b[0m \x1b[2m(esc shift+tab)\x1b[0m",
     )
   } finally {
@@ -57,4 +57,13 @@ test("the first frame can carry effort only in the model label", () => {
   )
   expect(render({ model, cycle_mode: "auto" }))
     .toBe(render({ model: { ...model, effort: "medium" }, cycle_mode: "auto" }))
+})
+
+test("uses the active ceiling and omits it without a usable reading", () => {
+  const context = { context_window_size: 1048576, total_input_tokens: 26807 }
+  expect(render({ context_window: { ...context, used_percentage: 5.2357421875 } })).toContain("5% (512K)")
+  expect(render({ context_window: { ...context, used_percentage: 25, total_input_tokens: 262144 } })).toContain("25% (1M)")
+  for (const used_percentage of [0, 1, 100]) {
+    expect(render({ context_window: { ...context, used_percentage } })).not.toContain("% (")
+  }
 })

@@ -15,8 +15,8 @@ context=$(jq -r '
   .context_window | select(.used_percentage | type == "number") |
   .context_window_size as $n |
   (if ($n | type) != "number" or $n <= 0 then ""
-   elif $n >= 1000000 then " (\(($n / 10000 | round) / 100)M)"
-   elif $n >= 1000 then " (\(($n / 100 | round) / 10)k)"
+   elif $n >= 1000000 then " (\($n / 1000000 | round)M)"
+   elif $n >= 1000 then " (\($n / 1000 | round)K)"
    else " (\($n))" end) as $size |
   "󰧑 \(.used_percentage | round)%\($size)"' <<<"$input")
 
