@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { mkdtempSync, rmSync } from "node:fs"
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 
@@ -9,6 +9,7 @@ import { render } from "./statusline.ts"
 test("AGY command shows one yellow effort label with context and mode instead of Git", () => {
   const home = mkdtempSync(join(tmpdir(), "agy line "))
   try {
+    writeFileSync(join(home, "bunfig.toml"), 'preload = ["./missing-preload.ts"]')
     expect(Bun.spawnSync(["git", "init", "-b", "ud/userbox", home]).success).toBe(true)
     const session = {
       model: { id: "neon", display_name: "Gemini Neon (Medium)", effort: "medium" },
@@ -16,13 +17,14 @@ test("AGY command shows one yellow effort label with context and mode instead of
       vim: { mode: "INSERT" }, cycle_mode: "auto",
     }
     const result = Bun.spawnSync(["sh", "-c", settings.statusLine.command], {
-      stdin: Buffer.from(JSON.stringify(session)), env: { ...process.env, HOME: home },
+      stdin: Buffer.from(JSON.stringify(session)),
+      cwd: home, env: { ...process.env, HOME: home },
     })
     expect(result.exitCode).toBe(0)
     expect(result.stdout.toString()).toBe(
       "\x1b[1;7;34m 入れる \x1b[0m \x1b[34m~\x1b[0m  " +
       "\x1b[33m󰚩 Gemini Neon (m)\x1b[0m  \x1b[36m󰧑 14%\x1b[0m  " +
-      "\x1b[33m⏵⏵ yolo mode\x1b[0m \x1b[2m(shift+tab)\x1b[0m",
+      "\x1b[33m⏵⏵ yolo mode\x1b[0m \x1b[2m(esc shift+tab)\x1b[0m",
     )
   } finally {
     rmSync(home, { recursive: true, force: true })

@@ -4,8 +4,9 @@ This directory manages the parts of Claude Code config that should match on
 every machine. `just sync` applies them and `just health` fails on drift.
 Background: [#67](https://github.com/Unique-Divine/dotfiles/issues/67).
 
-Script `config.ts` is the single entry point for both
-`$HOME/.claude/settings.json` and `$HOME/.claude.json`. It preflights both files
+`config.ts` manages `$HOME/.claude/settings.json`, `$HOME/.claude.json` and
+[shortcuts](../aicli/README.md) in `$HOME/.claude/keybindings.json`.
+It validates all three files
 before writing, and checks or repairs the managed configuration in one call:
 
 ```bash
@@ -14,7 +15,7 @@ just claude config --dry-run
 just claude config --run
 ```
 
-With `CLAUDE_CONFIG_DIR` set to a nonempty path, settings, global state, MCP
+With `CLAUDE_CONFIG_DIR` set to a nonempty path, settings, shortcuts, global state, MCP
 configuration reads, and Herdr hooks use that directory. Settings live at
 `settings.json` and global state at `.claude.json` inside it. An unset or empty
 override keeps the default paths above; other profiles are left alone.

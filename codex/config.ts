@@ -25,12 +25,17 @@ export const dotfileConfig = {
   mcp_servers: {
     "codex-footer": {
       command: process.execPath,
-      args: [resolve(import.meta.dir, "statusline.ts")],
+      args: ["--config=/dev/null", resolve(import.meta.dir, "statusline.ts")],
     },
   },
   tui: {
     status_line_provider: { server: "codex-footer", tool: "statusline" },
     vim_mode_default: true,
+    keymap: {
+      chat: { interrupt_turn: [] },
+      global: { copy: [] }, // /copy stays available.
+      list: { cancel: ["esc", "ctrl-o"] },
+    },
     // Use the normal terminal screen so Herdr copy mode can scroll chat output.
     alternate_screen: "never",
     // Keep rendered output enabled by default. Toggle raw scrollback during a
@@ -93,6 +98,23 @@ const mergeTables = (runtime: TomlTable, owned: TomlTable): TomlTable => {
   return merged
 }
 
+// Codex checks global actions against list and approval shortcuts. Avoid a
+// second meaning for Ctrl+O over a personal binding in these contexts.
+function checkListCancel(keymap: TomlTable) {
+  for (const context of ["global", "list", "approval"]) {
+    const actions = keymap[context]
+    if (!isTomlTable(actions)) continue
+    for (const [action, keys] of Object.entries(actions)) {
+      if (context === "list" && action === "cancel") continue
+      for (const key of Array.isArray(keys) ? keys : [keys]) {
+        if (typeof key === "string" && /^(ctrl|control)[+-]o(\s|$)/i.test(key.trim())) {
+          throw new Error(`Ctrl+O conflicts with tui.keymap.${context}.${action}`)
+        }
+      }
+    }
+  }
+}
+
 export const mergeRuntimeConfig = (
   runtimeConfig: TomlTable,
   config: TomlTable = dotfileConfig,
@@ -106,7 +128,14 @@ export const mergeRuntimeConfig = (
     if (key in cleanedRuntimeConfig) delete managedConfig[key]
   }
 
-  return mergeTables(cleanedRuntimeConfig, managedConfig)
+  const merged = mergeTables(cleanedRuntimeConfig, managedConfig)
+  const tui = merged.tui
+  if (isTomlTable(tui) && isTomlTable(tui.keymap) &&
+      isTomlTable(tui.keymap.list) && Array.isArray(tui.keymap.list.cancel) &&
+      tui.keymap.list.cancel.some(key => key === "ctrl-o")) {
+    checkListCancel(tui.keymap)
+  }
+  return merged
 }
 
 const schemaDirective =

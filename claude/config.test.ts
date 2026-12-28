@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { mkdir, mkdtemp, rm, stat, writeFile } from "node:fs/promises"
+import { mkdir, mkdtemp, readlink, rm, stat, symlink, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 
@@ -9,6 +9,7 @@ import {
   claudePaths,
   dotfileSettings,
   dotfileState,
+  keybindings,
   managedAllowRules,
   managedAskRules,
   mergePermissions,
@@ -120,6 +121,7 @@ describe("claude settings", () => {
       })
       const printed = await runSettings(home, ["--print"], overrides)
       expect(JSON.parse(printed.stdout)).toEqual({
+        keybindings: { bindings: keybindings },
         settings: freshSettings,
         state: dotfileState,
       })
@@ -187,7 +189,7 @@ describe("claude settings", () => {
   test("points the status line at this checkout's script", () => {
     expect(dotfileSettings.statusLine).toEqual({
       type: "command",
-      command: `${Bun.$.escape(process.execPath)} ${Bun.$.escape(statusLinePath)}`,
+      command: `${Bun.$.escape(process.execPath)} "--config=/dev/null" ${Bun.$.escape(statusLinePath)}`,
     })
     expect(statusLinePath).toBe(join(import.meta.dir, "statusline.ts"))
     const migrated = mergeRuntimeSettings({
@@ -349,8 +351,9 @@ describe("claude settings", () => {
     )
   })
 
-  test("shared CLI checks both files and prints only managed configuration", async () => {
+  test("shared CLI checks all files and prints only managed configuration", async () => {
     await withHome(freshSettings, async (home, settingsPath) => {
+      await runSettings(home, ["--run"])
       expect((await runSettings(home, ["--check"])).exitCode).toBe(0)
       const statePath = join(home, ".claude.json")
       const secret = crypto.randomUUID()
@@ -364,6 +367,7 @@ describe("claude settings", () => {
       expect((await runSettings(home, ["--check"])).exitCode).toBe(1)
       const printed = await runSettings(home, ["--print"])
       expect(JSON.parse(printed.stdout)).toEqual({
+        keybindings: { bindings: keybindings },
         settings: freshSettings,
         state: dotfileState,
       })
@@ -400,3 +404,70 @@ describe("claude settings", () => {
     })
   })
 })
+
+test("Claude preflights keybindings and preserves personal context blocks", async () => {
+  await withHome({}, async (home, settingsPath) => {
+    const path = join(home, ".claude/keybindings.json")
+    const before = await Bun.file(settingsPath).text()
+    await writeFile(path, '{"bindings":[null]}')
+    expect((await runSettings(home, ["--run"])).exitCode).not.toBe(0)
+    expect(await Bun.file(settingsPath).text()).toBe(before)
+    const local = { context: "Chat", bindings: { "ctrl+j": "chat:newline" } }
+    const last = { context: "Chat", bindings: { escape: "chat:cancel" } }
+    const original = JSON.stringify({ bindings: [local, last] })
+    await writeFile(path, original)
+    await runSettings(home, ["--dry-run"])
+    expect(await Bun.file(path).text()).toBe(original)
+    expect((await runSettings(home, ["--run"])).exitCode).toBe(0)
+    const { bindings } = await Bun.file(path).json()
+    expect(bindings[0]).toEqual(local)
+    expect(bindings[1]).toEqual({ context: "Chat", bindings: { escape: null } })
+    expect((await runSettings(home, ["--check"])).exitCode).toBe(0)
+    await writeFile(path, original)
+    expect((await runSettings(home, ["--check"])).exitCode).toBe(1)
+  })
+})
+
+test("repair linked shortcuts and report owned aliases without values", async () => {
+  await withHome({}, async (home, settingsPath) => {
+    const link = join(home, ".claude/keybindings.json")
+    const target = join(home, "keys.json")
+    const before = await Bun.file(settingsPath).text()
+    await symlink(target, link)
+    expect((await runSettings(home, ["--run"])).exitCode).not.toBe(0)
+    await writeFile(target, '{"bindings":[{"context":"Chat","bindings":{"ctrl+j":42}}]}')
+    expect((await runSettings(home, ["--run"])).exitCode).not.toBe(0)
+    expect(await Bun.file(settingsPath).text()).toBe(before)
+    const keys = { bindings: [
+      { context: "Chat", bindings: { escape: null, esc: "chat:cancel" } },
+      { context: "Global", bindings: { "control+t": "private-action" } },
+    ] }
+    await writeFile(target, JSON.stringify(keys))
+    const dry = await runSettings(home, ["--dry-run"])
+    expect(dry.stdout).toContain("Chat.esc")
+    expect(dry.stdout).toContain('Global."control+t"')
+    expect(dry.stdout).not.toContain("private-action")
+    expect((await runSettings(home, ["--run"])).exitCode).toBe(0)
+    expect(await readlink(link)).toBe(target)
+    const { bindings } = await Bun.file(target).json()
+    expect(bindings[0].bindings).toEqual({ escape: null })
+    expect(bindings[1].bindings).not.toHaveProperty("control+t")
+    expect((await runSettings(home, ["--check"])).exitCode).toBe(0)
+  })
+})
+
+test.each([".claude/settings.json", ".claude.json"])(
+  "reject Claude shortcut links to %s before writing",
+  async sibling => {
+    await withHome({}, async (home, settingsPath) => {
+      const target = join(home, sibling)
+      const before = await Bun.file(target).text()
+      const settings = await Bun.file(settingsPath).text()
+      await symlink(target, join(home, ".claude/keybindings.json"))
+      const result = await runSettings(home, ["--run"])
+      expect(result.exitCode).not.toBe(0)
+      expect(await Bun.file(target).text()).toBe(before)
+      expect(await Bun.file(settingsPath).text()).toBe(settings)
+    })
+  },
+)

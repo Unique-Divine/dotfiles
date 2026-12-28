@@ -16,9 +16,10 @@ const modes: Record<string, [number, string]> = {
   default: [32, "default mode"],
 }
 
-function modeBadge(mode = "default") {
+function modeBadge(mode: string, vim?: string) {
   const [color, label] = modes[mode] ?? [33, mode]
-  return `\x1b[${color}m⏵⏵ ${label}\x1b[0m \x1b[2m(shift+tab)\x1b[0m`
+  const keys = vim === "INSERT" ? "esc shift+tab" : "shift+tab"
+  return `\x1b[${color}m⏵⏵ ${label}\x1b[0m \x1b[2m(${keys})\x1b[0m`
 }
 
 export function render(session: Session) {
@@ -38,7 +39,7 @@ export function render(session: Session) {
     git: false,
   }, session.vim?.mode, "33")
   if (!line && !session.cycle_mode) return ""
-  const badge = modeBadge(session.cycle_mode || "default")
+  const badge = modeBadge(session.cycle_mode || "default", session.vim?.mode)
   return line ? `${line}${" ".repeat(gap)}${badge}` : badge
 }
 

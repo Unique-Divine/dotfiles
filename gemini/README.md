@@ -20,17 +20,23 @@ self-updates so the binary stays at the locked version.
 
 ## Settings Ownership
 
-Sync sets `agentMode` to `auto`, `toolPermission` to `proceed-in-sandbox`,
-`artifactReviewPolicy` to `always-proceed`, and `enableTerminalSandbox` to
-true. Workspace edits and sandboxed commands run without prompting, safe
-commands outside the sandbox clear automatically through `agy`'s reviewer, and
-irreversible commands pause for approval. Explicit ask and deny rules and
-administrator restrictions still apply. Press `Shift+Tab` once to switch into
-`plan` mode, or launch with `agy --mode plan`. To change the persistent policy,
-edit [config.ts](config.ts) and run sync again.
+**Use this profile only in trusted workspaces.** On every machine that runs
+`just sync`, AGY can edit files and run host commands outside the workspace
+without asking. Explicit ask and deny rules and administrator restrictions
+still apply.
 
-The target is `~/.gemini/antigravity-cli/settings.json`. Sync owns the keys
-listed in `settings`, including the entire `statusLine` command. It preserves
+Leave AGY in `auto` (shown as `yolo mode`) and type `/plan` in the session
+when you want a plan. This workflow keeps the host permissions available
+while planning. To change execution modes, press Esc then Shift+Tab.
+
+Sync sets `agentMode` to `auto`, `toolPermission` and `artifactReviewPolicy`
+to `always-proceed`, and `enableTerminalSandbox` to `false`. To change the
+persistent policy, edit [config.ts](config.ts) and run sync again.
+
+Sync also manages [shortcuts](../aicli/README.md) in the adjacent
+`keybindings.json`. The settings file is `~/.gemini/antigravity-cli/settings.json`.
+Sync owns the keys listed in `settings`, including the entire `statusLine`
+command. It preserves
 model and effort choices, trusted workspaces, permission lists and other local
 preferences. If the file is malformed, repair it before retrying. After moving
 Bun or the checkout, run `just gemini --run` to refresh both absolute paths.
@@ -42,7 +48,7 @@ Inline rendering keeps conversation history in terminal scrollback. AGY sends
 session JSON to Bun on stdin and reads ANSI text from stdout.
 
 ```text
-入れる  ~/boku  󰚩 Gemini Carbon (m)  󰧑 14%  ⏵⏵ yolo mode (shift+tab)
+入れる  ~/boku  󰚩 Gemini Carbon (m)  󰧑 14%  ⏵⏵ yolo mode (esc shift+tab)
 ```
 
 The model uses terminal yellow, and the trailing segment replaces the Git

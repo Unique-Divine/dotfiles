@@ -3,20 +3,21 @@ import { homedir } from "node:os"
 import { dirname, join } from "node:path"
 import { Command } from "commander"
 
+import { profileTarget } from "../aicli/keybindings.ts"
 import { changedKeyPaths, formatKeyChanges } from "../configDiff.ts"
 
 export const settings = {
   editorMode: "vim",
   vimInsertFirst: true,
   agentMode: "auto",
-  toolPermission: "proceed-in-sandbox",
+  toolPermission: "always-proceed",
   artifactReviewPolicy: "always-proceed",
-  enableTerminalSandbox: true,
+  enableTerminalSandbox: false,
   altScreenMode: "never",
   colorScheme: "terminal",
   statusLine: {
     type: "command",
-    command: [process.execPath, join(import.meta.dir, "statusline.ts")]
+    command: [process.execPath, "--config=/dev/null", join(import.meta.dir, "statusline.ts")]
       .map(path => Bun.$.escape(path)).join(" "),
   },
 }
@@ -45,24 +46,50 @@ async function readSettings(path: string): Promise<Record<string, unknown>> {
   throw new Error(`Expected a JSON object in ${path}. File left unchanged.`)
 }
 
+const keybindings = {
+  "cli.escape": ["ctrl+o", "ctrl+c"],
+  "view.toggle_trajectory": ["ctrl+t"],
+  "cli.cycle_mode": ["shift+tab"],
+}
+
 export async function applyConfig(options: Options) {
-  const path = join(homedir(), ".gemini/antigravity-cli/settings.json")
-  const current = await readSettings(path)
-  const next = { ...current, ...settings }
-  const changes = changedKeyPaths(current, next)
-  if (!changes.length) return false
-  if (!options.quiet) console.log(formatKeyChanges(changes))
-  if (options.run && !options.dryRun && !options.check) {
-    await mkdir(dirname(path), { recursive: true, mode: 0o700 })
-    const temp = `${path}.${crypto.randomUUID()}.tmp`
-    try {
-      await writeFile(temp, JSON.stringify(next, null, 2) + "\n", { mode: 0o600, flag: "wx" })
-      await rename(temp, path)
-    } finally {
-      await rm(temp, { force: true })
+  const dir = join(homedir(), ".gemini/antigravity-cli")
+  const settingsPath = await profileTarget(join(dir, "settings.json"))
+  const keysPath = await profileTarget(join(dir, "keybindings.json"), [settingsPath])
+  const files = [
+    { path: settingsPath, owned: settings },
+    { path: keysPath, owned: keybindings },
+  ]
+  // Validate both files before writing either one.
+  const current = await Promise.all(files.map(async ({ path, owned }) => {
+    const before = await readSettings(path)
+    if (path === keysPath && Object.values(before).some(value =>
+      !Array.isArray(value) || value.some(key => typeof key !== "string")
+    )) throw new Error(`Expected shortcut arrays in ${path}. File left unchanged.`)
+    return { path, before, next: { ...before, ...owned } }
+  }))
+  let changed = false
+  for (const { path, before, next } of current) {
+    const changes = changedKeyPaths(before, next)
+    if (!changes.length) continue
+    changed = true
+    if (!options.quiet) console.log(path, formatKeyChanges(changes))
+    if (options.run && !options.dryRun && !options.check) {
+      await writeConfig(path, next)
     }
   }
-  return true
+  return changed
+}
+
+async function writeConfig(path: string, next: Record<string, unknown>) {
+  await mkdir(dirname(path), { recursive: true, mode: 0o700 })
+  const temp = `${path}.${crypto.randomUUID()}.tmp`
+  try {
+    await writeFile(temp, JSON.stringify(next, null, 2) + "\n", { mode: 0o600, flag: "wx" })
+    await rename(temp, path)
+  } finally {
+    await rm(temp, { force: true })
+  }
 }
 
 if (import.meta.main) {

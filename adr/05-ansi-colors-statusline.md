@@ -9,7 +9,7 @@ All three lines come from Bun scripts in this repo and share one builder,
 
 ```text
 Claude Code:  入れる  ~/boku  󰚩 Opus 5.6 (m)  󰧑 22%   ud/userbox
-Antigravity:  入れる  ~/boku  󰚩 Gemini Carbon (m)  󰧑 14%  ⏵⏵ yolo mode (shift+tab)
+Antigravity:  入れる  ~/boku  󰚩 Gemini Carbon (m)  󰧑 14%  ⏵⏵ yolo mode (esc shift+tab)
 Codex:        ~/boku  󰚩 GPT-6.3 Astra (m)  󰧑 38%   ud/userbox
 ```
 
@@ -20,8 +20,8 @@ Antigravity ends with the active `Shift+Tab` execution mode instead. Claude Code
 and Antigravity both start with a badge for the Vim mode, while Codex draws its
 own Vim indicator.
 
-The context window sits to the left of the branch in all three. Codex used to
-show it last, after the branch.
+Claude Code and Codex show context usage before the Git branch. Antigravity
+shows it before the execution mode.
 
 This decision began with Claude Code and Codex, before Antigravity was added.
 Omarchy themes recolor the terminal, but most of these colors stayed the same
@@ -112,7 +112,7 @@ active Omarchy theme file and fall back to a fixed 256-color value.
 | Path | Blue | Blue | Green |
 | Model and effort | The theme's `orange` | Yellow | Cyan |
 | Context window | Cyan, yellow, or red | Cyan, yellow, or red | Cyan, yellow, or red |
-| Trailing segment | Branch in magenta | Mode in yellow, cyan, magenta, or green, plus dimmed `(shift+tab)` | Branch in magenta |
+| Trailing segment | Branch in magenta | Mode in yellow, cyan, magenta, or green, plus dimmed `(esc shift+tab)` in Insert or `(shift+tab)` otherwise | Branch in magenta |
 
 The Vim badge uses reverse video, which swaps the text and background colors.
 The label takes the terminal's own background color, so it suits light and dark
@@ -125,7 +125,7 @@ identifies Codex. All three use the same robot icon and layout, so the model
 color is the quickest way to tell which agent a pane is running.
 
 Omarchy themes can define an `orange` in their `colors.toml` file, although the
-terminal never receives it as a numbered color. Function `theme_orange` in
+terminal never receives it as a numbered color. Function `themeOrange` in
 `claude/statusline.ts` reads that value from the active theme on each run:
 
 ```text

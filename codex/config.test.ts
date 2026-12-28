@@ -60,6 +60,7 @@ describe("codex config", () => {
     expect(merged.tui).toEqual({
       status_line_provider: { server: "codex-footer", tool: "statusline" },
       vim_mode_default: true,
+      keymap: dotfileConfig.tui.keymap,
       alternate_screen: "never",
       raw_output_mode: false,
       status_line: [
@@ -90,7 +91,7 @@ describe("codex config", () => {
     expect(merged.mcp_servers).toEqual({
       "codex-footer": {
         command: process.execPath,
-        args: [join(import.meta.dir, "statusline.ts")],
+        args: ["--config=/dev/null", join(import.meta.dir, "statusline.ts")],
       },
     })
     expect(merged.tui).toEqual(dotfileConfig.tui)
@@ -141,6 +142,7 @@ describe("codex config", () => {
       expect(config.tui).toEqual({
         status_line_provider: { server: "codex-footer", tool: "statusline" },
         vim_mode_default: true,
+        keymap: dotfileConfig.tui.keymap,
         alternate_screen: "never",
         raw_output_mode: false,
         status_line: [
@@ -274,4 +276,31 @@ describe("codex config", () => {
       await rm(root, { recursive: true, force: true })
     }
   })
+})
+
+test("keep local Codex keys while moving interrupt and copy off Esc and Ctrl+O", () => {
+  const local = { open_external_editor: ["ctrl-g"] }
+  const { tui } = mergeRuntimeConfig({ tui: { keymap: { global: local } } })
+  expect(tui).toMatchObject({
+    keymap: {
+      global: { ...local, copy: [] },
+      chat: { interrupt_turn: [] },
+      list: { cancel: ["esc", "ctrl-o"] },
+    },
+  })
+})
+
+test("reject personal Ctrl+O collisions before writing Codex settings", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "codex-keys-"))
+  const runtimePath = join(dir, "config.toml")
+  try {
+    for (const action of ["list.accept", "approval.approve", "global.toggle_vim_mode"]) {
+      const text = `[tui.keymap]\nglobal.copy = []\n${action} = ${action.startsWith("global") ? '"ctrl-o"' : '["ctrl-o"]'}\n`
+      await writeFile(runtimePath, text)
+      await expect(applyConfig({ runtimePath, quiet: true })).rejects.toThrow(action)
+      expect(await Bun.file(runtimePath).text()).toBe(text)
+    }
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
 })
