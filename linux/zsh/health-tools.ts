@@ -26,7 +26,7 @@ const probes: [string[], string][] = [
   [["rsync", "--version"], "just i-bash"],
   [["unzip", "-v"], "just i-bash"],
   [["go", "version"], systemRepair],
-  [["kubectl", "version", "--client"], systemRepair],
+  [["kubectl", "version", "--client"], "just mise-install"],
   [["rustup", "--version"], rustRepair],
   [["rustc", "--version"], rustRepair],
   [["cargo", "--version"], rustRepair],
