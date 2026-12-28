@@ -9,10 +9,12 @@ import { changedKeyPaths, formatKeyChanges } from "../configDiff.ts"
 export const settings = {
   editorMode: "vim",
   vimInsertFirst: true,
+  // Change these four together. README.md, "Permissions and Planning", says why.
   agentMode: "auto",
   toolPermission: "always-proceed",
   artifactReviewPolicy: "always-proceed",
   enableTerminalSandbox: false,
+
   altScreenMode: "never",
   colorScheme: "terminal",
   statusLine: {
