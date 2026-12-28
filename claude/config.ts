@@ -3,7 +3,7 @@ import { dirname, resolve } from "node:path"
 import { bash } from "@uniquedivine/bash"
 import { Command } from "commander"
 
-import { keybindingsTarget } from "../aicli/keybindings.ts"
+import { profileTarget } from "../aicli/keybindings.ts"
 import { changedKeyPaths, formatKeyChanges, unifiedDiff } from "../configDiff.ts"
 
 type JsonPrimitive = string | number | boolean | null
@@ -505,7 +505,7 @@ export async function applyConfig({
   dryRun = false,
   quiet = false,
 }: ConfigOptions = {}): Promise<boolean> {
-  const keysPath = await keybindingsTarget(
+  const keysPath = await profileTarget(
     resolve(dirname(settingsPath), "keybindings.json"),
     [settingsPath, statePath],
   )

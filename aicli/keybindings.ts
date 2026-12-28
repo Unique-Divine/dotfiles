@@ -2,7 +2,7 @@ import { lstat, realpath } from "node:fs/promises"
 
 // Atomic rename must replace a linked profile's target, never the link.
 // Reject dangling links and shared targets before any sibling write.
-export async function keybindingsTarget(path: string, siblings: string[]) {
+export async function profileTarget(path: string, siblings: string[] = []) {
   const file = await lstat(path).catch(error => {
     if (error.code !== "ENOENT") throw error
   })
@@ -12,7 +12,7 @@ export async function keybindingsTarget(path: string, siblings: string[]) {
     const other = await realpath(sibling).catch(error => {
       if (error.code !== "ENOENT") throw error
     })
-    if (target === other) throw new Error(`Keybindings share a target with ${sibling}`)
+    if (target === other) throw new Error(`${path} shares a target with ${sibling}`)
   }
   return target
 }
