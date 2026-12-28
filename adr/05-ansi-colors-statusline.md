@@ -8,9 +8,9 @@ All three lines come from Bun scripts in this repo and share one builder,
 `aicli/statusline.ts`, which sets the order and the labels.
 
 ```text
-Claude Code:  入れる  ~/boku  󰚩 Opus 5.6 (m)  󰧑 22%   ud/userbox
-Antigravity:  入れる  ~/boku  󰚩 Gemini Carbon (m)  󰧑 14%  ⏵⏵ yolo mode (esc shift+tab)
-Codex:        ~/boku  󰚩 GPT-6.3 Astra (m)  󰧑 38%   ud/userbox
+Claude Code:  入れる  ~/boku  󰚩 Opus 5.6 (m)  󰧑 22% (~400k)   ud/userbox
+Antigravity:  入れる  ~/boku  󰚩 Gemini Carbon (m)  󰧑 14% (1.05M)  ⏵⏵ yolo mode (esc shift+tab)
+Codex:        ~/boku  󰚩 GPT-6.3 Astra (m)  󰧑 38% (258.4k)   ud/userbox
 ```
 
 Each line shows the working directory, the model with its reasoning effort, and
@@ -22,6 +22,13 @@ own Vim indicator.
 
 Claude Code and Codex show context usage before the Git branch. Antigravity
 shows it before the execution mode.
+
+The brain shows the client's percentage followed by the window in tokens.
+Codex excludes a 12k baseline from its percentage. Claude Code can report
+a 1M maximum while using a smaller automatic window. A tilde marks the
+one menu size consistent with the input tokens and rounded percentage.
+Use `/autocompact` to verify it. If the size is unknown or ambiguous,
+only the percentage appears. Grok uses the same notation in its shell script.
 
 This decision began with Claude Code and Codex, before Antigravity was added.
 Omarchy themes recolor the terminal, but most of these colors stayed the same

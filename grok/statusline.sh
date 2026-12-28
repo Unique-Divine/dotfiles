@@ -11,7 +11,14 @@ input=$(cat)
 cwd=$(jq -r '.workspace.current_dir // .cwd // empty' <<<"$input")
 branch=$(jq -r '.workspace.branch // empty' <<<"$input")
 model=$(jq -r '.model.display_name // .model.id // empty' <<<"$input")
-context=$(jq -r '.context_window.used_percentage // empty' <<<"$input")
+context=$(jq -r '
+  .context_window | select(.used_percentage | type == "number") |
+  .context_window_size as $n |
+  (if ($n | type) != "number" or $n <= 0 then ""
+   elif $n >= 1000000 then " (\(($n / 10000 | round) / 100)M)"
+   elif $n >= 1000 then " (\(($n / 100 | round) / 10)k)"
+   else " (\($n))" end) as $size |
+  "󰧑 \(.used_percentage | round)%\($size)"' <<<"$input")
 
 # short_path replaces a leading $HOME with "~".
 short_path() {
@@ -33,7 +40,7 @@ if [ -n "$model" ]; then
   out+=$(printf '  \033[38;2;152;195;121m%s\033[0m' "$model")
 fi
 if [ -n "$context" ]; then
-  out+=$(printf '  \033[38;2;229;192;123m%.0f%%\033[0m' "$context")
+  out+=$(printf '  \033[38;2;229;192;123m%s\033[0m' "$context")
 fi
 
 printf '%s' "$out"

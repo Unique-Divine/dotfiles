@@ -4,7 +4,7 @@ interface Session {
   cwd?: string
   workspace?: { current_dir?: string }
   model?: { display_name?: string, id?: string, effort?: string } | null
-  context_window?: { used_percentage?: number | null }
+  context_window?: { used_percentage?: number | null, context_window_size?: number | null }
   vim?: { mode?: string }
   cycle_mode?: string
 }
@@ -36,6 +36,7 @@ export function render(session: Session) {
     cwd: session.workspace?.current_dir || session.cwd,
     model: name,
     effort,
+    windowSize: session.context_window?.context_window_size,
     used: session.context_window?.used_percentage,
     git: false,
   }, session.vim?.mode, "33")
