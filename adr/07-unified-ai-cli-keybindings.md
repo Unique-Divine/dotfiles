@@ -103,10 +103,16 @@ source snapshot. Verify behavior against the installed executable.
 
 Google [protects the navigation action](https://antigravity.google/docs/settings/?tab=cli)
 `cli.escape` from being disabled. The [AGY config module](../gemini/config.ts)
-keeps the action bound to Ctrl+O and Ctrl+C and removes Esc from its key
-list. [Vim](https://antigravity.google/docs/cli/vim-editor-mode/) still
-handles Esc. Ctrl+C alone proved unreliable for leaving the model picker.
-Ctrl+O closed it, but can also interrupt from Normal outside a menu.
+binds it only to Ctrl+O. [Vim](https://antigravity.google/docs/cli/vim-editor-mode/)
+handles Esc. AGY still interrupts on Ctrl+C in Normal. Outside a menu,
+Ctrl+O can also interrupt a running turn.
+
+On 2026-12-28 we compared both bindings in AGY 1.6.4 using the same plan
+artifact. With Ctrl+O and Ctrl+C bound, the model picker, artifact picker
+and detail viewer all advertised Ctrl+C. With Ctrl+O alone, all three
+advertised Ctrl+O and it worked. In both runs, the first Ctrl+C left the
+idle viewer open and a second quick press quit AGY. Changing the hint
+helps prevent accidental exits. It leaves the quit shortcut intact.
 
 Ctrl+T now triggers `view.toggle_trajectory`. The tool hint still advertised
 Ctrl+O. We verified expansion by reading the output of a harmless command.
@@ -248,7 +254,12 @@ with one of `ctrl+o`, `ctrl+t`, `ctrl+g`, or `shift+tab` per observation.
    prompt returns. Verify `/copy` with disposable text on a test clipboard.
 4. In AGY compare Shift+Tab before and after Esc. Check the execution mode
    and footer together. Cycle back to the starting mode.
-5. Restart and repeat after a second sync. Record the version, starting
+5. In a disposable AGY conversation with a plan artifact, try Ctrl+R in
+   Insert and again after Esc. In 1.6.4 only Normal opened the picker.
+   Compare with `/artifact`. Press Enter on **open** to view the artifact.
+   Check the footer at each level. Ctrl+O should return to the picker,
+   then the prompt. Leave approval and rejection untouched.
+6. Restart and repeat after a second sync. Record the version, starting
    state, keys, observation and result as verified, unsupported, failed or
    untested. Include evidence for each exception.
 

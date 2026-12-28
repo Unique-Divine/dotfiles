@@ -22,3 +22,6 @@ Dialogs and idle prompts can handle keys differently.
   interrupt. Ctrl+O also interrupts from Normal because AGY shares the
   Back and Stop action. Use Ctrl+T for tool details even when AGY says
   Ctrl+O. To cycle execution modes, press Esc then Shift+Tab.
+- In AGY, open artifacts with Ctrl+R in Normal or `/artifact`. Press Ctrl+O
+  once to leave the viewer and again to close the picker. Two quick Ctrl+C
+  presses in the idle viewer quit AGY.
