@@ -129,6 +129,8 @@ export const planUnion = (
     selected ??
     [...new Set(platforms.flatMap((p) => Object.keys(raw[p])))].sort()
   for (const name of names) {
+    // Only Codex config owns the footer, even during directional sync.
+    if (name === "codex-footer") continue
     const available = platforms.filter((p) => isRecord(definitions[p][name]))
     if (isRecord(raw.codex[name]) && raw.codex[name].enabled === false) {
       warnings.push(`${name}: disabled in codex; preserved without propagation`)
