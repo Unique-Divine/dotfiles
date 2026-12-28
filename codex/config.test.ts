@@ -58,6 +58,7 @@ describe("codex config", () => {
     })
     expect(merged.features).toEqual({ memories: true, shell_snapshot: true })
     expect(merged.tui).toEqual({
+      status_line_provider: { server: "codex-footer", tool: "statusline" },
       vim_mode_default: true,
       alternate_screen: "never",
       raw_output_mode: false,
@@ -74,8 +75,26 @@ describe("codex config", () => {
       "/tmp/project": { trust_level: "trusted" },
     })
     expect(merged.mcp_servers).toEqual({
+      ...dotfileConfig.mcp_servers,
       private: { command: "private-command" },
     })
+  })
+
+  test("repairs a stale footer and replaces a previous plugin selection", () => {
+    const merged = mergeRuntimeConfig({
+      mcp_servers: {
+        "codex-footer": { command: "python3", args: ["/old/statusline.py"], enabled: false },
+      },
+      tui: { status_line_provider: { plugin: "old", server: "old", tool: "other" } },
+    })
+    expect(merged.mcp_servers).toEqual({
+      "codex-footer": {
+        command: "python3",
+        args: ["-u", join(import.meta.dir, "statusline.py")],
+      },
+    })
+    expect(merged.tui).toEqual(dotfileConfig.tui)
+    expect(mergeRuntimeConfig(merged)).toEqual(merged)
   })
 
   test("creates the runtime config and is idempotent", async () => {
@@ -115,8 +134,12 @@ describe("codex config", () => {
       await applyConfig({ runtimePath, quiet: true })
       const config = parse(await Bun.file(runtimePath).text()) as TomlTable
       expect(config.projects).toEqual(localConfig.projects)
-      expect(config.mcp_servers).toEqual(localConfig.mcp_servers)
+      expect(config.mcp_servers).toEqual({
+        ...localConfig.mcp_servers,
+        ...dotfileConfig.mcp_servers,
+      })
       expect(config.tui).toEqual({
+        status_line_provider: { server: "codex-footer", tool: "statusline" },
         vim_mode_default: true,
         alternate_screen: "never",
         raw_output_mode: false,
@@ -213,11 +236,13 @@ describe("codex config", () => {
 
         expect(result.stdout).not.toContain(secret)
         expect(result.stderr).not.toContain(secret)
-        expect(result.stdout).not.toContain("mcp_servers")
+        expect(result.stdout).toContain("mcp_servers.codex-footer")
+        expect(result.stdout).not.toContain("mcp_servers.fixture")
+        expect(result.stdout).not.toContain("mcp_servers.docs")
       }
 
       const config = parse(await Bun.file(runtimePath).text()) as TomlTable
-      expect(config.mcp_servers).toEqual(servers)
+      expect(config.mcp_servers).toEqual({ ...servers, ...dotfileConfig.mcp_servers })
       expect(config.personality).toBe("pragmatic")
     } finally {
       await rm(root, { recursive: true, force: true })

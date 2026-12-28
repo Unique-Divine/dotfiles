@@ -508,7 +508,7 @@ for (const [job, status, selected] of [
   })
 }
 
-test("only Ghostty source verification runs separately from the PR graph", async () => {
+test("standalone PR checks stay limited to Ghostty sources and the Codex footer", async () => {
   const files = await Array.fromAsync(
     new Bun.Glob(".github/workflows/*.yml").scan("."),
   )
@@ -518,7 +518,15 @@ test("only Ghostty source verification runs separately from the PR graph", async
     ),
   )
   const prWorkflows = workflows.filter((file) => file.on.pull_request !== undefined)
-  expect(prWorkflows.map((file) => file.name).toSorted()).toEqual(["CI", "libghostty-vt"])
+  expect(prWorkflows.map((file) => file.name).toSorted()).toEqual([
+    "CI",
+    "Codex footer",
+    "libghostty-vt",
+  ])
+  const footer = prWorkflows.find((file) => file.name === "Codex footer")
+  const paths = ["codex/statusline*.py", ".github/workflows/codex-footer.yml"]
+  expect(footer.on.pull_request.paths).toEqual(paths)
+  expect(footer.on.push).toEqual({ branches: ["main"], paths })
   const dependency = prWorkflows.find((file) => file.name === "libghostty-vt")
   expect(dependency.on.schedule).toEqual([{ cron: "23 3 1 * *" }])
   expect(dependency.on.pull_request.paths).toContain("herdr/vendor/libghostty-vt/**")

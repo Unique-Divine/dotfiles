@@ -3,19 +3,13 @@
 `config.ts` maintains portable defaults for the Codex CLI. It writes the
 runtime file at `$HOME/.codex/config.toml` while preserving local state.
 
-Its `mcp_servers` table is the MCP source for every tool. `config.ts` never
-changes it; `just sync` exports it to Claude Code and sets the launch
-commands of the pinned Jiyuu servers. See [`mcp/README.md`](../mcp/README.md).
-
 ## Managed settings
 
-The TypeScript `dotfileConfig` object owns general preferences: personality,
-model, reasoning effort, approval policy, sandbox mode, and
-`tui.vim_mode_default`. Edit that object to change the backed-up defaults.
-
-Project-specific trust, TUI onboarding state, authentication, history, caches,
-databases, and logs are intentionally not backed up here. MCP servers are
-local data in the runtime file, not part of `dotfileConfig`.
+`config.ts` manages the approval policy, sandbox mode, TUI preferences and
+the reserved `codex-footer` server. Model and reasoning effort defaults apply
+only when those preferences are missing. Project trust, onboarding state,
+credentials and other MCP servers remain local. See the
+[MCP sync rules](../mcp/README.md) for how servers reach Claude and Cursor.
 
 See the [Codex config reference](https://developers.openai.com/codex/config-reference).
 
@@ -59,3 +53,19 @@ bun run codex/config.ts --check
 # Apply portable defaults
 bun run codex/config.ts --run
 ```
+
+## Custom Footer
+
+Run `just sync` from this checkout and reopen Codex. Sync registers
+`python3 -u` with the absolute path to [statusline.py](statusline.py) and
+selects **Dotfiles footer**. Python 3 runs the provider with only the standard
+library. Use a Nerd Font for the icons.
+
+After moving the checkout, run sync again to repair the path. Choosing the
+built-in provider in `/statusline` lasts until the next config sync.
+Claude and Cursor skip this server.
+
+The footer reads the displayed thread's directory, model, reasoning effort
+and context usage. It shows 0% before the first token report, yellow at 50%
+and red at 72%. Git runs in that directory with a short timeout. Codex
+continues to draw the Vim indicator below the footer.

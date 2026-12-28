@@ -30,6 +30,15 @@ async function plan(raw: Inventory, from?: Platform) {
 }
 
 describe("MCP union", () => {
+  test("keeps the Codex footer out of Claude and Cursor", async () => {
+    const raw = inventory()
+    raw.codex["codex-footer"] = { command: "python3" }
+    const result = await plan(raw)
+    expect(result.codex).toEqual({ "codex-footer": { command: "python3" } })
+    expect(result.targets.claude.add).toEqual([])
+    expect(result.targets.cursor.add).toEqual([])
+  })
+
   test("Mori sync cannot restore per-release folders from a stale client", async () => {
     const root = "/home/test/.local/share/mise/installs/github-unique-divine-jiyuu"
     const old = {
