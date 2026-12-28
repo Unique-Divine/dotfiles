@@ -15,7 +15,7 @@ interface State {
   thread?: {
     workspace?: { cwd?: string }
     model?: { display_name?: string, id?: string, reasoning_level?: string }
-    usage?: { context?: { used_percentage?: number | null, used_tokens?: number } }
+    usage?: { context?: { used_percentage?: number | null, used_tokens?: number, context_window_size?: number | null } }
   }
 }
 
@@ -31,6 +31,7 @@ export function render({ thread }: State) {
     cwd: thread?.workspace?.cwd,
     model: model?.display_name || model?.id || "Codex",
     effort: model?.reasoning_level,
+    windowSize: context?.context_window_size,
     // Before the first token report Codex displays 0%.
     used: context?.used_percentage ?? (context?.used_tokens ? undefined : 0),
   })

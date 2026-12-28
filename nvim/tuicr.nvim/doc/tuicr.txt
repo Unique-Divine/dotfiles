@@ -1,0 +1,94 @@
+*tuicr.txt*         Review files, diffs, pull requests and worktrees with tuicr
+
+                                                                       *tuicr*
+Command |:Tuicr| opens the tuicr terminal program in a new tab. Comments stay
+in tuicr's own sessions. An agent reads them with the shell command
+`tuicr review comments`.
+
+1. Command ............ |:Tuicr|
+2. Lists .............. |tuicr-lists|
+3. Reviewing .......... |tuicr-reviewing|
+4. Behavior ........... |tuicr-behavior|
+5. Troubleshooting .... |tuicr-health|
+
+==============================================================================
+1. COMMAND                                                            *:Tuicr*
+
+:Tuicr                  Review the current file, or the folder shown in Oil.
+                        This never opens a diff.
+
+:Tuicr %                The same.
+
+:Tuicr {path}           Review a file or folder. Escape spaces with "\".
+                        Flags can follow: `:Tuicr notes.md --line 20`
+
+:Tuicr -w               Review uncommitted changes.
+
+:Tuicr -r {range}       Review commits: `:Tuicr -r main..HEAD`
+
+:Tuicr {flags}          Any other tuicr flags pass through unchanged. Run
+                        `:!tuicr --help` to see them.
+
+                                                                   *:Tuicr-pr*
+:Tuicr pr               List open pull requests. See |tuicr-lists|.
+
+:Tuicr pr --repo {owner}/{repo}
+                        List another repository's pull requests. You do not
+                        need a local copy of it. `-R` is the short form.
+
+:Tuicr pr {target}      Review one pull request. {target} is a number,
+                        {owner}/{repo}#{number}, or a URL. A number can be
+                        combined with `--repo`.
+
+                                                                   *:Tuicr-wt*
+:Tuicr wt               List this repository's worktrees. Choosing one shows
+                        its commits since the default branch, plus
+                        uncommitted changes.
+
+Use `:Tuicr ./pr` for a file named "pr".
+
+==============================================================================
+2. LISTS                                                         *tuicr-lists*
+
+`:Tuicr pr` and `:Tuicr wt` open an ordinary buffer, so motions and |/| work.
+Its filetype is "tuicr-list".
+
+<CR>                    Review the item under the cursor.
+r                       Refresh the list.
+q                       Close the list.
+g?                      Open this help.
+
+==============================================================================
+3. REVIEWING                                                 *tuicr-reviewing*
+
+These keys belong to tuicr, which has many more. Press ? inside it for all of
+them.
+
+j  k                    Move.
+c                       Comment on the line under the cursor.
+<CR>                    Save the comment.
+<Esc>                   Cancel the comment.
+:q                      Quit tuicr and return to the shell underneath. Exit
+                        the shell to close the tab.
+
+Tuicr runs in a normal |terminal| buffer. Press |CTRL-\_CTRL-N|, or your own
+mapping for it, to move around the screen with Neovim's motions. In that mode
+`:q` closes the Neovim window, not tuicr. Press |i| to return to tuicr.
+
+==============================================================================
+4. BEHAVIOR                                                   *tuicr-behavior*
+
+- The current file is saved before a file, folder or local diff opens, because
+  tuicr reads from disk. Oil buffers are not saved, because that would apply
+  pending renames and deletes.
+- Tuicr runs from the repository that owns the current file. In a submodule,
+  `:Tuicr -w` shows the submodule's changes.
+- If tuicr fails, its error stays on screen above the shell prompt.
+
+==============================================================================
+5. TROUBLESHOOTING                                              *tuicr-health*
+
+Run `:checkhealth tuicr` to check the Neovim version, the tuicr and git
+commands, and whether gh is signed in.
+
+ vim:tw=78:ts=8:ft=help:norl:

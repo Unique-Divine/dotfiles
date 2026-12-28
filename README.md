@@ -93,17 +93,23 @@ Run `just test-statusline` for these four suites or `just test-bun` for all
 Bun tests. Run `just sync` after upgrading from the Python scripts or moving
 Bun or the checkout, then reopen the clients.
 
-### Bun test selection
+### Bun Test Selection
 
-`just test-bun` runs the full suite with four workers. Files run in separate
-workers and tests inside each file keep their usual order. Use
-`just test-bun-serial` to debug ordering or resource contention. Both commands
-skip the root `zsh` symlink and run the files under `linux/zsh` once.
+The command `just test-bun` runs the [wrapper script `ci-bun.ts`](ci-bun.ts).
+The script selects test files and calls `bun test --parallel=4`. Bun distributes
+files across four workers. Tests within each file keep their usual order.
 
-On pull requests the existing path filter passes Bun inputs as JSON to
-[the selector](ci-bun.ts). It combines the matching groups and always runs
+Local runs cover the full suite by default. To debug shared resources or test
+order, run `just test-bun-serial`. Both recipes skip the root `zsh` symlink so
+Bun runs each test under `linux/zsh` once.
+
+The wrapper forwards flags to `bun test`. To print line and function coverage,
+run `bun ./ci-bun.ts --parallel=4 --coverage`.
+
+On pull requests, CI passes changed paths to the script through the
+`BUN_PR_FILES` environment variable. The script selects matching groups and all
 ungrouped tests. For example, a Codex config edit also exercises MCP clients,
-Herdr settings and Windows sync. Git helper edits include logging and Jiyuu.
+Herdr settings, and Windows sync. Git helper edits include logging and Jiyuu.
 The Bun job summary lists the groups selected. To replay a selection locally:
 
 ```sh

@@ -53,6 +53,7 @@ nvim/
 │       ├── telescope.lua        # Fuzzy finder
 │       ├── treesitter.lua       # Syntax highlighting
 │       └── vim.lua              # Vim options and keymaps
+├── tuicr.nvim/          # Local plugin for the :Tuicr command
 └── kickstart.md         # Original kickstart.nvim README (archived)
 ```
 
@@ -152,6 +153,11 @@ See `lua/core/lsp.lua` for complete mappings
 ### Git
 - `]c` - Next hunk
 - `<leader>ph` - Preview hunk
+
+### Review
+Command `:Tuicr` reviews the current file or Oil folder with tuicr. It also
+opens diffs, pull requests, and worktrees. See
+[tuicr.nvim](tuicr.nvim/README.md).
 
 ## Configuration
 

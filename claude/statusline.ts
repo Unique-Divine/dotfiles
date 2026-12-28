@@ -6,11 +6,26 @@ import { ansiLine } from "../aicli/statusline.ts"
 
 interface Session {
   cwd?: string
-  workspace?: { current_dir?: string }
+  workspace?: { project_dir?: string, current_dir?: string }
   model?: { display_name?: string, id?: string }
   effort?: { level?: string }
-  context_window?: { used_percentage?: number | null }
+  context_window?: {
+    used_percentage?: number | null
+    total_input_tokens?: number
+    context_window_size?: number
+  }
   vim?: { mode?: string }
+}
+
+// Claude reports the model maximum but computes usage against /autocompact.
+// Show an estimate only when exactly one menu size fits the rounded percentage.
+function workingWindow(context: Session["context_window"]) {
+  const { used_percentage: percent, total_input_tokens: tokens, context_window_size: max } = context ?? {}
+  if (!tokens || !max || !percent || percent >= 100) return
+  const sizes = [max]
+  for (let size = 100_000; size < max && size <= 1_000_000; size += 100_000) sizes.push(size)
+  const matches = sizes.filter(size => Math.round(tokens * 100 / size) === percent)
+  if (matches.length === 1) return matches[0]
 }
 
 // ANSI has no orange. Use the active theme when available.
@@ -27,9 +42,10 @@ function themeOrange() {
 
 export function render(session: Session) {
   return ansiLine({
-    cwd: session.workspace?.current_dir || session.cwd,
+    cwd: session.workspace?.project_dir || session.workspace?.current_dir || session.cwd,
     model: session.model?.display_name || session.model?.id,
     effort: session.effort?.level,
+    windowSize: workingWindow(session.context_window),
     used: session.context_window?.used_percentage,
   }, session.vim?.mode, themeOrange())
 }

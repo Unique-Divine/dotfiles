@@ -102,9 +102,10 @@ Inline rendering keeps conversation history in terminal scrollback. AGY sends
 session JSON to Bun on stdin and reads ANSI text from stdout.
 
 ```text
-入れる  ~/boku  󰚩 Gemini Carbon (m)  󰧑 14%  ⏵⏵ yolo mode (esc shift+tab)
+入れる   ~/boku  󰚩 Gemini Carbon (m)  󰧑 14% (512K)  ⏵⏵ yolo mode (esc shift+tab)
 ```
 
+The path prefers the project directory over the current directory.
 The model uses terminal yellow, and the trailing segment replaces the Git
 branch with the active `Shift+Tab` execution mode, labeling `auto` as
 `yolo mode`. AGY sometimes sends the effort in the display name before sending

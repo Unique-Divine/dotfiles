@@ -2,9 +2,13 @@ import { ansiLine, gap } from "../aicli/statusline.ts"
 
 interface Session {
   cwd?: string
-  workspace?: { current_dir?: string }
+  workspace?: { project_dir?: string, current_dir?: string }
   model?: { display_name?: string, id?: string, effort?: string } | null
-  context_window?: { used_percentage?: number | null }
+  context_window?: {
+    used_percentage?: number | null
+    total_input_tokens?: number
+    context_window_size?: number | null
+  }
   vim?: { mode?: string }
   cycle_mode?: string
 }
@@ -23,6 +27,15 @@ function modeBadge(mode: string, vim?: string) {
   return `\x1b[${color}m⏵⏵ ${label}\x1b[0m \x1b[2m(${keys})\x1b[0m`
 }
 
+// Antigravity 1.6.4 reports a model maximum but divides input by the
+// auto-compact ceiling. Recover that ceiling from the unrounded percentage.
+function workingWindow(context: Session["context_window"]) {
+  const { total_input_tokens: tokens, used_percentage: percent, context_window_size: max } = context ?? {}
+  if (!tokens || !percent || percent >= 100) return
+  const size = Math.round(tokens * 100 / percent)
+  if ((!max || size <= max) && Math.abs(tokens * 100 / size - percent) < 1e-8) return size
+}
+
 export function render(session: Session) {
   const model = session.model
   // The first frame can include the effort only in the display name.
@@ -33,9 +46,10 @@ export function render(session: Session) {
     ? display.slice(0, -effort.length - 3)
     : display || model?.id
   const line = ansiLine({
-    cwd: session.workspace?.current_dir || session.cwd,
+    cwd: session.workspace?.project_dir || session.workspace?.current_dir || session.cwd,
     model: name,
     effort,
+    windowSize: workingWindow(session.context_window),
     used: session.context_window?.used_percentage,
     git: false,
   }, session.vim?.mode, "33")

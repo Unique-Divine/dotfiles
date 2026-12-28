@@ -14,17 +14,18 @@ test.each([
 })
 
 test.each([
-  [0, "cyan", 0], [22.5, "cyan", 22], [49, "cyan", 49], [50, "yellow", 50],
-  [71, "yellow", 71], [71.5, "red", 72], [72, "red", 72],
+  [0, "cyan", 0], [22.5, "cyan", 22], [50, "cyan", 50], [59, "cyan", 59],
+  [59.5, "yellow", 60], [60, "yellow", 60], [72, "yellow", 72], [92, "yellow", 92],
+  [92.5, "yellow", 92], [92.6, "red", 93], [93, "red", 93], [100, "red", 100],
 ] as const)("colors %d percent", (used, style, rounded) => {
   expect(segments({ used })).toEqual([{ style, text: `󰧑 ${rounded}%` }])
 })
 
 test("shortens only the home directory and its descendants", () => {
   const home = homedir()
-  expect(segments({ cwd: home })[0].text).toBe("~")
-  expect(segments({ cwd: home + "/my repo" })[0].text).toBe("~/my repo")
-  expect(segments({ cwd: home + "-other" })[0].text).toBe(home + "-other")
+  expect(segments({ cwd: home })[0].text).toBe(" ~")
+  expect(segments({ cwd: home + "/my repo" })[0].text).toBe(" ~/my repo")
+  expect(segments({ cwd: home + "-other" })[0].text).toBe(" " + home + "-other")
 })
 
 test("omits missing data and puts Git last, including detached HEAD", () => {
@@ -53,4 +54,11 @@ test("omits missing data and puts Git last, including detached HEAD", () => {
   } finally {
     rmSync(cwd, { recursive: true, force: true })
   }
+})
+
+test("only appends a known, positive window", () => {
+  for (const windowSize of [0, null, NaN, Infinity, -1]) {
+    expect(segments({ used: 86, windowSize })[0].text).toBe("󰧑 86%")
+  }
+  expect(segments({ used: 86, windowSize: 475000 })[0].text).toBe("󰧑 86% (475K)")
 })

@@ -20,7 +20,7 @@ test("configured MCP server handles discovery, errors and repeated reads", () =>
     const thread = {
       workspace: { cwd },
       model: { display_name: "GPT-6.3 Astra", reasoning_level: "medium" },
-      usage: { context: { used_percentage: 72 } },
+      usage: { context: { used_percentage: 93, context_window_size: 258400 } },
     }
     const requests = [
       { id: 1, method: "initialize" },
@@ -54,9 +54,9 @@ test("configured MCP server handles discovery, errors and repeated reads", () =>
     const row = JSON.parse(last.result.contents[0].text)
     expect(row.props).toEqual({ gap: 2, wrap: "wrap" })
     expect(row.children).toEqual([
-      { type: "text", props: { color: "green" }, children: ["~"] },
+      { type: "text", props: { color: "green" }, children: [" ~"] },
       { type: "text", props: { color: "cyan" }, children: ["󰚩 GPT-6.3 Astra (m)"] },
-      { type: "text", props: { color: "red" }, children: ["󰧑 72%"] },
+      { type: "text", props: { color: "red" }, children: ["󰧑 93% (258K)"] },
       { type: "text", props: { color: "magenta" }, children: [" ud/sync"] },
     ])
   } finally {

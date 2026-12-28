@@ -12,6 +12,7 @@ interface Status {
   model?: string
   effort?: string
   used?: number | null
+  windowSize?: number | null
   git?: boolean
 }
 
@@ -43,10 +44,16 @@ function gitBranch(cwd: string) {
   }
 }
 
+function windowLabel(size: number) {
+  if (size >= 1_000_000) return Math.round(size / 1_000_000) + "M"
+  if (size >= 1000) return Math.round(size / 1000) + "K"
+  return String(size)
+}
+
 // Each client supplies its own colors and renders the segments in this order.
-export function segments({ cwd, model, effort, used, git = true }: Status): Segment[] {
+export function segments({ cwd, model, effort, used, windowSize, git = true }: Status): Segment[] {
   const parts: Segment[] = []
-  if (cwd) parts.push({ style: "path", text: shortPath(cwd) })
+  if (cwd) parts.push({ style: "path", text: ` ${shortPath(cwd)}` })
   if (model) {
     const label = effort ? ` (${efforts.get(effort) ?? effort})` : ""
     parts.push({ style: "model", text: `󰚩 ${model}${label}` })
@@ -54,8 +61,10 @@ export function segments({ cwd, model, effort, used, git = true }: Status): Segm
   if (typeof used === "number" && Number.isFinite(used)) {
     // Preserve Python's ties-to-even rounding for fractional reports.
     const percent = used % 2 === 0.5 ? Math.floor(used) : Math.round(used)
-    const style = percent >= 72 ? "red" : percent >= 50 ? "yellow" : "cyan"
-    parts.push({ style, text: `󰧑 ${percent}%` })
+    const style = percent >= 93 ? "red" : percent >= 60 ? "yellow" : "cyan"
+    const size = windowSize && windowSize > 0 && Number.isFinite(windowSize)
+      ? ` (${windowLabel(windowSize)})` : ""
+    parts.push({ style, text: `󰧑 ${percent}%${size}` })
   }
   const branch = git && cwd && gitBranch(cwd)
   if (branch) parts.push({ style: "branch", text: ` ${branch}` })

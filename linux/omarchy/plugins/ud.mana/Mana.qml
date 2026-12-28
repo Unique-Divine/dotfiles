@@ -18,18 +18,32 @@ Panel {
   readonly property string assets: "file://" + Quickshell.env("OMARCHY_PATH") +
     "/shell/plugins/agents/assets/"
   property double now: Date.now()
-  readonly property var providers: [claude, codex, grok]
+  readonly property var providers: [codex, claude, agy, grok]
   readonly property var barProviders: setting("showGrokInBar", false) === true
-    && (grok.stats.weekly || grok.stats.monthly) ? providers : [claude, codex]
+    && (grok.stats.weekly || grok.stats.monthly) ? providers : [codex, claude, agy]
 
   function stamp(time) {
     return Qt.formatDateTime(new Date(time), "yy-MM-dd HH:mm")
+  }
+
+  // Monochrome marks (Antigravity, Grok) follow the text they sit beside.
+  // Black and white contrast equally with a color of luminance 0.18.
+  function lightText(text) {
+    return Commons.Util.luminance(text) > 0.18
+  }
+  function tintFor(provider, text) {
+    return !provider.monochrome ? provider.tint : lightText(text) ? "#FFFFFF" : "#121317"
+  }
+  function logoFor(provider, text) {
+    return !provider.monochrome ? provider.logo
+      : assets + provider.key + (lightText(text) ? ".svg" : "-light.svg")
   }
 
   function resync() {
     now = Date.now()
     claude.reload()
     codex.reload()
+    agy.reload()
     grok.reload()
   }
   onOpenedChanged: if (opened) resync()
@@ -45,8 +59,10 @@ Panel {
     required property string key
     required property string name
     property string usageUrl: ""
-    required property color tint
-    required property url logo
+    // Monochrome providers get their color and logo from tintFor and logoFor.
+    property bool monochrome: false
+    property color tint
+    property url logo
     property var record: ({})
     readonly property var stats: Usage.snapshot(record, root.now)
     path: root.home + "/.local/state/omarchy/agents/usage/" + key + ".json"
@@ -77,13 +93,20 @@ Panel {
     id: grok
     key: "grok"
     name: "Grok"
-    tint: "#D8DEE9"
-    logo: root.assets + "grok.svg"
+    monochrome: true
+  }
+
+  Provider {
+    id: agy
+    key: "agy"
+    name: "Antigravity"
+    monochrome: true
   }
 
   component ProviderLogo: Image {
     required property Provider provider
-    source: provider.logo
+    required property color text
+    source: root.logoFor(provider, text)
     sourceSize.width: 64
     height: width
     fillMode: Image.PreserveAspectFit
@@ -112,7 +135,9 @@ Panel {
       anchors.verticalCenter: parent.verticalCenter
       width: Commons.Style.space(2)
       height: track.height + Commons.Style.space(6)
-      color: "white"
+      // White would vanish on a white fill.
+      color: track.pace < track.fraction && Commons.Util.luminance(track.tint) > 0.9
+        ? "#121317" : "white"
     }
   }
 
@@ -156,13 +181,14 @@ Panel {
           spacing: Commons.Style.space(5)
           ProviderLogo {
             provider: slot.modelData
+            text: root.barForeground
             width: Commons.Style.space(15)
           }
           Meter {
             anchors.verticalCenter: parent.verticalCenter
             width: Commons.Style.space(48)
             height: Commons.Style.space(5)
-            tint: slot.modelData.tint
+            tint: root.tintFor(slot.modelData, root.barForeground)
             opacity: !slot.allowance || slot.allowance.expired || slot.stats.stale ? 0.5 : 1
             fraction: slot.allowance ? slot.allowance.remainingFraction : 0
           }
@@ -221,6 +247,7 @@ Panel {
             id: section
             required property var modelData
             readonly property var stats: modelData.stats
+            readonly property color tint: root.tintFor(modelData, Commons.Color.popups.text)
             width: body.width
             spacing: Commons.Style.space(12)
             Divider {}
@@ -229,12 +256,13 @@ Panel {
               ProviderLogo {
                 width: Commons.Style.space(18)
                 provider: section.modelData
+                text: Commons.Color.popups.text
               }
               Label {
                 text: section.modelData.name
                 font.underline: section.modelData.usageUrl !== ""
                 font.bold: true
-                color: section.modelData.tint
+                color: section.tint
                 MouseArea {
                   anchors.fill: parent
                   enabled: section.modelData.usageUrl !== ""
@@ -274,7 +302,7 @@ Panel {
                 Meter {
                   width: line.width
                   height: Commons.Style.space(8)
-                  tint: section.modelData.tint
+                  tint: section.tint
                   fraction: line.modelData.remainingFraction
                   pace: line.modelData.pace
                   opacity: line.modelData.expired || section.stats.stale ? 0.5 : 1
