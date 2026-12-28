@@ -1,25 +1,27 @@
-# Use Terminal Theme Colors in Agent Status Lines
-
-## Status
-
-Accepted
+# ADR05: Use Terminal Theme Colors in Agent Status Lines
 
 ## Context
 
-Claude Code and Codex each draw a status line below the prompt. Both come from
-Bun scripts in this repo. File `claude/statusline.ts` prints text with color
-codes, and file `codex/statusline.ts` is a small MCP server that returns styled
-text for Codex to draw.
+Claude Code, Codex, and Antigravity CLI each draw a status line below the
+prompt. Antigravity CLI (`agy`) is Google's terminal agent for Gemini models.
+All three lines come from Bun scripts in this repo and share one builder,
+`aicli/statusline.ts`, which sets the order and the labels.
 
 ```text
 Claude Code:  入れる  ~/boku  󰚩 Opus 5.6 (m)  󰧑 22%   ud/userbox
+Antigravity:  入れる  ~/boku  󰚩 Gemini Carbon (m)  󰧑 14%   ud/userbox
 Codex:        ~/boku  󰚩 GPT-6.3 Astra (m)  󰧑 38%   ud/userbox
 ```
 
-The two lines show the working directory, the model with its reasoning effort,
-the percent of the context window in use, and the Git branch. Claude Code also
-starts with a badge for the Vim mode. Codex draws its own Vim indicator.
+Each line shows the working directory, the model with its reasoning effort, the
+percent of the context window in use, and the Git branch. Claude Code and
+Antigravity look almost the same: both start with a badge for the Vim mode, and
+only the model color differs. Codex draws its own Vim indicator.
 
+The context window sits to the left of the branch in all three. Codex used to
+show it last, after the branch.
+
+This decision began with Claude Code and Codex, before Antigravity was added.
 Omarchy themes recolor the terminal, but most of these colors stayed the same
 when the theme changed:
 
@@ -45,10 +47,12 @@ Catppuccin, and Nord. The left column keeps the same path, model, and branch
 colors in every theme. In the right column those colors change with the
 theme.](assets/05-statusline-colors.png)
 
-The mockup predates the shared Bun renderer. Codex now places context
-before the branch, as shown above. The image is a mockup drawn from the palette values in each theme's
+The image is a mockup drawn from the palette values in each theme's
 `colors.toml` file and the colors that the two status lines sent to the
 terminal. It is not a set of terminal screenshots.
+
+The image is older than the current layout. It shows the Codex context window
+after the branch, and it does not include Antigravity. The colors are the same.
 
 Reading down the left column shows the problem. The Claude path is the same
 blue on cream, pale gray, and near-black. In the right column, each theme
@@ -100,29 +104,23 @@ Use the 16 ANSI colors for status line text, so the terminal theme picks every
 shade. When a part needs a color that ANSI does not have, read it from the
 active Omarchy theme file and fall back to a fixed 256-color value.
 
-| Part | Claude Code | Codex |
-| --- | --- | --- |
-| Vim badge | Green for NORMAL, blue for INSERT, magenta for other modes | Drawn by Codex |
-| Path | Blue | Green |
-| Model and effort | The theme's `orange` | Cyan |
-| Context window | Cyan, yellow, or red | Cyan, yellow, or red |
-| Branch | Magenta | Magenta |
+| Part | Claude Code | Antigravity | Codex |
+| --- | --- | --- | --- |
+| Vim badge | Green for NORMAL, blue for INSERT, magenta for other modes | Same as Claude Code | Drawn by Codex |
+| Path | Blue | Blue | Green |
+| Model and effort | The theme's `orange` | Yellow | Cyan |
+| Context window | Cyan, yellow, or red | Cyan, yellow, or red | Cyan, yellow, or red |
+| Branch | Magenta | Magenta | Magenta |
 
 The Vim badge uses reverse video, which swaps the text and background colors.
 The label takes the terminal's own background color, so it suits light and dark
 themes without a second color setting.
 
-## Antigravity CLI
+## Why Each Model Has Its Own Color
 
-[AGY](../gemini/README.md) shares Claude’s ANSI renderer and Japanese Vim
-badge. The model uses ANSI yellow (33) so the three clients remain distinct.
-The earlier mockup and contrast measurements cover Claude and Codex only.
-
-## Why Claude's Model Is Orange
-
-Orange identifies Claude at a glance, and cyan identifies Codex. Both lines use
-the same robot icon and layout, so the model color is the quickest way to tell
-which agent a pane is running.
+Orange identifies Claude at a glance, yellow identifies Antigravity, and cyan
+identifies Codex. All three use the same robot icon and layout, so the model
+color is the quickest way to tell which agent a pane is running.
 
 Omarchy themes can define an `orange` in their `colors.toml` file, although the
 terminal never receives it as a numbered color. Function `theme_orange` in
@@ -146,9 +144,12 @@ The context window is the only part whose color carries a warning:
 - Yellow from 50%
 - Red from 72%
 
-Both scripts use the same thresholds. Yellow and red stay reserved for this
-warning, which is why neither model name uses them. The other colors only
-separate one part from the next.
+All three use the same thresholds. The other colors only separate one part from
+the next.
+
+Antigravity is the one overlap. Its model name is always yellow, so from 50% the
+model and the context window have the same color. The model name never changes
+color, and the warning is always on the percentage.
 
 ## Considered Options
 
@@ -163,13 +164,13 @@ separate one part from the next.
   but it adds a file dependency for colors the terminal already supplies. Other
   machines would need a fallback for each one.
 - **Use ANSI yellow or red for Claude.** Both follow the theme, but they would
-  match the context warnings.
+  match the context warnings. Antigravity accepts that overlap for yellow.
 - **Use ANSI colors, plus the theme's orange for Claude.** Chosen. One color
   depends on the theme file, and it has a fallback.
 
 ## Consequences
 
-Changing the Omarchy theme changes both status lines without editing or syncing
+Changing the Omarchy theme changes all three status lines without editing or syncing
 this repo. The scripts hold no copy of any theme's palette.
 
 The theme author controls the result, which has some costs:
@@ -187,8 +188,10 @@ The theme author controls the result, which has some costs:
 ## Changing a Status Line
 
 1. Pick one of the 16 ANSI colors for a new part.
-2. Keep yellow and red for warnings.
-3. Keep the Claude model orange and the Codex model cyan.
+2. Keep red for warnings, and use yellow only for warnings and the Antigravity
+   model.
+3. Keep the Claude model orange, the Antigravity model yellow, and the Codex
+   model cyan.
 4. If ANSI has no suitable color, read one from the theme file and give it a
    fallback.
 5. Check the result in a light theme and a dark theme.
@@ -215,15 +218,22 @@ just test-statusline
 
 ## Scope and Related Files
 
-This record covers Claude Code, Codex and Antigravity CLI. The Grok status line
+This record covers Claude Code, Codex, and Antigravity CLI. The Grok status line
 in `grok/statusline.sh` still uses exact onedark shades. Claude Code draws the
 line below the status line itself, with colors from its own theme file.
 
 - [Claude Code status line](../claude/statusline.ts) and its
   [setup notes](../claude/README.md)
+- [Antigravity status line](../gemini/statusline.ts) and its
+  [setup notes](../gemini/README.md)
+- [Shared status line builder](../aicli/statusline.ts)
 - [Codex footer](../codex/statusline.ts) and its
   [setup notes](../codex/README.md#custom-footer)
 - [Grok status line](../grok/statusline.sh)
 - [Claude Code status line docs](https://code.claude.com/docs/en/statusline.md)
 - [Codex custom status line request](https://github.com/openai/codex/issues/17827)
 - [WCAG contrast minimum](https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum.html)
+
+## Status
+
+Accepted

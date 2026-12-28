@@ -1,8 +1,4 @@
-# Pin Upstream CLI Binaries With mise
-
-## Status
-
-Implemented
+# ADR03: Pin Upstream CLI Binaries With mise
 
 ## Context
 
@@ -42,7 +38,19 @@ artifact for each supported platform.
 The IaC repository drew on this workstation migration for its own tool
 pins. That repository has a separate rollout and runner constraints.
 
+## Related Decisions
+
+- [ADR01](01-offline-safe-zsh-startup.md) keeps installs out of shell startup.
+- [ADR02](02-locked-bun-global-tools.md) covers tools that are JavaScript
+  packages.
+
+Sources:
+
 - [Original installer comparison](https://github.com/Unique-Divine/dotfiles/issues/94#issuecomment-6759352765)
 - [Mise and shims journal](https://github.com/Unique-Divine/boku/blob/ud/userbox/epics/26-08-16-dotfiles/17-mise-and-shims-journal.md)
 - [Dotfiles mise setup](../mise/README.md)
 - [IaC mise ADR](https://github.com/NibiruChain/iac/blob/main/docs/03-mise-binary-versions.md)
+
+## Status
+
+Implemented

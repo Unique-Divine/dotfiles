@@ -46,8 +46,8 @@ mode as 普通 (NORMAL) or 入れる (INSERT), then the working directory with `
 shortened to `~`, the model, the percent of the context window in use, and the
 git branch. The model has the same robot icon and short effort label as the
 Codex footer, such as `(m)` for medium. The colors follow the terminal theme,
-and the model is orange to mark Claude. See [ADR
-05](../adr/05-ansi-colors-statusline.md) for the reasons. The entry holds an
+and the model is orange to mark Claude. See
+[ADR05](../adr/05-ansi-colors-statusline.md) for the reasons. The entry holds an
 absolute path, so run `just sync` after moving the checkout. See the [status
 line docs](https://code.claude.com/docs/en/statusline.md).
 
