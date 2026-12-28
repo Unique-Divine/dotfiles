@@ -102,7 +102,10 @@ def test_workspace(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     assert path["children"] == ["~/my repo"]
     assert model["children"] == ["󰚩 Codex"]
     git("init", "-b", "test")
-    assert statusline.render(state)["children"][2]["children"] == [" test"]
+    parts = statusline.render(state)["children"]
+    assert parts[2]["children"] == [" test"]
+    colors = [part["props"]["color"] for part in parts]
+    assert colors == ["green", "cyan", "magenta"]
     git(
         "-c",
         "user.name=Test",
