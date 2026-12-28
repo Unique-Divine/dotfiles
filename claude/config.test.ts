@@ -455,3 +455,19 @@ test("repair linked shortcuts and report owned aliases without values", async ()
     expect((await runSettings(home, ["--check"])).exitCode).toBe(0)
   })
 })
+
+test.each([".claude/settings.json", ".claude.json"])(
+  "reject Claude shortcut links to %s before writing",
+  async sibling => {
+    await withHome({}, async (home, settingsPath) => {
+      const target = join(home, sibling)
+      const before = await Bun.file(target).text()
+      const settings = await Bun.file(settingsPath).text()
+      await symlink(target, join(home, ".claude/keybindings.json"))
+      const result = await runSettings(home, ["--run"])
+      expect(result.exitCode).not.toBe(0)
+      expect(await Bun.file(target).text()).toBe(before)
+      expect(await Bun.file(settingsPath).text()).toBe(settings)
+    })
+  },
+)

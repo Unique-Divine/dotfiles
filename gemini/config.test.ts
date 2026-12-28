@@ -99,3 +99,11 @@ test("preflight linked AGY keys and update their target in place", () => {
   expect(JSON.parse(readFileSync(target, "utf8"))["cli.escape"]).toEqual(["ctrl+o", "ctrl+c"])
   expect(run("--check").success).toBe(true)
 })
+
+test("reject AGY shortcut links to settings before writing", () => {
+  mkdirSync(dirname(path), { recursive: true })
+  writeFileSync(path, "{}")
+  symlinkSync(path, join(dirname(path), "keybindings.json"))
+  expect(run("--run").success).toBe(false)
+  expect(readFileSync(path, "utf8")).toBe("{}")
+})

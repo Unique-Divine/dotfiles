@@ -98,10 +98,10 @@ const mergeTables = (runtime: TomlTable, owned: TomlTable): TomlTable => {
   return merged
 }
 
-// Codex validates list and approval actions together. Do not install a
-// second meaning for Ctrl+O over a personal binding in either context.
+// Codex checks global actions against list and approval shortcuts. Avoid a
+// second meaning for Ctrl+O over a personal binding in these contexts.
 function checkListCancel(keymap: TomlTable) {
-  for (const context of ["list", "approval"]) {
+  for (const context of ["global", "list", "approval"]) {
     const actions = keymap[context]
     if (!isTomlTable(actions)) continue
     for (const [action, keys] of Object.entries(actions)) {

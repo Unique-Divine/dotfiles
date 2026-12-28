@@ -54,9 +54,10 @@ const keybindings = {
 
 export async function applyConfig(options: Options) {
   const dir = join(homedir(), ".gemini/antigravity-cli")
-  const keysPath = await keybindingsTarget(join(dir, "keybindings.json"))
+  const settingsPath = join(dir, "settings.json")
+  const keysPath = await keybindingsTarget(join(dir, "keybindings.json"), [settingsPath])
   const files = [
-    { path: join(dir, "settings.json"), owned: settings },
+    { path: settingsPath, owned: settings },
     { path: keysPath, owned: keybindings },
   ]
   // Validate both files before writing either one.

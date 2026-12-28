@@ -81,7 +81,7 @@ assume the built-in diff plugin uses it.
 Sync treats `esc` and `escape` as one owned key and recognizes `control`
 as an alias for `ctrl`. Dry runs report which keys change in each context.
 Both JSON managers [resolve linked key files](../aicli/keybindings.ts)
-before replacing the target. A dangling link or malformed binding stops
+before replacing the target. A shared target, dangling link or malformed binding stops
 the sync before that client writes its settings.
 
 ### Codex
@@ -90,7 +90,7 @@ In [Codex's config module](../codex/config.ts), the table
 `dotfileConfig.tui.keymap` sets `chat.interrupt_turn` and `global.copy` to
 empty arrays. Codex still handles Ctrl+C separately and offers the command
 `/copy`. The list action `list.cancel` accepts both Esc and Ctrl+O. Codex
-already uses Ctrl+T to open and close the transcript. If another list or
+already uses Ctrl+T to open and close the transcript. If another global, list or
 approval action uses Ctrl+O, sync reports the conflicting action before
 writing. Choose a different personal shortcut and retry.
 
