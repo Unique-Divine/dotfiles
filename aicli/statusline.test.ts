@@ -59,5 +59,5 @@ test("only appends a known, positive window", () => {
   for (const windowSize of [0, null, NaN, Infinity, -1]) {
     expect(segments({ used: 86, windowSize })[0].text).toBe("󰧑 86%")
   }
-  expect(segments({ used: 86, windowSize: 475000 })[0].text).toBe("󰧑 86% (475k)")
+  expect(segments({ used: 86, windowSize: 475000 })[0].text).toBe("󰧑 86% (475K)")
 })

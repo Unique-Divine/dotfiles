@@ -46,7 +46,6 @@ export function render(session: Session) {
     model: session.model?.display_name || session.model?.id,
     effort: session.effort?.level,
     windowSize: workingWindow(session.context_window),
-    estimated: true,
     used: session.context_window?.used_percentage,
   }, session.vim?.mode, themeOrange())
 }

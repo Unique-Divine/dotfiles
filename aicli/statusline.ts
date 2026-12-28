@@ -13,7 +13,6 @@ interface Status {
   effort?: string
   used?: number | null
   windowSize?: number | null
-  estimated?: boolean
   git?: boolean
 }
 
@@ -46,13 +45,13 @@ function gitBranch(cwd: string) {
 }
 
 function windowLabel(size: number) {
-  if (size >= 1_000_000) return Math.round(size / 10_000) / 100 + "M"
-  if (size >= 1000) return Math.round(size / 100) / 10 + "k"
+  if (size >= 1_000_000) return Math.round(size / 1_000_000) + "M"
+  if (size >= 1000) return Math.round(size / 1000) + "K"
   return String(size)
 }
 
 // Each client supplies its own colors and renders the segments in this order.
-export function segments({ cwd, model, effort, used, windowSize, estimated, git = true }: Status): Segment[] {
+export function segments({ cwd, model, effort, used, windowSize, git = true }: Status): Segment[] {
   const parts: Segment[] = []
   if (cwd) parts.push({ style: "path", text: shortPath(cwd) })
   if (model) {
@@ -64,7 +63,7 @@ export function segments({ cwd, model, effort, used, windowSize, estimated, git 
     const percent = used % 2 === 0.5 ? Math.floor(used) : Math.round(used)
     const style = percent >= 72 ? "red" : percent >= 50 ? "yellow" : "cyan"
     const size = windowSize && windowSize > 0 && Number.isFinite(windowSize)
-      ? ` (${estimated ? "~" : ""}${windowLabel(windowSize)})` : ""
+      ? ` (${windowLabel(windowSize)})` : ""
     parts.push({ style, text: `󰧑 ${percent}%${size}` })
   }
   const branch = git && cwd && gitBranch(cwd)
