@@ -34,14 +34,9 @@ test-bun:
 test-bun-serial:
   BUN_PR_FILES= bun ./ci-bun.ts
 
-# Lint, type-check, and test the Claude Code and Codex status lines.
+# Run just the shared and client status line tests.
 test-statusline:
-  uvx ruff check claude/statusline*.py codex/statusline*.py
-  uvx ruff format --check claude/statusline*.py codex/statusline*.py
-  uvx ty check claude/statusline.py codex/statusline.py
-  # The test files share a name, so pytest runs them separately.
-  uvx pytest -q claude/statusline_test.py
-  uvx pytest -q codex/statusline_test.py
+  bun test --parallel=4 ./gemini/statusline.test.ts ./aicli/statusline.test.ts ./claude/statusline.test.ts ./codex/statusline.test.ts
 
 # Neovim Lua unit tests; no plugins load.
 test-nvim:
@@ -285,6 +280,7 @@ sync:
     runlog_event step name=clipboard-install msg=skipped
   fi
   runlog_step codex-config bun run codex/config.ts --run
+  runlog_step gemini-config bun run gemini/config.ts --run
   runlog_step grok-config bun run grok/config.ts --run
   runlog_step cursor-cli-config bun run cursor/cli-config.ts --run
   runlog_step mcp-sync just mcp-sync --run
@@ -728,6 +724,10 @@ claude TOOL *ARGS:
 # Run the portable Codex config CLI. For options, run `just codex`.
 codex *ARGS:
   bun run codex/config.ts {{ARGS}}
+
+# Manage Antigravity CLI settings, e.g. just gemini --check.
+gemini *ARGS:
+  bun run gemini/config.ts {{ARGS}}
 
 # Run the portable Grok config CLI. For options, run `just grok`.
 grok *ARGS:

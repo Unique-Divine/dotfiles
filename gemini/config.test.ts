@@ -1,0 +1,60 @@
+import { afterEach, beforeEach, expect, test } from "bun:test"
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { dirname, join } from "node:path"
+
+import { settings } from "./config.ts"
+
+let home: string
+let path: string
+
+beforeEach(() => {
+  home = mkdtempSync(join(tmpdir(), "agy settings "))
+  path = join(home, ".gemini/antigravity-cli/settings.json")
+})
+afterEach(() => rmSync(home, { recursive: true, force: true }))
+
+function run(...args: string[]) {
+  return Bun.spawnSync([process.execPath, join(import.meta.dir, "config.ts"), ...args], {
+    env: { ...process.env, HOME: home },
+  })
+}
+
+test("sync creates private settings, then leaves them alone", () => {
+  expect(run("--check").exitCode).toBe(1)
+  expect(run("--dry-run").success).toBe(true)
+  expect(existsSync(path)).toBe(false)
+  expect(run("--run").success).toBe(true)
+  expect(JSON.parse(readFileSync(path, "utf8"))).toEqual(settings)
+  const before = statSync(path)
+  expect(before.mode & 0o777).toBe(0o600)
+  expect(run("--run").success).toBe(true)
+  expect(statSync(path).ino).toBe(before.ino)
+  expect(run("--check").success).toBe(true)
+})
+
+test("repair preserves personal settings and explicit permission rules", () => {
+  const local = {
+    model: "custom", trustedWorkspaces: ["private"], telemetry: false,
+    permissions: { ask: ["command(special)"], deny: ["command(blocked)"] },
+  }
+  mkdirSync(dirname(path), { recursive: true })
+  const text = JSON.stringify({ ...local, statusLine: { command: "old private command" } })
+  writeFileSync(path, text)
+  const check = run("--run", "--check")
+  expect(check.exitCode).toBe(1)
+  expect(check.stdout.toString()).toContain("statusLine.command")
+  expect(check.stdout.toString()).not.toContain("private")
+  expect(readFileSync(path, "utf8")).toBe(text)
+  expect(run("--run").success).toBe(true)
+  expect(JSON.parse(readFileSync(path, "utf8"))).toEqual({ ...local, ...settings })
+})
+
+test.each(["null", "[]", "{private"])("rejects bad input %s without rewriting", text => {
+  mkdirSync(dirname(path), { recursive: true })
+  writeFileSync(path, text)
+  const result = run("--run")
+  expect(result.success).toBe(false)
+  expect(result.stderr.toString()).not.toContain("{private")
+  expect(readFileSync(path, "utf8")).toBe(text)
+})

@@ -26,6 +26,9 @@ problems:
 - **The final result ignored it.** Job `CI result` only sees jobs in `ci.yml`.
   The Python checks could fail while `CI result` passed.
 
+The status lines now use TypeScript. The existing Bun job runs their tests.
+Edits to `aicli/statusline.ts` select both client suites through `ci-bun.ts`.
+
 ## Decision
 
 Run every PR check as a job in `.github/workflows/ci.yml`. Define its paths as a

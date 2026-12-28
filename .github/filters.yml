@@ -62,9 +62,6 @@ nvim:
   - 'linux/zsh/{aliases.sh,quick.sh,zshenv}'
   - 'linux/bash/{shell-env.sh,bashlib.sh}'
   - '.github/workflows/ci.yml'
-statusline:
-  - '{claude,codex}/statusline*.py'
-  - '.github/workflows/ci.yml'
 validate:
   - 'herdr-release/**'
   - 'package.json'

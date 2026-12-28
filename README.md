@@ -72,7 +72,6 @@ matching paths. Changing the workflow itself selects every component.
 | Component | Checks |
 | --- | --- |
 | Bun and shell scripts | `just typecheck`, `just test-bun` |
-| Claude Code and Codex status lines | `just test-statusline` |
 | Neovim | Headless Lua tests with the locked binary and no plugins |
 | Root Cargo workspace | `just test-rust`, Clippy |
 | Herdr | Nextest and the private D-Bus shutdown test |
@@ -82,6 +81,16 @@ matching paths. Changing the workflow itself selects every component.
 `just test` runs the root Rust, Bun and Neovim suites. The CI summary lists
 selected jobs. `CI result` requires every selected job to pass on the current
 PR head. A cancellation on an older head reports the superseding commit.
+
+### AI CLI status lines
+
+Claude Code, Codex and [Antigravity CLI](gemini/README.md) use
+[the same segment builder](aicli/statusline.ts).
+Each client passes the directory, model, effort and context percentage to
+`segments` and renders the returned text in order. Claude and AGY add Vim badges.
+Run `just test-statusline` for these four suites or `just test-bun` for all
+Bun tests. Run `just sync` after upgrading from the Python scripts or moving
+Bun or the checkout, then reopen the clients.
 
 ### Bun test selection
 

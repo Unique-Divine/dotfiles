@@ -1,0 +1,54 @@
+import { expect, test } from "bun:test"
+import { mkdtempSync, rmSync } from "node:fs"
+import { homedir, tmpdir } from "node:os"
+import { join } from "node:path"
+
+import { segments } from "./statusline.ts"
+
+test.each([
+  ["none", "none"], ["minimal", "min"], ["low", "l"], ["medium", "m"],
+  ["high", "h"], ["xhigh", "xh"], ["max", "max"], ["ultra", "ult"],
+  ["persistent", "per"], ["future", "future"],
+])("labels %s effort", (effort, label) => {
+  expect(segments({ model: "Opus", effort })[0].text).toBe(`󰚩 Opus (${label})`)
+})
+
+test.each([
+  [0, "cyan", 0], [22.5, "cyan", 22], [49, "cyan", 49], [50, "yellow", 50],
+  [71, "yellow", 71], [71.5, "red", 72], [72, "red", 72],
+] as const)("colors %d percent", (used, style, rounded) => {
+  expect(segments({ used })).toEqual([{ style, text: `󰧑 ${rounded}%` }])
+})
+
+test("shortens only the home directory and its descendants", () => {
+  const home = homedir()
+  expect(segments({ cwd: home })[0].text).toBe("~")
+  expect(segments({ cwd: home + "/my repo" })[0].text).toBe("~/my repo")
+  expect(segments({ cwd: home + "-other" })[0].text).toBe(home + "-other")
+})
+
+test("omits missing data and puts Git last, including detached HEAD", () => {
+  expect(segments({ used: null })).toEqual([])
+  const cwd = mkdtempSync(join(tmpdir(), "status line "))
+  const git = (...args: string[]) => {
+    const result = Bun.spawnSync(["git", "-C", cwd, ...args])
+    expect(result.exitCode).toBe(0)
+    return result.stdout.toString().trim()
+  }
+  try {
+    expect(segments({ cwd })).toHaveLength(1)
+    git("init", "-b", "ud/sync")
+    expect(segments({ cwd, model: "Opus", used: 34 })).toEqual([
+      { style: "path", text: cwd },
+      { style: "model", text: "󰚩 Opus" },
+      { style: "cyan", text: "󰧑 34%" },
+      { style: "branch", text: " ud/sync" },
+    ])
+    git("-c", "user.name=test", "-c", "user.email=t@t", "commit",
+      "--no-gpg-sign", "--allow-empty", "-m", "init")
+    git("checkout", "--detach")
+    expect(segments({ cwd }).at(-1)?.text).toBe(` ${git("rev-parse", "--short", "HEAD")}`)
+  } finally {
+    rmSync(cwd, { recursive: true, force: true })
+  }
+})
