@@ -187,7 +187,8 @@ just sync
 (cd "$HOME/boku" && just ud-plugin-install)
 ```
 
-Run `just mise-install` to install or repair the pinned `kubectl` client.
+Run `just mise-install` to install or repair `kubectl` and Terraform.
+The Terraform pin matches the version used in Nibiru infrastructure CI.
 Check `mise which kubectl` and `kubectl version --client` before using it.
 For GKE, keep the client within one minor version of every API server
 according to the [Kubernetes version skew policy](https://kubernetes.io/releases/version-skew-policy/#kubectl).

@@ -27,6 +27,7 @@ const probes: [string[], string][] = [
   [["unzip", "-v"], "just i-bash"],
   [["go", "version"], systemRepair],
   [["kubectl", "version", "--client"], "just mise-install"],
+  [["terraform", "version"], "just mise-install"],
   [["rustup", "--version"], rustRepair],
   [["rustc", "--version"], rustRepair],
   [["cargo", "--version"], rustRepair],
