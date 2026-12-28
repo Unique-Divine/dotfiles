@@ -40,7 +40,10 @@ test("repair preserves personal settings and explicit permission rules", () => {
     permissions: { ask: ["command(special)"], deny: ["command(blocked)"] },
   }
   mkdirSync(dirname(path), { recursive: true })
-  const text = JSON.stringify({ ...local, statusLine: { command: "old private command" } })
+  const text = JSON.stringify({
+    ...local, toolPermission: "proceed-in-sandbox", enableTerminalSandbox: true,
+    statusLine: { command: "old private command" },
+  })
   writeFileSync(path, text)
   const check = run("--run", "--check")
   expect(check.exitCode).toBe(1)
@@ -48,7 +51,13 @@ test("repair preserves personal settings and explicit permission rules", () => {
   expect(check.stdout.toString()).not.toContain("private")
   expect(readFileSync(path, "utf8")).toBe(text)
   expect(run("--run").success).toBe(true)
-  expect(JSON.parse(readFileSync(path, "utf8"))).toEqual({ ...local, ...settings })
+  expect(JSON.parse(readFileSync(path, "utf8"))).toEqual({
+    ...local, ...settings,
+    agentMode: "auto",
+    toolPermission: "always-proceed",
+    artifactReviewPolicy: "always-proceed",
+    enableTerminalSandbox: false,
+  })
 })
 
 test.each(["null", "[]", "{private"])("rejects bad input %s without rewriting", text => {

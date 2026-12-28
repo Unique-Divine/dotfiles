@@ -10,9 +10,9 @@ export const settings = {
   editorMode: "vim",
   vimInsertFirst: true,
   agentMode: "auto",
-  toolPermission: "proceed-in-sandbox",
+  toolPermission: "always-proceed",
   artifactReviewPolicy: "always-proceed",
-  enableTerminalSandbox: true,
+  enableTerminalSandbox: false,
   altScreenMode: "never",
   colorScheme: "terminal",
   statusLine: {
