@@ -26,11 +26,13 @@ test: test-rust test-bun test-nvim
 test-rust:
   cargo test --workspace --locked
 
-# Only the PR workflow supplies BUN_PR_FILES. Local runs cover the full suite.
+# Run `bun test` with four workers. Local runs cover the full suite by default.
 test-bun:
+  # The script `ci-bun.ts` uses `BUN_PR_FILES` to select test groups on PRs.
+  # It forwards `--parallel=4` to Bun, which distributes files across workers.
   bun ./ci-bun.ts --parallel=4
 
-# Reproduce ordering or shared-resource failures without workers.
+# Run the full Bun suite serially to debug ordering or shared resources.
 test-bun-serial:
   BUN_PR_FILES= bun ./ci-bun.ts
 
