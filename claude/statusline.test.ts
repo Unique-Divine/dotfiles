@@ -46,3 +46,12 @@ test("configured command reads JSON and the current theme on every invocation", 
     rmSync(home, { recursive: true, force: true })
   }
 })
+
+test.each([
+  [48011, 12, " (~400k)"], [344000, 86, " (~400k)"],
+  [430000, 86, " (~500k)"], [860000, 86, " (~1M)"],
+  [4000, 1, ""], [0, 0, ""], [420000, 100, ""], [51000, 30, ""],
+] as const)("infers the working window for %d tokens at %d%%", (tokens, percent, suffix) => {
+  const context_window = { total_input_tokens: tokens, used_percentage: percent, context_window_size: 1000000 }
+  expect(render({ context_window })).toContain(`󰧑 ${percent}%${suffix}\x1b[0m`)
+})

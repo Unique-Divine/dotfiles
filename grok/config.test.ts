@@ -254,6 +254,12 @@ const renderStatusLine = async (
 }
 
 describe("grok status line", () => {
+  test("omits unknown sizes and waits for a percentage", async () => {
+    expect(await renderStatusLine({ context_window: { context_window_size: 400000 } }, "/tmp")).toBe("")
+    const context_window = { used_percentage: 0, context_window_size: 0 }
+    expect((await renderStatusLine({ context_window }, "/tmp")).trim()).toBe("󰧑 0%")
+  })
+
   test("shows the ~ path, branch, model, and context from JSON", async () => {
     const homeDir = await mkdtemp(join(tmpdir(), "grok-statusline-"))
 
@@ -266,12 +272,12 @@ describe("grok status line", () => {
             branch: "grok-portable-config",
           },
           model: { display_name: "Grok 4.7" },
-          context_window: { used_percentage: 12.4 },
+          context_window: { used_percentage: 12.4, context_window_size: 1000000 },
         },
         homeDir,
       )
       expect(text).toBe(
-        `~/code/repo  \u{e0a0} grok-portable-config  Grok 4.7  12%`,
+        `~/code/repo  \u{e0a0} grok-portable-config  Grok 4.7  󰧑 12% (1M)`,
       )
     } finally {
       await rm(homeDir, { recursive: true, force: true })
