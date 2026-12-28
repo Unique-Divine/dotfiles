@@ -18,15 +18,16 @@ self-updates so the binary stays at the locked version.
 | `just health` | Check mise, CLI startup and configuration |
 | `just test-statusline` | Exercise the shared renderer and all clients |
 
-## Settings ownership
+## Settings Ownership
 
-**Use this profile only in trusted workspaces.** Sync sets `agentMode` to
-`accept-edits`, `toolPermission` and `artifactReviewPolicy` to
-`always-proceed`, and `enableTerminalSandbox` to false. AGY can write files
-and run commands directly on the host without asking. Explicit ask and deny
-rules and administrator restrictions still apply. Use `agy --mode plan` for
-planning. To change the persistent policy, edit [config.ts](config.ts) and
-run sync again.
+Sync sets `agentMode` to `auto`, `toolPermission` to `proceed-in-sandbox`,
+`artifactReviewPolicy` to `always-proceed`, and `enableTerminalSandbox` to
+true. Workspace edits and sandboxed commands run without prompting, safe
+commands outside the sandbox clear automatically through `agy`'s reviewer, and
+irreversible commands pause for approval. Explicit ask and deny rules and
+administrator restrictions still apply. Press `Shift+Tab` once to switch into
+`plan` mode, or launch with `agy --mode plan`. To change the persistent policy,
+edit [config.ts](config.ts) and run sync again.
 
 The target is `~/.gemini/antigravity-cli/settings.json`. Sync owns the keys
 listed in `settings`, including the entire `statusLine` command. It preserves
@@ -34,18 +35,20 @@ model and effort choices, trusted workspaces, permission lists and other local
 preferences. If the file is malformed, repair it before retrying. After moving
 Bun or the checkout, run `just gemini --run` to refresh both absolute paths.
 
-## Prompt and status line
+## Prompt and Status Line
 
 Vim starts in Insert mode and Enter submits. Escape returns to Normal mode.
 Inline rendering keeps conversation history in terminal scrollback. AGY sends
 session JSON to Bun on stdin and reads ANSI text from stdout.
 
 ```text
-入れる  ~/boku  󰚩 Gemini Carbon (m)  󰧑 14%   ud/userbox
+入れる  ~/boku  󰚩 Gemini Carbon (m)  󰧑 14%  ⏵⏵ yolo mode (shift+tab)
 ```
 
-The model uses terminal yellow. AGY sometimes sends the effort in the display
-name before sending a separate value. Both render the same short label.
+The model uses terminal yellow, and the trailing segment replaces the Git
+branch with the active `Shift+Tab` execution mode, labeling `auto` as
+`yolo mode`. AGY sometimes sends the effort in the display name before sending
+a separate value. Both render the same short label.
 
 See Google's [settings](https://antigravity.google/docs/settings/?tab=cli),
 [execution modes](https://antigravity.google/docs/cli/modes/),

@@ -8,10 +8,10 @@ import { changedKeyPaths, formatKeyChanges } from "../configDiff.ts"
 export const settings = {
   editorMode: "vim",
   vimInsertFirst: true,
-  agentMode: "accept-edits",
-  toolPermission: "always-proceed",
+  agentMode: "auto",
+  toolPermission: "proceed-in-sandbox",
   artifactReviewPolicy: "always-proceed",
-  enableTerminalSandbox: false,
+  enableTerminalSandbox: true,
   altScreenMode: "never",
   colorScheme: "terminal",
   statusLine: {
