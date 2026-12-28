@@ -16,6 +16,7 @@ const modes: Record<string, [number, string]> = {
   default: [32, "default mode"],
 }
 
+// [ADR07](../adr/07-unified-ai-cli-keybindings.md#antigravity-cli)
 function modeBadge(mode: string, vim?: string) {
   const [color, label] = modes[mode] ?? [33, mode]
   const keys = vim === "INSERT" ? "esc shift+tab" : "shift+tab"

@@ -310,6 +310,7 @@ async function writeConfig(path: string, text: string) {
 // These internal Claude fields were verified with Claude Code 2.1.310.
 // Authentication, MCPs, project trust, and machine identity stay host-local.
 export const dotfileState = {
+  // [ADR07](../adr/07-unified-ai-cli-keybindings.md#claude-code)
   editorMode: "vim",
   hasCompletedOnboarding: true,
 } as const
@@ -446,6 +447,7 @@ export async function applyState({
   return true
 }
 
+// [ADR07](../adr/07-unified-ai-cli-keybindings.md#claude-code)
 export const keybindings = [
   { context: "Global", bindings: {
     "ctrl+o": null,
@@ -464,6 +466,7 @@ function canonicalShortcut(key: string) {
     .replace(/\bcontrol\+/g, "ctrl+").replace(/^esc$/, "escape")
 }
 
+// [ADR07](../adr/07-unified-ai-cli-keybindings.md#claude-code)
 export function mergeKeybindings(config: JsonObject) {
   const blocks = config.bindings === undefined ? [] : config.bindings
   if (!Array.isArray(blocks)) throw new Error("Expected Claude bindings array")

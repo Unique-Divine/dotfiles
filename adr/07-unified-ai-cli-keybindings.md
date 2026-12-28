@@ -62,11 +62,13 @@ cannot establish a default.
 
 ### Claude Code
 
-In [Claude's config module](../claude/config.ts), function `applyConfig`
-calls `mergeKeybindings` for the file `keybindings.json` beside the active
-profile's settings. It updates the last matching context block and preserves
-unrelated shortcuts. A null binding for Escape in the Chat context removes
-the chat cancellation shortcut. Vim still receives Esc.
+[Claude's config module](../claude/config.ts) enables Vim in
+`claude/config.ts::dotfileState` and defines shortcuts in
+`claude/config.ts::keybindings`. During sync,
+`claude/config.ts::mergeKeybindings` updates the last matching context in the
+profile's `keybindings.json` and preserves unrelated shortcuts. A null binding
+for Escape in the Chat context removes the chat cancellation shortcut. Vim still
+receives Esc.
 
 The Global context releases Ctrl+O and moves the transcript to Ctrl+T.
 Ctrl+X followed by T toggles the checklist of work in this session. The
@@ -86,13 +88,14 @@ the sync before that client writes its settings.
 
 ### Codex
 
-In [Codex's config module](../codex/config.ts), the table
-`dotfileConfig.tui.keymap` sets `chat.interrupt_turn` and `global.copy` to
-empty arrays. Codex still handles Ctrl+C separately and offers the command
-`/copy`. The list action `list.cancel` accepts both Esc and Ctrl+O. Codex
-already uses Ctrl+T to open and close the transcript. If another global, list or
-approval action uses Ctrl+O, sync reports the conflicting action before
-writing. Choose a different personal shortcut and retry.
+[Codex's config module](../codex/config.ts) enables Vim in
+`codex/config.ts::dotfileConfig`. Its `tui.keymap` table sets
+`chat.interrupt_turn` and `global.copy` to empty arrays. Codex still handles
+Ctrl+C separately and offers the command `/copy`. The list action `list.cancel`
+accepts both Esc and Ctrl+O. Codex already uses Ctrl+T to open and close the
+transcript. If another global, list or approval action uses Ctrl+O,
+`codex/config.ts::checkListCancel` reports the conflict before writing. Choose a
+different personal shortcut and retry.
 
 The [upstream keymap definitions and tests](https://github.com/openai/codex/blob/966b4b198f0ab6743ef3b98460abec5cd198d910/codex-rs/tui/src/keymap.rs)
 explain binding conflicts and empty arrays. The [bottom pane](https://github.com/openai/codex/blob/966b4b198f0ab6743ef3b98460abec5cd198d910/codex-rs/tui/src/bottom_pane/mod.rs)
@@ -101,11 +104,14 @@ source snapshot. Verify behavior against the installed executable.
 
 ### Antigravity CLI
 
-Google [protects the navigation action](https://antigravity.google/docs/settings/?tab=cli)
-`cli.escape` from being disabled. The [AGY config module](../gemini/config.ts)
-binds it only to Ctrl+O. [Vim](https://antigravity.google/docs/cli/vim-editor-mode/)
-handles Esc. AGY still interrupts on Ctrl+C in Normal. Outside a menu,
-Ctrl+O can also interrupt a running turn.
+Google [protects the navigation
+action](https://antigravity.google/docs/settings/?tab=cli) `cli.escape` from
+being disabled. The [AGY config module](../gemini/config.ts) enables Vim in
+`gemini/config.ts::settings` and binds `cli.escape` only to Ctrl+O in
+`gemini/config.ts::keybindings`.
+[Vim](https://antigravity.google/docs/cli/vim-editor-mode/) handles Esc. AGY
+still interrupts on Ctrl+C in Normal. Outside a menu, Ctrl+O can also interrupt
+a running turn.
 
 On 2026-12-28 we compared both bindings in AGY 1.6.4 using the same plan
 artifact. With Ctrl+O and Ctrl+C bound, the model picker, artifact picker
@@ -115,11 +121,12 @@ idle viewer open and a second quick press quit AGY. Changing the hint
 helps prevent accidental exits. It leaves the quit shortcut intact.
 
 Ctrl+T now triggers `view.toggle_trajectory`. The tool hint still advertised
-Ctrl+O. We verified expansion by reading the output of a harmless command.
-The action `cli.cycle_mode` retains Shift+Tab. With stock and managed
-bindings, AGY ignored it in Insert. The [footer function](../gemini/statusline.ts)
-`modeBadge` therefore shows `esc shift+tab` in Insert. The Vim editing mode
-and the execution mode are separate. See [ADR05](05-ansi-colors-statusline.md).
+Ctrl+O. We verified expansion by reading the output of a harmless command. The
+action `cli.cycle_mode` retains Shift+Tab. With stock and managed bindings, AGY
+ignored it in Insert. The [footer function](../gemini/statusline.ts)
+`gemini/statusline.ts::modeBadge` shows `esc shift+tab` in Insert. The Vim
+editing mode and the execution mode are separate. See
+[ADR05](05-ansi-colors-statusline.md).
 
 ## Live Results on Userbox
 

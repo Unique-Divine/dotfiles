@@ -30,6 +30,7 @@ export const dotfileConfig = {
   },
   tui: {
     status_line_provider: { server: "codex-footer", tool: "statusline" },
+    // [ADR07](../adr/07-unified-ai-cli-keybindings.md#codex)
     vim_mode_default: true,
     keymap: {
       chat: { interrupt_turn: [] },
@@ -100,6 +101,7 @@ const mergeTables = (runtime: TomlTable, owned: TomlTable): TomlTable => {
 
 // Codex checks global actions against list and approval shortcuts. Avoid a
 // second meaning for Ctrl+O over a personal binding in these contexts.
+// [ADR07](../adr/07-unified-ai-cli-keybindings.md#codex)
 function checkListCancel(keymap: TomlTable) {
   for (const context of ["global", "list", "approval"]) {
     const actions = keymap[context]
