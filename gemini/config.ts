@@ -7,6 +7,7 @@ import { profileTarget } from "../aicli/keybindings.ts"
 import { changedKeyPaths, formatKeyChanges } from "../configDiff.ts"
 
 export const settings = {
+  // [ADR07](../adr/07-unified-ai-cli-keybindings.md#antigravity-cli)
   editorMode: "vim",
   vimInsertFirst: true,
   agentMode: "auto",
@@ -46,6 +47,7 @@ async function readSettings(path: string): Promise<Record<string, unknown>> {
   throw new Error(`Expected a JSON object in ${path}. File left unchanged.`)
 }
 
+// [ADR07](../adr/07-unified-ai-cli-keybindings.md#antigravity-cli)
 const keybindings = {
   "cli.escape": ["ctrl+o"],
   "view.toggle_trajectory": ["ctrl+t"],
