@@ -24,6 +24,7 @@ lazy.nvim and provides a modern, modular setup for software development.
   - [Customizing Settings](#customizing-settings)
   - [Editing Structured Secrets With pass](#editing-structured-secrets-with-pass)
   - [Markdown language server](#markdown-language-server)
+  - [Images in Markdown](#images-in-markdown)
   - [Mason packages](#mason-packages)
 - [Learning Resources](#learning-resources)
 - [Notes](#notes)
@@ -203,6 +204,36 @@ crash marksman when a completion request arrives mid-rebuild. It also raises
 completion candidates from 50 to 500. cmp skips its `path` source in Markdown
 buffers, so `/` completes repo-root links instead of filesystem paths. See
 [#131](https://github.com/Unique-Divine/dotfiles/issues/131).
+
+### Images in Markdown
+
+Plugin `snacks.nvim` draws images inline. File `lua/core/specs/snacks-image.lua`
+adds two things through the plugin's own settings:
+
+- **Paths.** An image path is tried from the note's folder, then the note's Git
+  root, then as written. Links such as `/docs/chart.svg` work from any starting
+  folder.
+- **SVG colors.** The SVG converter, librsvg,
+  [doesn't support CSS `var()`](https://gitlab.gnome.org/GNOME/librsvg/-/work_items/459)
+  and draws those fills black. Neovim shows a copy with the colors written in,
+  saved under `~/.cache/nvim/svg-vars/`. The first value of each variable wins,
+  so an SVG that lists its dark colors first comes out dark.
+
+#### Known Issue: Images Go Blank in herdr
+
+After you scroll through several image-heavy notes in one Neovim, images in the
+earlier notes can come back blank. One note with seven images, and another with
+twelve, kept all of theirs.
+
+- **Cause.** herdr keeps 64 MiB of decoded images per pane and drops the oldest
+  first (constant `KITTY_IMAGE_STORAGE_LIMIT_BYTES` in
+  `herdr/crates/ghostty-vt/src/lib.rs`). `snacks.nvim` assumes 200 MB, so it
+  doesn't know to send them again.
+- **Outside herdr.** The same notes kept their images in Ghostty alone.
+- **Current limit on size.** SVGs are drawn at most 1280 pixels wide, so a
+  1280x720 slide takes 3.5 MiB instead of 14 MiB.
+- **Proposed fix, not tested.** Raise the herdr limit to about 256 MiB. Each
+  pane could then use more memory.
 
 ### Mason packages
 
