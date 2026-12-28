@@ -9,14 +9,16 @@ All three lines come from Bun scripts in this repo and share one builder,
 
 ```text
 Claude Code:  入れる  ~/boku  󰚩 Opus 5.6 (m)  󰧑 22%   ud/userbox
-Antigravity:  入れる  ~/boku  󰚩 Gemini Carbon (m)  󰧑 14%   ud/userbox
+Antigravity:  入れる  ~/boku  󰚩 Gemini Carbon (m)  󰧑 14%  ⏵⏵ yolo mode (shift+tab)
 Codex:        ~/boku  󰚩 GPT-6.3 Astra (m)  󰧑 38%   ud/userbox
 ```
 
-Each line shows the working directory, the model with its reasoning effort, the
-percent of the context window in use, and the Git branch. Claude Code and
-Antigravity look almost the same: both start with a badge for the Vim mode, and
-only the model color differs. Codex draws its own Vim indicator.
+Each line shows the working directory, the model with its reasoning effort, and
+the percent of the context window in use. Claude Code and Codex end with the
+Git branch. Because a custom status line hides Antigravity's built-in footer,
+Antigravity ends with the active `Shift+Tab` execution mode instead. Claude Code
+and Antigravity both start with a badge for the Vim mode, while Codex draws its
+own Vim indicator.
 
 The context window sits to the left of the branch in all three. Codex used to
 show it last, after the branch.
@@ -110,7 +112,7 @@ active Omarchy theme file and fall back to a fixed 256-color value.
 | Path | Blue | Blue | Green |
 | Model and effort | The theme's `orange` | Yellow | Cyan |
 | Context window | Cyan, yellow, or red | Cyan, yellow, or red | Cyan, yellow, or red |
-| Branch | Magenta | Magenta | Magenta |
+| Trailing segment | Branch in magenta | Mode in yellow, cyan, magenta, or green, plus dimmed `(shift+tab)` | Branch in magenta |
 
 The Vim badge uses reverse video, which swaps the text and background colors.
 The label takes the terminal's own background color, so it suits light and dark
@@ -147,9 +149,9 @@ The context window is the only part whose color carries a warning:
 All three use the same thresholds. The other colors only separate one part from
 the next.
 
-Antigravity is the one overlap. Its model name is always yellow, so from 50% the
-model and the context window have the same color. The model name never changes
-color, and the warning is always on the percentage.
+Antigravity is the one overlap. Its model name and its `yolo mode` badge are
+yellow, so from 50% they share that color with the context window. The model
+name never changes color, and the warning is always on the percentage.
 
 ## Considered Options
 
@@ -188,8 +190,8 @@ The theme author controls the result, which has some costs:
 ## Changing a Status Line
 
 1. Pick one of the 16 ANSI colors for a new part.
-2. Keep red for warnings, and use yellow only for warnings and the Antigravity
-   model.
+2. Keep red for warnings, and use yellow only for warnings, the Antigravity
+   model, and its `yolo mode` badge.
 3. Keep the Claude model orange, the Antigravity model yellow, and the Codex
    model cyan.
 4. If ANSI has no suitable color, read one from the theme file and give it a

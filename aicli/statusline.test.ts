@@ -44,6 +44,7 @@ test("omits missing data and puts Git last, including detached HEAD", () => {
       { style: "cyan", text: "󰧑 34%" },
       { style: "branch", text: " ud/sync" },
     ])
+    expect(segments({ cwd, git: false })).toEqual([{ style: "path", text: cwd }])
     git("-c", "user.name=test", "-c", "user.email=t@t", "commit",
       "--no-gpg-sign", "--allow-empty", "-m", "init")
     git("checkout", "--detach")

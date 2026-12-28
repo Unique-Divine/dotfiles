@@ -12,6 +12,7 @@ interface Status {
   model?: string
   effort?: string
   used?: number | null
+  git?: boolean
 }
 
 interface Segment {
@@ -43,7 +44,7 @@ function gitBranch(cwd: string) {
 }
 
 // Each client supplies its own colors and renders the segments in this order.
-export function segments({ cwd, model, effort, used }: Status): Segment[] {
+export function segments({ cwd, model, effort, used, git = true }: Status): Segment[] {
   const parts: Segment[] = []
   if (cwd) parts.push({ style: "path", text: shortPath(cwd) })
   if (model) {
@@ -56,7 +57,7 @@ export function segments({ cwd, model, effort, used }: Status): Segment[] {
     const style = percent >= 72 ? "red" : percent >= 50 ? "yellow" : "cyan"
     parts.push({ style, text: `󰧑 ${percent}%` })
   }
-  const branch = cwd && gitBranch(cwd)
+  const branch = git && cwd && gitBranch(cwd)
   if (branch) parts.push({ style: "branch", text: ` ${branch}` })
   return parts
 }
