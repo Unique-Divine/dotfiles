@@ -3,21 +3,21 @@ import { homedir } from "node:os"
 import { dirname, join } from "node:path"
 import { Command } from "commander"
 
-import { keybindingsTarget } from "../aicli/keybindings.ts"
+import { profileTarget } from "../aicli/keybindings.ts"
 import { changedKeyPaths, formatKeyChanges } from "../configDiff.ts"
 
 export const settings = {
   editorMode: "vim",
   vimInsertFirst: true,
   agentMode: "auto",
-  toolPermission: "proceed-in-sandbox",
+  toolPermission: "always-proceed",
   artifactReviewPolicy: "always-proceed",
-  enableTerminalSandbox: true,
+  enableTerminalSandbox: false,
   altScreenMode: "never",
   colorScheme: "terminal",
   statusLine: {
     type: "command",
-    command: [process.execPath, join(import.meta.dir, "statusline.ts")]
+    command: [process.execPath, "--config=/dev/null", join(import.meta.dir, "statusline.ts")]
       .map(path => Bun.$.escape(path)).join(" "),
   },
 }
@@ -54,8 +54,8 @@ const keybindings = {
 
 export async function applyConfig(options: Options) {
   const dir = join(homedir(), ".gemini/antigravity-cli")
-  const settingsPath = join(dir, "settings.json")
-  const keysPath = await keybindingsTarget(join(dir, "keybindings.json"), [settingsPath])
+  const settingsPath = await profileTarget(join(dir, "settings.json"))
+  const keysPath = await profileTarget(join(dir, "keybindings.json"), [settingsPath])
   const files = [
     { path: settingsPath, owned: settings },
     { path: keysPath, owned: keybindings },

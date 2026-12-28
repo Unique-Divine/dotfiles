@@ -39,6 +39,23 @@ describe("MCP union", () => {
     expect(result.targets.cursor.add).toEqual([])
   })
 
+  test.each(["claude", "cursor"] as const)("preserves the reserved footer when syncing from %s", async from => {
+    const name = "codex-footer"
+    const raw = inventory()
+    raw.codex[name] = { command: "bun", args: ["statusline.ts"] }
+    raw[from][name] = { command: "other" }
+    const { definitions } = await resolveDefinitions(raw, ctx.sourcePath)
+    for (const selected of [undefined, [name]]) {
+      const result = planUnion(raw, definitions, ctx, from, selected)
+      expect(result.codex[name]).toEqual({ command: "bun", args: ["statusline.ts"] })
+      for (const target of Object.values(result.targets)) {
+        expect(target.add).toEqual([])
+        expect(target.update).toEqual([])
+        expect(target.remove).toEqual([])
+      }
+    }
+  })
+
   test("Mori sync cannot restore per-release folders from a stale client", async () => {
     const root = "/home/test/.local/share/mise/installs/github-unique-divine-jiyuu"
     const old = {

@@ -36,15 +36,16 @@ test("omits missing data and puts Git last, including detached HEAD", () => {
     return result.stdout.toString().trim()
   }
   try {
-    expect(segments({ cwd })).toHaveLength(1)
+    const path = segments({ cwd })
+    expect(path).toHaveLength(1)
     git("init", "-b", "ud/sync")
     expect(segments({ cwd, model: "Opus", used: 34 })).toEqual([
-      { style: "path", text: cwd },
+      ...path,
       { style: "model", text: "󰚩 Opus" },
       { style: "cyan", text: "󰧑 34%" },
       { style: "branch", text: " ud/sync" },
     ])
-    expect(segments({ cwd, git: false })).toEqual([{ style: "path", text: cwd }])
+    expect(segments({ cwd, git: false })).toEqual(path)
     git("-c", "user.name=test", "-c", "user.email=t@t", "commit",
       "--no-gpg-sign", "--allow-empty", "-m", "init")
     git("checkout", "--detach")

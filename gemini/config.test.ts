@@ -40,7 +40,10 @@ test("repair preserves personal settings and explicit permission rules", () => {
     permissions: { ask: ["command(special)"], deny: ["command(blocked)"] },
   }
   mkdirSync(dirname(path), { recursive: true })
-  const text = JSON.stringify({ ...local, statusLine: { command: "old private command" } })
+  const text = JSON.stringify({
+    ...local, toolPermission: "proceed-in-sandbox", enableTerminalSandbox: true,
+    statusLine: { command: "old private command" },
+  })
   writeFileSync(path, text)
   const check = run("--run", "--check")
   expect(check.exitCode).toBe(1)
@@ -48,7 +51,13 @@ test("repair preserves personal settings and explicit permission rules", () => {
   expect(check.stdout.toString()).not.toContain("private")
   expect(readFileSync(path, "utf8")).toBe(text)
   expect(run("--run").success).toBe(true)
-  expect(JSON.parse(readFileSync(path, "utf8"))).toEqual({ ...local, ...settings })
+  expect(JSON.parse(readFileSync(path, "utf8"))).toEqual({
+    ...local, ...settings,
+    agentMode: "auto",
+    toolPermission: "always-proceed",
+    artifactReviewPolicy: "always-proceed",
+    enableTerminalSandbox: false,
+  })
 })
 
 test.each(["null", "[]", "{private"])("rejects bad input %s without rewriting", text => {
@@ -106,4 +115,34 @@ test("reject AGY shortcut links to settings before writing", () => {
   symlinkSync(path, join(dirname(path), "keybindings.json"))
   expect(run("--run").success).toBe(false)
   expect(readFileSync(path, "utf8")).toBe("{}")
+})
+
+test("preserve linked AGY settings and reject dangling links before writing keys", () => {
+  const target = join(home, "settings.json")
+  const keys = join(dirname(path), "keybindings.json")
+  mkdirSync(dirname(path), { recursive: true })
+  symlinkSync(target, path)
+  expect(run("--run").success).toBe(false)
+  expect(existsSync(keys)).toBe(false)
+  expect(existsSync(target)).toBe(false)
+
+  writeFileSync(target, JSON.stringify({ model: "custom" }))
+  expect(run("--run").success).toBe(true)
+  expect(readlinkSync(path)).toBe(target)
+  expect(JSON.parse(readFileSync(target, "utf8"))).toEqual({ model: "custom", ...settings })
+  const before = statSync(target)
+  expect(run("--run").success).toBe(true)
+  expect(statSync(target).ino).toBe(before.ino)
+  expect(run("--check").success).toBe(true)
+})
+
+test("reject AGY settings and shortcut links to the same target", () => {
+  const target = join(home, "shared.json")
+  mkdirSync(dirname(path), { recursive: true })
+  writeFileSync(target, "{}")
+  symlinkSync(target, path)
+  symlinkSync(target, join(dirname(path), "keybindings.json"))
+  expect(run("--run").success).toBe(false)
+  expect(readFileSync(target, "utf8")).toBe("{}")
+  expect(readlinkSync(path)).toBe(target)
 })

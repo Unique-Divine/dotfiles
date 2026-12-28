@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { mkdtempSync, rmSync } from "node:fs"
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 
@@ -14,6 +14,7 @@ test("omits unavailable percentages once token reports start", () => {
 test("configured MCP server handles discovery, errors and repeated reads", () => {
   const cwd = mkdtempSync(join(tmpdir(), "codex line "))
   try {
+    writeFileSync(join(cwd, "bunfig.toml"), 'preload = ["./missing-preload.ts"]')
     expect(Bun.spawnSync(["git", "init", "-b", "ud/sync", cwd]).success).toBe(true)
     const uri = "ui://codex-footer/footer"
     const thread = {
@@ -34,7 +35,7 @@ test("configured MCP server handles discovery, errors and repeated reads", () =>
     const input = requests.map(r => JSON.stringify({ jsonrpc: "2.0", ...r }) + "\n").join("")
     const server = dotfileConfig.mcp_servers["codex-footer"]
     const result = Bun.spawnSync([server.command, ...server.args], {
-      env: { ...process.env, HOME: cwd }, stdin: Buffer.from(input), timeout: 5000,
+      cwd, env: { ...process.env, HOME: cwd }, stdin: Buffer.from(input), timeout: 5000,
     })
     expect(result.exitCode).toBe(0)
     const replies = result.stdout.toString().trim().split("\n").map(line => JSON.parse(line))

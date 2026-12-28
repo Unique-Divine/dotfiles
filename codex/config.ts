@@ -25,7 +25,7 @@ export const dotfileConfig = {
   mcp_servers: {
     "codex-footer": {
       command: process.execPath,
-      args: [resolve(import.meta.dir, "statusline.ts")],
+      args: ["--config=/dev/null", resolve(import.meta.dir, "statusline.ts")],
     },
   },
   tui: {
