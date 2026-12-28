@@ -504,7 +504,10 @@ export async function applyConfig({
   dryRun = false,
   quiet = false,
 }: ConfigOptions = {}): Promise<boolean> {
-  const keysPath = await keybindingsTarget(resolve(dirname(settingsPath), "keybindings.json"))
+  const keysPath = await keybindingsTarget(
+    resolve(dirname(settingsPath), "keybindings.json"),
+    [settingsPath, statePath],
+  )
   const [{ config: keys }] = await Promise.all([
     readJsonObject(keysPath), readJsonObject(settingsPath), readJsonObject(statePath),
   ])

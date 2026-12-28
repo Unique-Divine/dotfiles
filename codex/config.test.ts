@@ -294,8 +294,8 @@ test("reject personal Ctrl+O collisions before writing Codex settings", async ()
   const dir = await mkdtemp(join(tmpdir(), "codex-keys-"))
   const runtimePath = join(dir, "config.toml")
   try {
-    for (const action of ["list.accept", "approval.approve"]) {
-      const text = `[tui.keymap]\nglobal.copy = []\n${action} = ["ctrl-o"]\n`
+    for (const action of ["list.accept", "approval.approve", "global.toggle_vim_mode"]) {
+      const text = `[tui.keymap]\nglobal.copy = []\n${action} = ${action.startsWith("global") ? '"ctrl-o"' : '["ctrl-o"]'}\n`
       await writeFile(runtimePath, text)
       await expect(applyConfig({ runtimePath, quiet: true })).rejects.toThrow(action)
       expect(await Bun.file(runtimePath).text()).toBe(text)
