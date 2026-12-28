@@ -60,6 +60,7 @@ describe("codex config", () => {
     expect(merged.tui).toEqual({
       status_line_provider: { server: "codex-footer", tool: "statusline" },
       vim_mode_default: true,
+      keymap: dotfileConfig.tui.keymap,
       alternate_screen: "never",
       raw_output_mode: false,
       status_line: [
@@ -141,6 +142,7 @@ describe("codex config", () => {
       expect(config.tui).toEqual({
         status_line_provider: { server: "codex-footer", tool: "statusline" },
         vim_mode_default: true,
+        keymap: dotfileConfig.tui.keymap,
         alternate_screen: "never",
         raw_output_mode: false,
         status_line: [
@@ -273,5 +275,17 @@ describe("codex config", () => {
     } finally {
       await rm(root, { recursive: true, force: true })
     }
+  })
+})
+
+test("keep local Codex keys while moving interrupt and copy off Esc and Ctrl+O", () => {
+  const local = { open_external_editor: ["ctrl-g"] }
+  const { tui } = mergeRuntimeConfig({ tui: { keymap: { global: local } } })
+  expect(tui).toMatchObject({
+    keymap: {
+      global: { ...local, copy: [] },
+      chat: { interrupt_turn: [] },
+      list: { cancel: ["esc", "ctrl-o"] },
+    },
   })
 })

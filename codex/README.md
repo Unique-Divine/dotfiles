@@ -5,7 +5,8 @@ runtime file at `$HOME/.codex/config.toml` while preserving local state.
 
 ## Managed settings
 
-`config.ts` manages the approval policy, sandbox mode, TUI preferences and
+`config.ts` manages the approval policy, sandbox mode, TUI preferences,
+[Vim shortcuts](../aicli/README.md) and
 the reserved `codex-footer` server. Model and reasoning effort defaults apply
 only when those preferences are missing. Project trust, onboarding state,
 credentials and other MCP servers remain local. See the

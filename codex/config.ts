@@ -31,6 +31,11 @@ export const dotfileConfig = {
   tui: {
     status_line_provider: { server: "codex-footer", tool: "statusline" },
     vim_mode_default: true,
+    keymap: {
+      chat: { interrupt_turn: [] },
+      global: { copy: [] }, // /copy stays available.
+      list: { cancel: ["esc", "ctrl-o"] },
+    },
     // Use the normal terminal screen so Herdr copy mode can scroll chat output.
     alternate_screen: "never",
     // Keep rendered output enabled by default. Toggle raw scrollback during a

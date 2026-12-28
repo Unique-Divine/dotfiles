@@ -25,11 +25,13 @@ Sync sets `agentMode` to `auto`, `toolPermission` to `proceed-in-sandbox`,
 true. Workspace edits and sandboxed commands run without prompting, safe
 commands outside the sandbox clear automatically through `agy`'s reviewer, and
 irreversible commands pause for approval. Explicit ask and deny rules and
-administrator restrictions still apply. Press `Shift+Tab` once to switch into
+administrator restrictions still apply. Press `Esc` then `Shift+Tab` to switch into
 `plan` mode, or launch with `agy --mode plan`. To change the persistent policy,
 edit [config.ts](config.ts) and run sync again.
 
-The target is `~/.gemini/antigravity-cli/settings.json`. Sync owns the keys
+Sync also manages [shortcuts](../aicli/README.md) in the adjacent
+`keybindings.json`. The settings file is `~/.gemini/antigravity-cli/settings.json`.
+Sync owns the keys
 listed in `settings`, including the entire `statusLine` command. It preserves
 model and effort choices, trusted workspaces, permission lists and other local
 preferences. If the file is malformed, repair it before retrying. After moving
@@ -42,7 +44,7 @@ Inline rendering keeps conversation history in terminal scrollback. AGY sends
 session JSON to Bun on stdin and reads ANSI text from stdout.
 
 ```text
-入れる  ~/boku  󰚩 Gemini Carbon (m)  󰧑 14%  ⏵⏵ yolo mode (shift+tab)
+入れる  ~/boku  󰚩 Gemini Carbon (m)  󰧑 14%  ⏵⏵ yolo mode (esc shift+tab)
 ```
 
 The model uses terminal yellow, and the trailing segment replaces the Git
