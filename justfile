@@ -41,6 +41,7 @@ test-statusline:
 # Neovim Lua unit tests; no plugins load.
 test-nvim:
   nvim --headless -u NONE -l nvim/tests/lsp_tooling_test.lua
+  nvim --headless -u NONE -l nvim/tuicr.nvim/tests/tuicr_test.lua
 
 alias t := test
 
