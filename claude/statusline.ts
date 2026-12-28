@@ -6,7 +6,7 @@ import { ansiLine } from "../aicli/statusline.ts"
 
 interface Session {
   cwd?: string
-  workspace?: { current_dir?: string }
+  workspace?: { project_dir?: string, current_dir?: string }
   model?: { display_name?: string, id?: string }
   effort?: { level?: string }
   context_window?: {
@@ -42,7 +42,7 @@ function themeOrange() {
 
 export function render(session: Session) {
   return ansiLine({
-    cwd: session.workspace?.current_dir || session.cwd,
+    cwd: session.workspace?.project_dir || session.workspace?.current_dir || session.cwd,
     model: session.model?.display_name || session.model?.id,
     effort: session.effort?.level,
     windowSize: workingWindow(session.context_window),

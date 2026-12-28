@@ -13,7 +13,7 @@ test("AGY command shows one yellow effort label with context and mode instead of
     expect(Bun.spawnSync(["git", "init", "-b", "ud/userbox", home]).success).toBe(true)
     const session = {
       model: { id: "neon", display_name: "Gemini Neon (Medium)", effort: "medium" },
-      workspace: { current_dir: home }, context_window: { used_percentage: 5.2197265625, total_input_tokens: 26725, context_window_size: 1048576 },
+      workspace: { project_dir: home, current_dir: join(home, "elsewhere") }, context_window: { used_percentage: 5.2197265625, total_input_tokens: 26725, context_window_size: 1048576 },
       vim: { mode: "INSERT" }, cycle_mode: "auto",
     }
     const result = Bun.spawnSync(["sh", "-c", settings.statusLine.command], {
@@ -22,7 +22,7 @@ test("AGY command shows one yellow effort label with context and mode instead of
     })
     expect(result.exitCode).toBe(0)
     expect(result.stdout.toString()).toBe(
-      "\x1b[1;7;34m 入れる \x1b[0m \x1b[34m~\x1b[0m  " +
+      "\x1b[1;7;34m 入れる \x1b[0m \x1b[34m ~\x1b[0m  " +
       "\x1b[33m󰚩 Gemini Neon (m)\x1b[0m  \x1b[36m󰧑 5% (512K)\x1b[0m  " +
       "\x1b[33m⏵⏵ yolo mode\x1b[0m \x1b[2m(esc shift+tab)\x1b[0m",
     )
@@ -66,4 +66,9 @@ test("uses the active ceiling and omits it without a usable reading", () => {
   for (const used_percentage of [0, 1, 100]) {
     expect(render({ context_window: { ...context, used_percentage } })).not.toContain("% (")
   }
+})
+
+test("falls back to the current path when the project is missing", () => {
+  expect(render({ workspace: { current_dir: "/tmp" } })).toContain(" /tmp")
+  expect(render({ cwd: "/tmp" })).toContain(" /tmp")
 })

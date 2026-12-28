@@ -65,9 +65,9 @@ After moving the checkout, run sync again to repair the path. Choosing the
 built-in provider in `/statusline` lasts until the next config sync.
 Claude and Cursor skip this server.
 
-The footer shows the directory, model and effort, context usage, then Git
-branch. It shows 0% before the first token report, yellow at 50%
-and red at 72%. Git runs in that directory with a short timeout. Codex
+The footer shows the workspace directory, model and effort, context usage, then Git
+branch. It shows 0% before the first token report, yellow at 60%
+and red at 93%. Git runs in that directory with a short timeout. Codex
 continues to draw the Vim indicator below the footer. The colors follow the
 terminal theme instead of the Codex theme. See
 [ADR05](../adr/05-ansi-colors-statusline.md) for the reasons.

@@ -53,7 +53,7 @@ function windowLabel(size: number) {
 // Each client supplies its own colors and renders the segments in this order.
 export function segments({ cwd, model, effort, used, windowSize, git = true }: Status): Segment[] {
   const parts: Segment[] = []
-  if (cwd) parts.push({ style: "path", text: shortPath(cwd) })
+  if (cwd) parts.push({ style: "path", text: ` ${shortPath(cwd)}` })
   if (model) {
     const label = effort ? ` (${efforts.get(effort) ?? effort})` : ""
     parts.push({ style: "model", text: `󰚩 ${model}${label}` })
@@ -61,7 +61,7 @@ export function segments({ cwd, model, effort, used, windowSize, git = true }: S
   if (typeof used === "number" && Number.isFinite(used)) {
     // Preserve Python's ties-to-even rounding for fractional reports.
     const percent = used % 2 === 0.5 ? Math.floor(used) : Math.round(used)
-    const style = percent >= 72 ? "red" : percent >= 50 ? "yellow" : "cyan"
+    const style = percent >= 93 ? "red" : percent >= 60 ? "yellow" : "cyan"
     const size = windowSize && windowSize > 0 && Number.isFinite(windowSize)
       ? ` (${windowLabel(windowSize)})` : ""
     parts.push({ style, text: `󰧑 ${percent}%${size}` })

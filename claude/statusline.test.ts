@@ -11,8 +11,8 @@ test("omits absent data and preserves Vim labels and reverse video", () => {
   for (const [mode, color, label] of [
     ["INSERT", 34, "入れる"], ["NORMAL", 32, "普通"], ["VISUAL", 35, "VISUAL"],
   ] as const) {
-    expect(render({ vim: { mode }, context_window: { used_percentage: 72 } }))
-      .toBe(`\x1b[1;7;${color}m ${label} \x1b[0m \x1b[31m󰧑 72%\x1b[0m`)
+    expect(render({ vim: { mode }, context_window: { used_percentage: 93 } }))
+      .toBe(`\x1b[1;7;${color}m ${label} \x1b[0m \x1b[31m󰧑 93%\x1b[0m`)
   }
 })
 
@@ -29,7 +29,7 @@ test("configured command reads JSON and the current theme on every invocation", 
     ]) {
       if (colors) writeFileSync(join(theme, "colors.toml"), colors)
       const session = {
-        workspace: { current_dir: home }, model: { display_name: "Opus" },
+        workspace: { project_dir: home, current_dir: join(home, "elsewhere") }, model: { display_name: "Opus" },
         effort: { level: "medium" }, context_window: { used_percentage: 50 },
       }
       const result = Bun.spawnSync(["sh", "-c", dotfileSettings.statusLine.command], {
@@ -38,8 +38,8 @@ test("configured command reads JSON and the current theme on every invocation", 
       })
       expect(result.exitCode).toBe(0)
       expect(result.stdout.toString()).toBe(
-        `\x1b[34m~\x1b[0m  \x1b[${orange}m󰚩 Opus (m)\x1b[0m  ` +
-        "\x1b[33m󰧑 50%\x1b[0m  \x1b[35m ud/sync\x1b[0m",
+        `\x1b[34m ~\x1b[0m  \x1b[${orange}m󰚩 Opus (m)\x1b[0m  ` +
+        "\x1b[36m󰧑 50%\x1b[0m  \x1b[35m ud/sync\x1b[0m",
       )
     }
   } finally {
@@ -54,4 +54,9 @@ test.each([
 ] as const)("infers the working window for %d tokens at %d%%", (tokens, percent, suffix) => {
   const context_window = { total_input_tokens: tokens, used_percentage: percent, context_window_size: 1000000 }
   expect(render({ context_window })).toContain(`󰧑 ${percent}%${suffix}\x1b[0m`)
+})
+
+test("falls back to the current path when the project is missing", () => {
+  expect(render({ workspace: { current_dir: "/tmp" } })).toContain(" /tmp")
+  expect(render({ cwd: "/tmp" })).toContain(" /tmp")
 })

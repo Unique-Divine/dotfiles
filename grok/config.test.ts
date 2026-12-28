@@ -233,10 +233,11 @@ describe("grok config", () => {
   })
 })
 
-/** Run the status line script and strip ANSI colors. */
+/** Run the status line script and optionally strip ANSI colors. */
 const renderStatusLine = async (
   session: object,
   homeDir: string,
+  ansi = false,
 ): Promise<string> => {
   const proc = Bun.spawn(["bash", statusScript], {
     env: { ...process.env, HOME: homeDir },
@@ -250,10 +251,15 @@ const renderStatusLine = async (
     new Response(proc.stderr).text(),
   ])
   expect({ code, err }).toEqual({ code: 0, err: "" })
-  return out.replace(/\x1b\[[0-9;]*m/g, "")
+  return ansi ? out : out.replace(/\x1b\[[0-9;]*m/g, "")
 }
 
 describe("grok status line", () => {
+  test.each([[59, 36], [60, 33], [92, 33], [93, 31]])("colors %d percent", async (used_percentage, code) => {
+    const line = await renderStatusLine({ context_window: { used_percentage } }, "/tmp", true)
+    expect(line).toContain(`\x1b[${code}m󰧑 ${used_percentage}%\x1b[0m`)
+  })
+
   test("omits unknown sizes and waits for a percentage", async () => {
     expect(await renderStatusLine({ context_window: { context_window_size: 400000 } }, "/tmp")).toBe("")
     const context_window = { used_percentage: 0, context_window_size: 0 }
@@ -277,7 +283,7 @@ describe("grok status line", () => {
         homeDir,
       )
       expect(text).toBe(
-        `~/code/repo  \u{e0a0} grok-portable-config  Grok 4.7  󰧑 12% (1M)`,
+        ` ~/code/repo  \u{e0a0} grok-portable-config  Grok 4.7  󰧑 12% (1M)`,
       )
     } finally {
       await rm(homeDir, { recursive: true, force: true })
