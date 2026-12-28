@@ -142,11 +142,10 @@ function main(): number {
     check(runHealthCommand(["cmp", "-s", "linux/omarchy/tmux.conf",
       join(home, ".config/tmux/tmux.conf")]),
       "Omarchy's tmux.conf overrides ~/.tmux.conf; run: just sync")
-    check(runHealthCommand(["omarchy", "install", "ai", "cli", "--check", "codex"]),
-      "Codex check failed; run: just codex-install")
-  } else {
-    run(["bash", "codex/native.sh", "--check"])
+    check(Bun.spawnSync(["pacman", "-Q", "openai-codex"]).exitCode !== 0,
+      "Omarchy's openai-codex package duplicates Codex; run: just codex-install")
   }
+  run(["bash", "codex/native.sh", "--check"])
 
   run(["bash", "codex/sandbox-health.sh"])
   run(["bun", "run", "codex/config.ts", "--check"])

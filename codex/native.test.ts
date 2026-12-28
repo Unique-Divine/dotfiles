@@ -96,6 +96,32 @@ test("--check requires Codex on PATH even when --run can install it", async () =
   expect(await run(f, "--check")).toEqual({ code: 0, stderr: "" })
 })
 
+test("--check skips Omarchy's account dispatcher", async () => {
+  const f = await fixture(workingInstaller)
+  expect(await run(f, "--run")).toEqual({ code: 0, stderr: "" })
+  const dispatchers = join(f.home, ".local/state/omarchy/agent-accounts/bin")
+  await mkdir(dispatchers, { recursive: true })
+  await writeFile(join(dispatchers, "codex"), "#!/bin/sh\nexit 1\n", {
+    mode: 0o755,
+  })
+  expect(
+    await run(f, "--check", `${dispatchers}:${f.bin}:/usr/bin:/bin`),
+  ).toEqual({ code: 0, stderr: "" })
+})
+
+test("--check names another Codex that PATH selects first", async () => {
+  const f = await fixture(workingInstaller)
+  expect(await run(f, "--run")).toEqual({ code: 0, stderr: "" })
+  const other = join(f.home, "other")
+  await mkdir(other)
+  await writeFile(join(other, "codex"), "#!/bin/sh\necho codex-cli 1.0.0\n", {
+    mode: 0o755,
+  })
+  const r = await run(f, "--check", `${other}:${f.bin}:/usr/bin:/bin`)
+  expect(r.code).toBe(1)
+  expect(r.stderr).toContain(join(other, "codex"))
+})
+
 test("--check rejects a bare Codex binary and --run repairs it", async () => {
   const f = await fixture(workingInstaller)
   await writeFile(join(f.bin, "codex"), "#!/bin/sh\necho codex-cli 1.0.0\n", {
