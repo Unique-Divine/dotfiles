@@ -73,7 +73,16 @@ Ctrl+X followed by T toggles the checklist of work in this session. The
 `/tasks` view lists background work. Alt+T already controls thinking in
 supported models. The [keybindings reference](https://code.claude.com/docs/en/keybindings)
 lists separate actions for Help, Select, and other contexts. Help accepted
-Ctrl+O. The model picker and slash suggestions still needed Esc.
+Ctrl+O. The model picker and slash suggestions still needed Esc. The
+Autocomplete mapping applies only where Claude dispatches its dismissal
+action. The DiffDialog mapping targets Claude's older diff viewer. Do not
+assume the built-in diff plugin uses it.
+
+Sync treats `esc` and `escape` as one owned key and recognizes `control`
+as an alias for `ctrl`. Dry runs report which keys change in each context.
+Both JSON managers [resolve linked key files](../aicli/keybindings.ts)
+before replacing the target. A dangling link or malformed binding stops
+the sync before that client writes its settings.
 
 ### Codex
 
@@ -81,7 +90,9 @@ In [Codex's config module](../codex/config.ts), the table
 `dotfileConfig.tui.keymap` sets `chat.interrupt_turn` and `global.copy` to
 empty arrays. Codex still handles Ctrl+C separately and offers the command
 `/copy`. The list action `list.cancel` accepts both Esc and Ctrl+O. Codex
-already uses Ctrl+T to open and close the transcript.
+already uses Ctrl+T to open and close the transcript. If another list or
+approval action uses Ctrl+O, sync reports the conflicting action before
+writing. Choose a different personal shortcut and retry.
 
 The [upstream keymap definitions and tests](https://github.com/openai/codex/blob/966b4b198f0ab6743ef3b98460abec5cd198d910/codex-rs/tui/src/keymap.rs)
 explain binding conflicts and empty arrays. The [bottom pane](https://github.com/openai/codex/blob/966b4b198f0ab6743ef3b98460abec5cd198d910/codex-rs/tui/src/bottom_pane/mod.rs)
