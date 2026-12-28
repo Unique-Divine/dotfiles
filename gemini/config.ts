@@ -10,10 +10,12 @@ export const settings = {
   // [ADR07](../adr/07-unified-ai-cli-keybindings.md#antigravity-cli)
   editorMode: "vim",
   vimInsertFirst: true,
+  // Change these four together. README.md, "Permissions and Planning", says why.
   agentMode: "auto",
   toolPermission: "always-proceed",
   artifactReviewPolicy: "always-proceed",
   enableTerminalSandbox: false,
+
   altScreenMode: "never",
   colorScheme: "terminal",
   statusLine: {
