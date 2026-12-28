@@ -45,24 +45,44 @@ async function readSettings(path: string): Promise<Record<string, unknown>> {
   throw new Error(`Expected a JSON object in ${path}. File left unchanged.`)
 }
 
+const keybindings = {
+  "cli.escape": ["ctrl+o", "ctrl+c"],
+  "view.toggle_trajectory": ["ctrl+t"],
+  "cli.cycle_mode": ["shift+tab"],
+}
+
 export async function applyConfig(options: Options) {
-  const path = join(homedir(), ".gemini/antigravity-cli/settings.json")
-  const current = await readSettings(path)
-  const next = { ...current, ...settings }
-  const changes = changedKeyPaths(current, next)
-  if (!changes.length) return false
-  if (!options.quiet) console.log(formatKeyChanges(changes))
-  if (options.run && !options.dryRun && !options.check) {
-    await mkdir(dirname(path), { recursive: true, mode: 0o700 })
-    const temp = `${path}.${crypto.randomUUID()}.tmp`
-    try {
-      await writeFile(temp, JSON.stringify(next, null, 2) + "\n", { mode: 0o600, flag: "wx" })
-      await rename(temp, path)
-    } finally {
-      await rm(temp, { force: true })
+  const dir = join(homedir(), ".gemini/antigravity-cli")
+  const files = [
+    { path: join(dir, "settings.json"), owned: settings },
+    { path: join(dir, "keybindings.json"), owned: keybindings },
+  ]
+  // Validate both files before writing either one.
+  const current = await Promise.all(files.map(file => readSettings(file.path)))
+  let changed = false
+  for (const [i, { path, owned }] of files.entries()) {
+    const before = current[i]!
+    const next = { ...before, ...owned }
+    const changes = changedKeyPaths(before, next)
+    if (!changes.length) continue
+    changed = true
+    if (!options.quiet) console.log(path, formatKeyChanges(changes))
+    if (options.run && !options.dryRun && !options.check) {
+      await writeConfig(path, next)
     }
   }
-  return true
+  return changed
+}
+
+async function writeConfig(path: string, next: Record<string, unknown>) {
+  await mkdir(dirname(path), { recursive: true, mode: 0o700 })
+  const temp = `${path}.${crypto.randomUUID()}.tmp`
+  try {
+    await writeFile(temp, JSON.stringify(next, null, 2) + "\n", { mode: 0o600, flag: "wx" })
+    await rename(temp, path)
+  } finally {
+    await rm(temp, { force: true })
+  }
 }
 
 if (import.meta.main) {

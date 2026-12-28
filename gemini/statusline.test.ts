@@ -22,7 +22,7 @@ test("AGY command shows one yellow effort label with context and mode instead of
     expect(result.stdout.toString()).toBe(
       "\x1b[1;7;34m 入れる \x1b[0m \x1b[34m~\x1b[0m  " +
       "\x1b[33m󰚩 Gemini Neon (m)\x1b[0m  \x1b[36m󰧑 14%\x1b[0m  " +
-      "\x1b[33m⏵⏵ yolo mode\x1b[0m \x1b[2m(shift+tab)\x1b[0m",
+      "\x1b[33m⏵⏵ yolo mode\x1b[0m \x1b[2m(esc shift+tab)\x1b[0m",
     )
   } finally {
     rmSync(home, { recursive: true, force: true })

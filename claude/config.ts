@@ -290,14 +290,19 @@ export const applySettings = async ({
     )
   }
 
-  if (!dryRun) {
-    await mkdir(dirname(runtimePath), { recursive: true })
-    const tmpPath = `${runtimePath}.${process.pid}.tmp`
-    await writeFile(tmpPath, afterText, { mode: 0o600 })
-    await rename(tmpPath, runtimePath)
-  }
-
+  if (!dryRun) await writeConfig(runtimePath, afterText)
   return true
+}
+
+async function writeConfig(path: string, text: string) {
+  await mkdir(dirname(path), { recursive: true })
+  const temp = `${path}.${crypto.randomUUID()}.tmp`
+  try {
+    await writeFile(temp, text, { mode: 0o600, flag: "wx" })
+    await rename(temp, path)
+  } finally {
+    await rm(temp, { force: true })
+  }
 }
 
 // These internal Claude fields were verified with Claude Code 2.1.310.
@@ -439,6 +444,39 @@ export async function applyState({
   return true
 }
 
+export const keybindings = [
+  { context: "Global", bindings: {
+    "ctrl+o": null,
+    "ctrl+t": "app:toggleTranscript",
+    "ctrl+x t": "app:toggleTodos",
+  } },
+  { context: "Chat", bindings: { escape: null } },
+  { context: "Select", bindings: { "ctrl+o": "select:cancel" } },
+  { context: "Autocomplete", bindings: { "ctrl+o": "autocomplete:dismiss" } },
+  { context: "Help", bindings: { "ctrl+o": "help:dismiss" } },
+  { context: "DiffDialog", bindings: { "ctrl+o": "diff:dismiss" } },
+] satisfies JsonObject[]
+
+export function mergeKeybindings(config: JsonObject): JsonObject {
+  const blocks = config.bindings === undefined ? [] : config.bindings
+  if (!Array.isArray(blocks)) throw new Error("Expected Claude bindings array")
+  const next = blocks.map(block => {
+    if (!isJsonObject(block) || typeof block.context !== "string" ||
+        !isJsonObject(block.bindings)) {
+      throw new Error("Expected context blocks in Claude keybindings.json")
+    }
+    return { ...block, context: block.context, bindings: block.bindings }
+  })
+
+  // Claude resolves duplicate contexts in file order. Update the last one.
+  for (const { context, bindings } of keybindings) {
+    const block = next.findLast(item => item.context === context)
+    if (block) block.bindings = { ...block.bindings, ...bindings }
+    else next.push({ context, bindings })
+  }
+  return { ...config, bindings: next }
+}
+
 export interface ConfigOptions {
   settingsPath?: string
   statePath?: string
@@ -446,16 +484,21 @@ export interface ConfigOptions {
   quiet?: boolean
 }
 
-/** Preflight both files before applying either part of Claude configuration. */
+/** Validate all three files before writing any changes. */
 export async function applyConfig({
   settingsPath = runtimeSettingsPath(),
   statePath = runtimeStatePath(),
   dryRun = false,
   quiet = false,
 }: ConfigOptions = {}): Promise<boolean> {
-  await Promise.all([readJsonObject(settingsPath), readJsonObject(statePath)])
+  const keysPath = resolve(dirname(settingsPath), "keybindings.json")
+  const [{ config: keys }] = await Promise.all([
+    readJsonObject(keysPath), readJsonObject(settingsPath), readJsonObject(statePath),
+  ])
+  const nextKeys = mergeKeybindings(keys)
+  const keysChanged = stringify(keys) !== stringify(nextKeys)
   // State repair can be blocked by running Claude. Check it before settings
-  // writes so that a blocked setup leaves both files untouched.
+  // writes so that a blocked setup leaves all files untouched.
   const stateChanged = await applyState({
     runtimePath: statePath,
     dryRun,
@@ -466,7 +509,11 @@ export async function applyConfig({
     dryRun,
     quiet,
   })
-  return stateChanged || settingsChanged
+  if (keysChanged) {
+    if (!quiet) console.log(`Claude Code keybindings differ: ${keysPath}`)
+    if (!dryRun) await writeConfig(keysPath, stringify(nextKeys))
+  }
+  return stateChanged || settingsChanged || keysChanged
 }
 
 interface CliOptions {
@@ -482,10 +529,10 @@ export const createProgram = (): Command => {
   program
     .name("claude-config")
     .description("Manage Claude settings, portable preferences, and onboarding")
-    .option("--run", "repair managed configuration in both runtime files")
+    .option("--run", "repair managed configuration in all runtime files")
     .option("--dry-run", "show managed-key diffs without writing")
-    .option("--check", "exit with code 1 if either file has managed drift")
-    .option("--print", "print the desired managed keys for both files")
+    .option("--check", "exit with code 1 if any file has managed drift")
+    .option("--print", "print the desired managed keys for all files")
     .option("--quiet", "suppress normal output")
     .action(async (options: CliOptions) => {
       if (!options.run && !options.dryRun && !options.check && !options.print) {
@@ -502,6 +549,7 @@ export const createProgram = (): Command => {
           ])
           process.stdout.write(
             stringify({
+              keybindings: { bindings: keybindings },
               settings: ownedView(mergeRuntimeSettings(settings.config)),
               state: ownedState(mergeRuntimeState(state.config)),
             }),

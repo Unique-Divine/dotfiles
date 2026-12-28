@@ -9,7 +9,7 @@ All three lines come from Bun scripts in this repo and share one builder,
 
 ```text
 Claude Code:  入れる  ~/boku  󰚩 Opus 5.6 (m)  󰧑 22%   ud/userbox
-Antigravity:  入れる  ~/boku  󰚩 Gemini Carbon (m)  󰧑 14%  ⏵⏵ yolo mode (shift+tab)
+Antigravity:  入れる  ~/boku  󰚩 Gemini Carbon (m)  󰧑 14%  ⏵⏵ yolo mode (esc shift+tab)
 Codex:        ~/boku  󰚩 GPT-6.3 Astra (m)  󰧑 38%   ud/userbox
 ```
 

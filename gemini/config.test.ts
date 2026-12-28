@@ -58,3 +58,25 @@ test.each(["null", "[]", "{private"])("rejects bad input %s without rewriting", 
   expect(result.stderr.toString()).not.toContain("{private")
   expect(readFileSync(path, "utf8")).toBe(text)
 })
+
+test("preflight and repair keybindings without touching personal shortcuts", () => {
+  const keys = join(dirname(path), "keybindings.json")
+  mkdirSync(dirname(path), { recursive: true })
+  writeFileSync(keys, "[]")
+  expect(run("--run").success).toBe(false)
+  expect(existsSync(path)).toBe(false)
+  const local = { "edit.yank": ["ctrl+y"], "cli.escape": ["esc"] }
+  writeFileSync(keys, JSON.stringify(local))
+  expect(run("--dry-run").success).toBe(true)
+  expect(JSON.parse(readFileSync(keys, "utf8"))).toEqual(local)
+  expect(run("--run").success).toBe(true)
+  expect(JSON.parse(readFileSync(keys, "utf8"))).toEqual({
+    ...local,
+    "cli.escape": ["ctrl+o", "ctrl+c"],
+    "view.toggle_trajectory": ["ctrl+t"],
+    "cli.cycle_mode": ["shift+tab"],
+  })
+  expect(run("--check").success).toBe(true)
+  writeFileSync(keys, JSON.stringify(local))
+  expect(run("--check").success).toBe(false)
+})

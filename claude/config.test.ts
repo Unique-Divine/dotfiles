@@ -9,6 +9,7 @@ import {
   claudePaths,
   dotfileSettings,
   dotfileState,
+  keybindings,
   managedAllowRules,
   managedAskRules,
   mergePermissions,
@@ -120,6 +121,7 @@ describe("claude settings", () => {
       })
       const printed = await runSettings(home, ["--print"], overrides)
       expect(JSON.parse(printed.stdout)).toEqual({
+        keybindings: { bindings: keybindings },
         settings: freshSettings,
         state: dotfileState,
       })
@@ -349,8 +351,9 @@ describe("claude settings", () => {
     )
   })
 
-  test("shared CLI checks both files and prints only managed configuration", async () => {
+  test("shared CLI checks all files and prints only managed configuration", async () => {
     await withHome(freshSettings, async (home, settingsPath) => {
+      await runSettings(home, ["--run"])
       expect((await runSettings(home, ["--check"])).exitCode).toBe(0)
       const statePath = join(home, ".claude.json")
       const secret = crypto.randomUUID()
@@ -364,6 +367,7 @@ describe("claude settings", () => {
       expect((await runSettings(home, ["--check"])).exitCode).toBe(1)
       const printed = await runSettings(home, ["--print"])
       expect(JSON.parse(printed.stdout)).toEqual({
+        keybindings: { bindings: keybindings },
         settings: freshSettings,
         state: dotfileState,
       })
@@ -398,5 +402,28 @@ describe("claude settings", () => {
       expect(await Bun.file(settingsPath).text()).toBe(before)
       expect(await Bun.file(statePath).text()).toBe("{broken")
     })
+  })
+})
+
+test("Claude preflights keybindings and preserves personal context blocks", async () => {
+  await withHome({}, async (home, settingsPath) => {
+    const path = join(home, ".claude/keybindings.json")
+    const before = await Bun.file(settingsPath).text()
+    await writeFile(path, '{"bindings":[null]}')
+    expect((await runSettings(home, ["--run"])).exitCode).not.toBe(0)
+    expect(await Bun.file(settingsPath).text()).toBe(before)
+    const local = { context: "Chat", bindings: { "ctrl+j": "chat:newline" } }
+    const last = { context: "Chat", bindings: { escape: "chat:cancel" } }
+    const original = JSON.stringify({ bindings: [local, last] })
+    await writeFile(path, original)
+    await runSettings(home, ["--dry-run"])
+    expect(await Bun.file(path).text()).toBe(original)
+    expect((await runSettings(home, ["--run"])).exitCode).toBe(0)
+    const { bindings } = await Bun.file(path).json()
+    expect(bindings[0]).toEqual(local)
+    expect(bindings[1]).toEqual({ context: "Chat", bindings: { escape: null } })
+    expect((await runSettings(home, ["--check"])).exitCode).toBe(0)
+    await writeFile(path, original)
+    expect((await runSettings(home, ["--check"])).exitCode).toBe(1)
   })
 })
