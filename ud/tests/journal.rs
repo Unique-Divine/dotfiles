@@ -50,27 +50,39 @@ fn failed_health_is_recorded_without_changing_its_exit() {
 }
 
 #[test]
-fn closed_output_does_not_interrupt_the_journal() {
+fn output_failures_do_not_interrupt_the_journal() {
     use std::process::Stdio;
     if Command::new("bun").arg("--version").output().is_err() {
         return;
     }
-    for json in [false, true] {
+    for (json, full) in
+        [(false, false), (true, false), (false, true), (true, true)]
+    {
         let home = tempfile::tempdir().unwrap();
-        let (reader, writer) = std::io::pipe().unwrap();
-        drop(reader);
+        let sink = if full {
+            Stdio::from(
+                fs::OpenOptions::new()
+                    .write(true)
+                    .open("/dev/full")
+                    .unwrap(),
+            )
+        } else {
+            let (reader, writer) = std::io::pipe().unwrap();
+            drop(reader);
+            Stdio::from(writer)
+        };
         let mut cmd = Command::new(env!("CARGO_BIN_EXE_ud"));
         cmd.env_clear()
             .env("PATH", std::env::var_os("PATH").unwrap())
             .env("DOTFILES", concat!(env!("CARGO_MANIFEST_DIR"), "/.."))
             .env("BOKU_HOME", home.path())
-            .stdout(Stdio::from(writer))
+            .stdout(sink)
             .args(["clean", "deps"])
             .arg(home.path());
         if json {
             cmd.arg("--json");
         }
-        assert!(cmd.status().unwrap().success());
+        assert_eq!(cmd.status().unwrap().success(), !full);
         let day = fs::read_dir(home.path().join("runs"))
             .unwrap()
             .next()
@@ -86,6 +98,6 @@ fn closed_output_does_not_interrupt_the_journal() {
         let end: Value =
             serde_json::from_str(log.lines().last().unwrap()).unwrap();
         assert_eq!(end["event"], "end");
-        assert_eq!(end["exit"], 0);
+        assert_eq!(end["exit"], u8::from(full));
     }
 }

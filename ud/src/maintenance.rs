@@ -98,12 +98,21 @@ impl Drop for Journal {
 pub struct Report {
     journal: Option<Journal>,
     stream: bool,
+    output_error: Option<std::io::Error>,
     previous: Instant,
     steps: Vec<Value>,
     warnings: Vec<Value>,
 }
 
 impl Report {
+    fn output(&mut self, result: std::io::Result<()>) {
+        if let Err(error) = result
+            && error.kind() != std::io::ErrorKind::BrokenPipe
+        {
+            self.output_error.get_or_insert(error);
+        }
+    }
+
     pub fn step(&mut self, name: &str, mut fields: Value) {
         fields["event"] = json!("step");
         fields["name"] = json!(name);
@@ -114,7 +123,7 @@ impl Report {
         }
         if self.stream {
             if let Some(msg) = fields["msg"].as_str() {
-                let _ = writeln!(std::io::stdout(), "{msg}");
+                self.output(writeln!(std::io::stdout(), "{msg}"));
             }
         } else {
             self.steps.push(fields);
@@ -127,7 +136,7 @@ impl Report {
             log.send(&warning);
         }
         if self.stream {
-            let _ = writeln!(std::io::stderr(), "warning: {msg}");
+            self.output(writeln!(std::io::stderr(), "warning: {msg}"));
         } else {
             self.warnings.push(warning);
         }
@@ -141,6 +150,7 @@ pub fn run(
     let mut report = Report {
         journal: Journal::start(tool),
         stream: false,
+        output_error: None,
         previous: Instant::now(),
         steps: vec![],
         warnings: vec![],
@@ -166,7 +176,7 @@ pub fn execute(
         report.stream = !json;
         let result = action(report);
         if json {
-            let _ = writeln!(
+            report.output(writeln!(
                 std::io::stdout(),
                 "{}",
                 json!({
@@ -174,7 +184,15 @@ pub fn execute(
                     "error":result.as_ref().err().map(|e|format!("{e:#}")),
                     "run_id":report.journal.as_ref().map(|log|&log.id),
                 })
-            );
+            ));
+        }
+        if let Some(error) = report.output_error.take() {
+            if json || result.is_err() {
+                let _ =
+                    writeln!(std::io::stderr(), "Cannot write report: {error}");
+            }
+            result?;
+            anyhow::bail!("Cannot write report: {error}");
         }
         result.map(|()| 0)
     });
