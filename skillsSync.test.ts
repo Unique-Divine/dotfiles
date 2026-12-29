@@ -135,18 +135,19 @@ describe("skills-sync", () => {
     await rm(root, { recursive: true, force: true })
   })
 
-  test("keeps installed Omarchy skills across repeated syncs", async () => {
-    await mkdir(join(homeDir, "etc"), { recursive: true })
-    await writeFile(join(homeDir, "etc/os-release"), "ID=omarchy\n")
-    const systemSkills = join(homeDir, "usr/share/omarchy/default/agents/skills")
-    await makeSkill(systemSkills, "omarchy")
+  test("uses Boku's copy of a skill that Omarchy linked itself", async () => {
+    const shipped = join(homeDir, "usr/share/omarchy/default/agents/skills")
+    await makeSkill(shipped, "omarchy")
+    await makeSkill(privateDir, "omarchy")
+    await mkdir(claudeDir, { recursive: true })
+    await symlink(join(shipped, "omarchy"), join(claudeDir, "omarchy"))
 
-    expect((await run(homeDir, repoDir, ["--run"])).exitCode).toBe(0)
-    await symlink(join(publicDir, "public-skill"), join(privateDir, "stale-skill"))
-    expect((await run(homeDir, repoDir, ["--run"])).exitCode).toBe(0)
-    expect(resolve(privateDir, await readlink(join(privateDir, "omarchy"))))
-      .toBe(join(systemSkills, "omarchy"))
-    await expect(lstat(join(privateDir, "stale-skill"))).rejects.toThrow()
+    const result = await run(homeDir, repoDir, ["--run"])
+    expect(result.exitCode).toBe(0)
+    expect(result.stdout).toContain("just skills-import")
+    expect(await readlink(join(claudeDir, "omarchy")))
+      .toBe(join(privateDir, "omarchy"))
+    expect((await lstat(join(privateDir, "omarchy"))).isDirectory()).toBe(true)
   })
 
   test("creates the union, exports a team skill, and links discovery", async () => {
