@@ -80,7 +80,7 @@ const run = async (
 ): Promise<{ exitCode: number; stdout: string; stderr: string }> => {
   const proc = Bun.spawn(["bun", scriptPath, ...args], {
     cwd: import.meta.dir,
-    env: { ...process.env, DOTFILES_SYSTEM_ROOT: homeDir, HOME: homeDir, REPO: repoDir },
+    env: { ...process.env, DOTFILES_SYSTEM_ROOT: homeDir, HOME: homeDir, XDG_DATA_HOME: "", REPO: repoDir },
     stdout: "pipe",
     stderr: "pipe",
   })
@@ -501,7 +501,7 @@ describe("terminal colors", () => {
       const { NO_COLOR: _noColor, ...env } = process.env
       const proc = Bun.spawn(["bun", scriptPath, "--run"], {
         cwd: import.meta.dir,
-        env: { ...env, DOTFILES_SYSTEM_ROOT: homeDir, HOME: homeDir, REPO: repoDir, FORCE_COLOR: "1" },
+        env: { ...env, DOTFILES_SYSTEM_ROOT: homeDir, HOME: homeDir, XDG_DATA_HOME: "", REPO: repoDir, FORCE_COLOR: "1" },
         stdout: "pipe",
         stderr: "pipe",
       })

@@ -3,9 +3,10 @@
  * Copy the agent skills that installed apps ship (Omarchy, Superwhisper) into
  * Boku, so every machine has them and they can be edited.
  *
- * `priv-skills/<skill>` is the copy agents read. The dotfiles
- * epic keeps the last version each app shipped. A new version is merged against
- * it, so local edits survive app updates.
+ * `priv-skills/<skill>` is the copy agents read, and Git carries it to every
+ * machine. `~/.local/share/boku/skill-originals/<app>/<skill>` is the version
+ * last imported on this machine. A new version is merged against it, so local
+ * edits survive app updates.
  *
  *   bun run skillsImport.ts          # show what changed since the last import
  *   bun run skillsImport.ts --run    # import it
@@ -18,16 +19,21 @@ import {
   rm,
   writeFile,
 } from "node:fs/promises"
+import { homedir } from "node:os"
 import { dirname, join, resolve } from "node:path"
-
-const ORIGINALS_DIR = "epics/dotfiles/37-omarchy-skills/originals"
 
 export const SHIPPED_SKILLS = [
   { app: "omarchy", dir: "/usr/share/omarchy/default/agents/skills" },
   { app: "superwhisper", dir: "/opt/superwhisper/assets/agent-skill" },
 ]
 
-type ChangeKind = "add" | "update" | "merge" | "conflict" | "remove" | "keep"
+export const skillOriginalsDir = (): string =>
+  join(
+    process.env.XDG_DATA_HOME || join(homedir(), ".local/share"),
+    "boku/skill-originals",
+  )
+
+type ChangeKind = "add" | "update" | "merge" | "conflict" | "remove" | "keep" | "differs"
 
 export interface SkillChange {
   /** Path below `priv-skills`, such as `omarchy/SKILL.md`. */
@@ -78,6 +84,7 @@ const mergeFiles = (
 /** List the changes since the last import, and make them when `apply` is set. */
 export const importShippedSkills = async (
   bokuDir: string,
+  originalsDir: string,
   systemRoot: string,
   apply: boolean,
 ): Promise<SkillChange[]> => {
@@ -88,7 +95,7 @@ export const importShippedSkills = async (
     // Machines without the app keep the copies another machine imported.
     const shippedFiles = await listFiles(shippedDir)
     if (shippedFiles.length === 0) continue
-    const baseDir = join(bokuDir, ORIGINALS_DIR, app)
+    const baseDir = join(originalsDir, app)
 
     const paths = new Set([...shippedFiles, ...(await listFiles(baseDir))])
     for (const path of [...paths].sort()) {
@@ -115,7 +122,8 @@ export const importShippedSkills = async (
       } else if (base && local.equals(base)) {
         kind = "update"
       } else if (!base) {
-        throw new Error(`${localPath} is not an import; rename it first`)
+        // First import on this machine, so there is no version to merge against.
+        kind = "differs"
       } else {
         const result = mergeFiles(localPath, basePath, shippedPath)
         merged = result.merged
@@ -148,6 +156,7 @@ const LABELS: Record<ChangeKind, string> = {
   conflict: "CONFLICT: edit the marked lines",
   remove: "no longer shipped, removed",
   keep: "your version kept",
+  differs: "your version kept; no original here yet, so compare it yourself",
 }
 
 if (import.meta.main) {
@@ -159,10 +168,12 @@ if (import.meta.main) {
   const apply = args.includes("--run")
   const changes = await importShippedSkills(
     resolve(process.env.REPO, "boku"),
+    skillOriginalsDir(),
     process.env.DOTFILES_SYSTEM_ROOT || "/",
     apply,
   )
   for (const { path, kind } of changes) console.log(`${path}: ${LABELS[kind]}`)
+  console.log(`Originals: ${skillOriginalsDir()}`)
   if (changes.length === 0) console.log("Shipped skills are up to date.")
   else if (!apply) console.log("Dry run. Add --run to import.")
   if (apply && changes.some(({ kind }) => kind === "conflict")) process.exitCode = 1

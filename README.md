@@ -438,8 +438,8 @@ Omarchy and Superwhisper ship skills of their own. Boku keeps copies in
 `priv-skills`, so all machines have them and they can be edited. Sync says when
 an installed app has newer ones. `just skills-import` lists the changes, and
 `just skills-import --run` merges them into the copies and keeps local edits.
-`boku/epics/dotfiles/37-omarchy-skills/originals` holds the last imported
-version for that merge; do not edit it.
+`~/.local/share/boku/skill-originals` holds the version last imported on this
+machine, for that merge and for comparing; do not edit it.
 
 A private skill can set `metadata.gh-repo: Owner/repository` to export a copy
 into a private team checkout. Sync uses `$REPO/<repository>` by default, or

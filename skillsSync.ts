@@ -25,7 +25,11 @@ import {
 import { bash } from "@uniquedivine/bash"
 import { Command } from "commander"
 import matter from "gray-matter"
-import { importShippedSkills, SHIPPED_SKILLS } from "./skillsImport.ts"
+import {
+  importShippedSkills,
+  SHIPPED_SKILLS,
+  skillOriginalsDir,
+} from "./skillsImport.ts"
 
 /**
  * Named ANSI foreground codes, the only colors this script prints.
@@ -858,6 +862,7 @@ const runSkillsSync = async (options: SkillsSyncOptions): Promise<void> => {
   const shippedDirs = SHIPPED_SKILLS.map(({ dir }) => join(systemRoot, dir))
   const pending = await importShippedSkills(
     dirname(cfg.unionSkillsDir),
+    skillOriginalsDir(),
     systemRoot,
     false,
   )
