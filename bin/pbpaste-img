@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 #
-# Save the current Windows clipboard image into WSL and copy its WSL path.
+# Save the current clipboard image to a file, copy its path and print it.
+# Uses the Windows clipboard on WSL and wl-clipboard on native Linux.
+# On native Linux, --no-copy leaves the image on the clipboard.
 
 set -Eeuo pipefail
 
@@ -9,6 +11,48 @@ script_dir="$(cd -- "$(dirname -- "$script_file")" && pwd -P)"
 out_root="${PBPASTE_IMG_DIR:-$HOME/.local/pbpaste-img}"
 script_path="$script_dir/pbpaste-img.ps1"
 bashlib_path="$script_dir/../linux/bash/bashlib.sh"
+
+save_wayland_image() {
+  if (( $# > 1 )) || [[ -n "${1:-}" && "$1" != --no-copy ]]; then
+    echo "Usage: pbpaste-img [--no-copy]" >&2
+    return 2
+  fi
+
+  local types type extension out_dir out_file
+  types="$(wl-paste --list-types 2>/dev/null)" || true
+  type="$(grep -xm1 'image/png' <<<"$types" ||
+    grep -m1 '^image/' <<<"$types")" || {
+    echo "No image found on the clipboard." >&2
+    return 1
+  }
+  extension="${type#image/}"
+  extension="${extension%%[+;]*}"
+  [[ "$extension" != jpeg ]] || extension=jpg
+
+  out_dir="$out_root/$(date +%y-%m)"
+  out_file="$out_dir/$(date +%Y%m%d-%H%M%S).$extension"
+  mkdir -p "$out_dir"
+  # Rename after a full read so a failure leaves no broken image.
+  temporary="$(mktemp "$out_dir/.pbpaste-img.XXXXXX")"
+  trap 'rm -f -- "$temporary"' EXIT
+  wl-paste --type "$type" > "$temporary"
+  if [[ ! -s "$temporary" ]]; then
+    echo "The clipboard image is empty." >&2
+    return 1
+  fi
+  mv -f -- "$temporary" "$out_file"
+
+  if [[ "${1:-}" != --no-copy ]]; then
+    printf %s "$out_file" | "$script_dir/pbcopy"
+  fi
+  printf '%s\n' "$out_file"
+}
+
+if ! command -v powershell.exe >/dev/null 2>&1 &&
+  command -v wl-paste >/dev/null 2>&1; then
+  save_wayland_image "$@"
+  exit
+fi
 
 if ! command -v powershell.exe >/dev/null 2>&1; then
   echo "ERROR: powershell.exe is required for Windows clipboard access." >&2

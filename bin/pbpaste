@@ -4,4 +4,13 @@ if (( $# != 0 )); then
   exit 2
 fi
 
+# Browsers offer HTML beside a copied image, so check for plain text first.
+types=$(wl-paste --list-types 2>/dev/null)
+if ! grep -Eq '^(text/plain|UTF8_STRING$|STRING$|TEXT$)' <<<"$types" &&
+  grep -q '^image/' <<<"$types"; then
+  # Print a saved file's path. Leave the image on the clipboard.
+  script_file=$(readlink -f -- "${BASH_SOURCE[0]}")
+  exec "${script_file%/*}/pbpaste-img" --no-copy
+fi
+
 exec wl-paste --type text --no-newline
