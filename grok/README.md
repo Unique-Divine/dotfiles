@@ -74,9 +74,8 @@ bash grok/native.sh --check
 ```
 
 `just sync` runs the installer and then `grok/config.ts --run`. `just health`
-runs both checks. `linux/zsh/managed-links.jsonl` links `AGENTS.md` to
-`$HOME/.grok-yolo/AGENTS.md`. That file is only the unslop instruction. Grok already
-loads `$HOME/.claude/CLAUDE.md`, so those rules are not copied here.
+runs both checks. Grok has no instruction file of its own because it
+already loads `$HOME/.claude/CLAUDE.md`.
 
 `just herdr-integrations` then runs `herdr integration install grok` when that
 hook is not current. The script creates the Grok config directory first,
