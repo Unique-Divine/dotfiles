@@ -158,7 +158,7 @@ describe("stripLastNewline", () => {
 
 // Process tests run bin/xclip with stand-in pbcopy, pbpaste, and clip.exe
 // that store the clipboard in a file, so they never touch the real one.
-describe("bin/xclip process", () => {
+describe("bin/xclip on WSL", () => {
   const xclip = join(resolve(import.meta.dir), "xclip")
   const sandbox = mkdtempSync(join(tmpdir(), "xclip-test-"))
   const store = join(sandbox, "clipboard")
@@ -174,6 +174,9 @@ describe("bin/xclip process", () => {
   }
   const env = {
     PATH: `${sandbox}:${dirname(process.execPath)}:/usr/bin:/bin`,
+    WSL_DISTRO_NAME: "Ubuntu",
+    // WSLg sets this too, so WSL has to win.
+    WAYLAND_DISPLAY: "wayland-0",
   }
 
   afterAll(() => rmSync(sandbox, { recursive: true, force: true }))
@@ -301,14 +304,129 @@ describe("bin/xclip process", () => {
     expect(result.stderr.toString()).toContain("clipboard (Windows clipboard)")
   })
 
+  test("a pbcopy failure keeps its own message", () => {
+    const failing = mkdtempSync(join(tmpdir(), "xclip-failing-"))
+    writeFileSync(
+      join(failing, "pbcopy"),
+      "#!/bin/sh\necho 'daemon failed: reason' >&2; exit 3\n",
+      { mode: 0o755 },
+    )
+    const result = Bun.spawnSync([xclip, "-sel", "c"], {
+      env: { ...env, PATH: `${failing}:${env.PATH}` },
+      stdin: new TextEncoder().encode("x"),
+      stderr: "pipe",
+    })
+    rmSync(failing, { recursive: true })
+    expect(result.exitCode).toBe(1)
+    expect(result.stderr.toString()).toContain("daemon failed: reason")
+  })
+
   test("missing pbcopy is reported", () => {
     const result = Bun.spawnSync([xclip, "-sel", "c"], {
-      env: { PATH: `${dirname(process.execPath)}:/usr/bin:/bin` },
+      env: {
+        PATH: `${dirname(process.execPath)}:/usr/bin:/bin`,
+        WSL_DISTRO_NAME: "Ubuntu",
+      },
       stdin: new TextEncoder().encode("x"),
       stderr: "pipe",
     })
     expect(result.exitCode).toBe(1)
     expect(result.stderr.toString()).toContain("pbcopy not found on PATH")
+  })
+})
+
+// Stand-in wl-copy and wl-paste keep one file per selection and type.
+describe("bin/xclip on Wayland", () => {
+  const xclip = join(resolve(import.meta.dir), "xclip")
+  const sandbox = mkdtempSync(join(tmpdir(), "xclip-wayland-test-"))
+  const parse = `store="${sandbox}/clipboard"; type= list=
+while [ $# -gt 0 ]; do case $1 in
+  --primary) store="${sandbox}/primary" ;;
+  --type) shift; type=$1 ;;
+  --list-types) list=1 ;;
+  --no-newline) ;;
+  *) echo "unexpected $1" >&2; exit 9 ;;
+esac; shift; done
+`
+  const helpers: Record<string, string> = {
+    "wl-copy": `${parse}printf %s "$type" > "$store.type"; cat > "$store"`,
+    "wl-paste": `${parse}[ -f "$store" ] || { echo "Nothing is copied" >&2; exit 1; }
+have=$(cat "$store.type"); [ -n "$list" ] && { echo "$have"; exit; }
+case $have in "$type"|"$type"/*) cat "$store" ;; *) exit 1 ;; esac`,
+  }
+  for (const [name, body] of Object.entries(helpers)) {
+    writeFileSync(join(sandbox, name), `#!/bin/sh\n${body}\n`, { mode: 0o755 })
+  }
+  const PATH = `${sandbox}:${dirname(process.execPath)}:/usr/bin:/bin`
+
+  afterAll(() => rmSync(sandbox, { recursive: true, force: true }))
+
+  const run = (args: string[], stdin: string | Uint8Array = "", env = {}) =>
+    Bun.spawnSync([xclip, ...args], {
+      env: { PATH, WAYLAND_DISPLAY: "wayland-1", ...env },
+      stdin: Buffer.from(stdin),
+      stdout: "pipe",
+      stderr: "pipe",
+    })
+  // The real /proc/version would select the Windows clipboard on WSL.
+  const waylandTest = /microsoft/i.test(readFileSync("/proc/version", "utf8"))
+    ? test.skip
+    : test
+
+  waylandTest("text round-trips exactly", () => {
+    const text = "ünï 日本 🦀\r\nline\n\n"
+    expect(run(["-sel", "c"], text).exitCode).toBe(0)
+    expect(run(["-o", "-sel", "c"]).stdout.toString()).toBe(text)
+    expect(run(["-o", "-sel", "c", "-t", "STRING"]).stdout.toString()).toBe(text)
+  })
+
+  waylandTest("primary and clipboard are separate", () => {
+    run([], "selected")
+    run(["-sel", "c"], "copied")
+    expect(run(["-o"]).stdout.toString()).toBe("selected")
+    expect(run(["-o", "-sel", "c"]).stdout.toString()).toBe("copied")
+  })
+
+  waylandTest("images keep their type and bytes", () => {
+    const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0, 255, 10])
+    const image = ["-sel", "c", "-t", "image/png"]
+    expect(run(image, png).exitCode).toBe(0)
+    expect(new Uint8Array(run(["-o", ...image]).stdout)).toEqual(png)
+    expect(run(["-o", "-sel", "c", "-t", "TARGETS"]).stdout.toString())
+      .toBe("image/png\n")
+    expect(run(["-o", "-sel", "c"]).exitCode).toBe(1)
+  })
+
+  waylandTest("HTML is not pasted as text", () => {
+    run(["-sel", "c", "-t", "text/html"], "<img src=x>")
+    const result = run(["-o", "-sel", "c"])
+    expect(result.exitCode).toBe(1)
+    expect(result.stdout.toString()).toBe("")
+    expect(result.stderr.toString()).toContain("no plain text")
+  })
+
+  waylandTest("a reader that closes early gets no stack trace", () => {
+    run(["-sel", "c"], "x".repeat(5_000_000))
+    const result = Bun.spawnSync(
+      ["bash", "-c", `"${xclip}" -o -sel c | head -c1`],
+      { env: { PATH, WAYLAND_DISPLAY: "wayland-1" }, stderr: "pipe" },
+    )
+    expect(result.stdout.toString()).toBe("x")
+    expect(result.stderr.toString()).toBe("")
+  })
+
+  waylandTest("empty input copies empty text", () => {
+    run(["-sel", "c"], "copied")
+    expect(run(["-sel", "c"], "").exitCode).toBe(0)
+    const result = run(["-o", "-sel", "c"])
+    expect(result.exitCode).toBe(0)
+    expect(result.stdout.toString()).toBe("")
+  })
+
+  waylandTest("says so when there is no clipboard", () => {
+    const result = run(["-sel", "c"], "x", { WAYLAND_DISPLAY: "" })
+    expect(result.exitCode).toBe(1)
+    expect(result.stderr.toString()).toContain("no clipboard here")
   })
 })
 

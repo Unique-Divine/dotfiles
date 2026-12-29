@@ -85,6 +85,7 @@ test.skipIf(!zsh)(
         "rg",
         "trash",
         "tuicr",
+        "wsl-clipboard",
       ]) {
         await writeCommand(tools, name)
       }

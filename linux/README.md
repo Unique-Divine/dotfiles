@@ -34,6 +34,9 @@ leaves the image on the clipboard. Run `pbpaste list` for the 10 newest copied
 images or `pbpaste list 30` for more. Omarchy keeps the last 500 copied items,
 so use `cp "$(pbpaste)" ~/Pictures/` to keep an image.
 
+Programs that run `xclip` use the same clipboard through
+[`bin/xclip`](../README.md#xclip-replacement), including for images.
+
 ## Ghostty
 
 Edit [`ghostty/config.ghostty`](ghostty/config.ghostty) to change Ghostty
