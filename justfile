@@ -877,6 +877,11 @@ skills-sync *ARGS:
   # The links point at the skill directories tracked in the repositories.
   @bun run skillsSync.ts {{ARGS}}
 
+# Show or import (--run) new versions of the skills that Omarchy and
+# Superwhisper ship.
+skills-import *ARGS:
+  @bun run skillsImport.ts {{ARGS}}
+
 # Check TypeScript scripts
 typecheck:
   bun check
