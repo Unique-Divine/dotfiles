@@ -47,7 +47,7 @@ pins. That repository has a separate rollout and runner constraints.
 Sources:
 
 - [Original installer comparison](https://github.com/Unique-Divine/dotfiles/issues/94#issuecomment-6759352765)
-- [Mise and shims journal](https://github.com/Unique-Divine/boku/blob/ud/userbox/epics/26-08-16-dotfiles/17-mise-and-shims-journal.md)
+- [Mise and shims journal](https://github.com/Unique-Divine/boku/blob/ud/userbox/epics/dotfiles/17-mise-and-shims-journal.md)
 - [Dotfiles mise setup](../mise/README.md)
 - [IaC mise ADR](https://github.com/NibiruChain/iac/blob/main/docs/03-mise-binary-versions.md)
 
