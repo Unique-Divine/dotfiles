@@ -2,6 +2,7 @@ mod cli;
 mod commands;
 mod fs;
 mod lint;
+mod maintenance;
 mod plugin;
 mod process;
 
@@ -72,7 +73,11 @@ fn run() -> Result<i32> {
             None => print_nested_help(clap_command, &["docker"]),
         },
         Some(Command::Health(args)) => match args.command {
-            Some(command) => commands::run_health(command),
+            Some(command) => maintenance::run("ud-health", |report| {
+                let code = commands::run_health(command)?;
+                report.step("diagnose", serde_json::json!({"exit":code}));
+                Ok(code)
+            }),
             None => print_nested_help(clap_command, &["health"]),
         },
         Some(Command::Lint(args)) => match args.command {
