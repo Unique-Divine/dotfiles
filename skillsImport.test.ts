@@ -16,6 +16,7 @@ const V1 = "# Skill\n\none\ntwo\nthree\nfour\nfive\n"
 
 let root: string
 let boku: string
+let originals: string
 let shipped: string
 let local: string
 
@@ -24,11 +25,13 @@ const write = async (path: string, text: string): Promise<void> => {
   await writeFile(path, text)
 }
 const read = (path: string): Promise<string> => readFile(path, "utf8")
-const runImport = (apply = true) => importShippedSkills(boku, root, apply)
+const runImport = (apply = true) => 
+  importShippedSkills(boku, originals, root, apply)
 
 beforeEach(async () => {
   root = await mkdtemp(join(tmpdir(), "skills-import-test-"))
   boku = join(root, "boku")
+  originals = join(root, "originals")
   shipped = join(root, "usr/share/omarchy/default/agents/skills/omarchy")
   local = join(boku, "priv-skills/omarchy")
   await write(join(shipped, "SKILL.md"), V1)
@@ -108,8 +111,31 @@ test("does nothing on a machine without the apps", async () => {
   expect(await read(join(local, "SKILL.md"))).toBe(V1)
 })
 
-test("refuses to overwrite a skill that was never imported", async () => {
-  await write(join(local, "SKILL.md"), "my own skill\n")
-  await expect(runImport()).rejects.toThrow("not an import")
-  expect(await read(join(local, "SKILL.md"))).toBe("my own skill\n")
+test("keeps your version when this machine has no original yet", async () => {
+  await write(join(local, "SKILL.md"), "mine\n")
+  expect(await runImport()).toEqual([
+    { path: "omarchy/SKILL.md", kind: "differs" },
+  ])
+  expect(await read(join(local, "SKILL.md"))).toBe("mine\n")
+  expect(await read(join(originals, "omarchy/omarchy/SKILL.md"))).toBe(V1)
+  expect(await runImport()).toEqual([])
+})
+
+test("accepts an update that Git brought from another machine", async () => {
+  await runImport()
+  const v2 = V1.replace("five", "new")
+  const merged = v2.replace("one", "my edit").replace("new", "new, my edit")
+  await write(join(local, "SKILL.md"), merged)
+
+  // The app is still on the old version here, so nothing is rolled back.
+  expect(await runImport()).toEqual([])
+  expect(await read(join(local, "SKILL.md"))).toBe(merged)
+
+  await write(join(local, "SKILL.md"), v2.replace("one", "my edit"))
+  await write(join(shipped, "SKILL.md"), v2)
+  expect(await runImport()).toEqual([
+    { path: "omarchy/SKILL.md", kind: "merge" },
+  ])
+  expect(await read(join(local, "SKILL.md")))
+    .toBe(v2.replace("one", "my edit"))
 })
