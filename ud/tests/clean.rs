@@ -128,7 +128,7 @@ fn incomplete_scan_reports_failure_alongside_accessible_matches() {
     let private = project.join("unreadable");
     fs::create_dir_all(&private).unwrap();
     fs::create_dir(project.join("node_modules")).unwrap();
-    fs::set_permissions(&private, fs::Permissions::from_mode(0)).unwrap();
+    fs::set_permissions(&private, fs::Permissions::from_mode(0o000)).unwrap();
     if fs::read_dir(&private).is_err() {
         let apply = Path::new("/usr/bin/trash").exists();
         let result = clean(home, "deps", &project, apply, false);
@@ -139,4 +139,38 @@ fn incomplete_scan_reports_failure_alongside_accessible_matches() {
         assert_eq!(result["warnings"][0]["code"], "scan-failed");
     }
     fs::set_permissions(&private, fs::Permissions::from_mode(0o700)).unwrap();
+}
+
+#[test]
+fn volume_trash_stays_intact_across_repeated_scans() {
+    let temp = tempdir().unwrap();
+    let home = temp.path();
+    let volume = home.join("mounted volume");
+    let projects = [
+        volume.join(".Trash/1000/files/project"),
+        volume.join(".Trash-1000/files/project"),
+    ];
+    for project in &projects {
+        fs::create_dir_all(project.join("node_modules")).unwrap();
+        fs::write(project.join("item:Zone.Identifier"), b"stream").unwrap();
+    }
+    let regular = volume.join(".Trash-backup/node_modules");
+    fs::create_dir_all(&regular).unwrap();
+    let apply = Path::new("/usr/bin/trash").exists();
+    for kind in ["deps", "zone"] {
+        for project in &projects {
+            let result = clean(home, kind, project, true, false);
+            assert!(result["error"].as_str().unwrap().contains("inside Trash"));
+        }
+        let first = clean(home, kind, &volume, apply, true);
+        let count = u8::from(kind == "deps");
+        assert_eq!(summary(&first)["count"], count);
+        let retry = clean(home, kind, &volume, apply, true);
+        assert_eq!(summary(&retry)["count"], if apply { 0 } else { count });
+    }
+    assert_eq!(regular.exists(), !apply);
+    for project in projects {
+        assert!(project.join("node_modules").is_dir());
+        assert!(project.join("item:Zone.Identifier").is_file());
+    }
 }

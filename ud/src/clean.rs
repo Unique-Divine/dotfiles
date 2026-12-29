@@ -78,6 +78,20 @@ fn home_trash() -> Option<PathBuf> {
     data.join("Trash").canonicalize().ok()
 }
 
+/// Mounted volumes use either .Trash/<uid> or .Trash-<uid>. Skip every
+/// user's trash, including mounts below the selected directory.
+fn is_trash(dir: &Path, home_trash: Option<&Path>) -> bool {
+    if home_trash == Some(dir) || dir.ends_with(".Trash") {
+        return true;
+    }
+    dir.file_name()
+        .and_then(|name| name.to_str())
+        .and_then(|name| name.strip_prefix(".Trash-"))
+        .is_some_and(|uid| {
+            !uid.is_empty() && uid.bytes().all(|b| b.is_ascii_digit())
+        })
+}
+
 fn discover(
     kind: &str,
     root: &Path,
@@ -115,7 +129,7 @@ fn discover(
                 symlinks += 1;
                 continue;
             }
-            if metadata.is_dir() && trash == Some(path.as_path()) {
+            if metadata.is_dir() && is_trash(&path, trash) {
                 continue;
             }
             let size = if kind == "deps"
@@ -188,7 +202,7 @@ pub fn run(
 
     let trash = home_trash();
     ensure!(
-        !trash.as_ref().is_some_and(|dir| root.starts_with(dir)),
+        !root.ancestors().any(|dir| is_trash(dir, trash.as_deref())),
         "cannot clean inside Trash"
     );
     let (candidates, mut failed) =
