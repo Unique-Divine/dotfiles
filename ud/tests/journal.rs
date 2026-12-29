@@ -79,10 +79,18 @@ fn output_failures_do_not_interrupt_the_journal() {
             .stdout(sink)
             .args(["clean", "deps"])
             .arg(home.path());
+        if full {
+            cmd.stderr(
+                fs::OpenOptions::new()
+                    .write(true)
+                    .open("/dev/full")
+                    .unwrap(),
+            );
+        }
         if json {
             cmd.arg("--json");
         }
-        assert_eq!(cmd.status().unwrap().success(), !full);
+        assert_eq!(cmd.status().unwrap().code(), Some(i32::from(full)));
         let day = fs::read_dir(home.path().join("runs"))
             .unwrap()
             .next()

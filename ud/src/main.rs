@@ -12,6 +12,7 @@ mod reload;
 
 use std::env;
 use std::ffi::OsString;
+use std::io::Write;
 use std::process::exit;
 
 use anyhow::{Context, Result, anyhow};
@@ -23,7 +24,7 @@ fn main() {
     let code = match run() {
         Ok(code) => code,
         Err(error) => {
-            eprintln!("Error: {error:#}");
+            let _ = writeln!(std::io::stderr(), "Error: {error:#}");
             1
         }
     };
