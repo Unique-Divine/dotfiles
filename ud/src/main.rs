@@ -3,6 +3,7 @@ mod cli;
 mod commands;
 mod doctor;
 mod fs;
+mod hypr;
 mod lint;
 mod maintenance;
 mod plugin;
@@ -90,9 +91,6 @@ fn run() -> Result<i32> {
             None => print_nested_help(clap_command, &["doctor"]),
         },
         Some(Command::Health(args)) => match args.command {
-            Some(command @ cli::HealthCommand::Gpg { json: true, .. }) => {
-                doctor::run(command)
-            }
             Some(command) => maintenance::run("ud-health", |report| {
                 let code = commands::run_health(command)?;
                 report.step("diagnose", serde_json::json!({"exit":code}));

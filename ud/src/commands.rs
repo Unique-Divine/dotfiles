@@ -200,7 +200,7 @@ pub fn run_completions(shell: CompletionShell) -> Result<i32> {
 
 pub fn run_health(command: HealthCommand) -> Result<i32> {
     match command {
-        HealthCommand::Ssh { live, fix, json } => {
+        HealthCommand::Ssh(crate::cli::SshArgs { live, fix, json }) => {
             let root = env::var_os("BOKU")
                 .filter(|path| !path.is_empty())
                 .map(PathBuf::from)
@@ -227,7 +227,7 @@ pub fn run_health(command: HealthCommand) -> Result<i32> {
             }
             process::run_quiet(cmd)
         }
-        HealthCommand::Gpg { fix, .. } => {
+        HealthCommand::Gpg { fix } => {
             let doctor = dotfiles_path()?.join("bin/gpg-agent-doctor");
             let executable = fs::metadata(&doctor).is_ok_and(|metadata| {
                 use std::os::unix::fs::PermissionsExt;

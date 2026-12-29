@@ -19,13 +19,18 @@ struct Candidate {
 }
 
 /// Count regular files once per path, without following dependency symlinks.
-fn directory_size(root: &Path) -> io::Result<u64> {
+fn directory_size(root: &Path, device: u64) -> io::Result<u64> {
     let mut dirs = vec![root.to_owned()];
     let mut bytes = 0;
     while let Some(dir) = dirs.pop() {
         for entry in fs::read_dir(dir)? {
             let entry = entry?;
             let metadata = entry.metadata()?;
+            if metadata.dev() != device {
+                return Err(io::Error::other(
+                    "dependency tree crosses a filesystem boundary",
+                ));
+            }
             if metadata.is_dir() {
                 dirs.push(entry.path());
             } else if metadata.is_file() {
@@ -48,6 +53,12 @@ fn move_to_trash(candidate: &Candidate) -> Result<()> {
             && identity(&fs::symlink_metadata(path)?) == candidate.identity,
         "path changed during discovery"
     );
+    if path.ends_with("node_modules") {
+        ensure!(
+            path.parent().is_some_and(project_manifest),
+            "package.json no longer present"
+        );
+    }
     let result = Command::new("trash")
         .arg("--")
         .arg(path)
@@ -92,9 +103,35 @@ fn is_trash(dir: &Path, home_trash: Option<&Path>) -> bool {
         })
 }
 
+/// Installed tools and extensions often contain a package.json themselves.
+fn tool_directory(dir: &Path) -> bool {
+    [
+        ".nvm",
+        ".npm",
+        ".npm-global",
+        ".bun/install",
+        "mise/installs",
+        ".vscode/extensions",
+        ".vscode-server/extensions",
+        ".vscode-insiders/extensions",
+        ".cursor/extensions",
+        ".cursor-server/extensions",
+        ".windsurf/extensions",
+        ".local/share/nvim",
+        "lib/node_modules",
+    ]
+    .iter()
+    .any(|suffix| dir.ends_with(suffix))
+}
+
+fn project_manifest(dir: &Path) -> bool {
+    fs::symlink_metadata(dir.join("package.json")).is_ok_and(|m| m.is_file())
+}
+
 fn discover(
     kind: &str,
     root: &Path,
+    device: u64,
     trash: Option<&Path>,
     report: &mut Report,
 ) -> (Vec<Candidate>, usize) {
@@ -129,14 +166,34 @@ fn discover(
                 symlinks += 1;
                 continue;
             }
-            if metadata.is_dir() && is_trash(&path, trash) {
+            if metadata.dev() != device {
+                report.warn(
+                    "different-filesystem",
+                    &format!("Skipping {}", path.display()),
+                );
+                continue;
+            }
+            if metadata.is_dir()
+                && (is_trash(&path, trash)
+                    || (kind == "deps" && tool_directory(&path)))
+            {
                 continue;
             }
             let size = if kind == "deps"
                 && metadata.is_dir()
                 && path.ends_with("node_modules")
             {
-                match directory_size(&path) {
+                if !project_manifest(&dir) {
+                    report.warn(
+                        "missing-manifest",
+                        &format!(
+                            "Skipping {} without a sibling package.json",
+                            path.display()
+                        ),
+                    );
+                    continue;
+                }
+                match directory_size(&path, device) {
                     Ok(bytes) => bytes,
                     Err(err) => {
                         report.warn(
@@ -205,8 +262,21 @@ pub fn run(
         !root.ancestors().any(|dir| is_trash(dir, trash.as_deref())),
         "cannot clean inside Trash"
     );
-    let (candidates, mut failed) =
-        discover(kind, &root, trash.as_deref(), report);
+    if kind == "deps" {
+        ensure!(
+            !root
+                .ancestors()
+                .any(|p| p.ends_with("node_modules") || tool_directory(p)),
+            "cannot clean inside dependencies or installed tools"
+        );
+    }
+    let (candidates, mut failed) = discover(
+        kind,
+        &root,
+        root.metadata()?.dev(),
+        trash.as_deref(),
+        report,
+    );
     let count = candidates.len();
     let bytes: u64 = candidates.iter().map(|c| c.size).sum();
     let mut moved = 0;

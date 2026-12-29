@@ -16,6 +16,7 @@ pub fn run(target: &str, pid: Option<u32>, report: &mut Report) -> Result<()> {
     );
     match target {
         "ghostty" => ghostty(pid, report),
+        "hyprland" => crate::hypr::reload(report),
         "tmux" => tmux(report),
         "nvim" => nvim(report),
         _ => bail!("Unknown reload target: {target}"),
@@ -107,7 +108,8 @@ fn nvim(report: &mut Report) -> Result<()> {
         Command::new("nvim")
             .args(["--headless", "-n", "-i", "NONE", "-u"])
             .arg(init)
-            .args(["-c", "if !empty(v:errmsg) | cquit 1 | endif", "-c", "qa!"]),
+            // -c alone runs before VimEnter. Let startup callbacks finish.
+            .args(["-c", "autocmd VimEnter * ++once lua vim.schedule(function() vim.cmd(vim.v.errmsg == '' and 'qa!' or 'cquit 1') end)"]),
         "nvim-start",
         "A fresh headless Neovim loaded the config. Existing buffers are untouched",
         "Neovim startup failed. Check startup errors in a fresh Neovim instance",
@@ -160,6 +162,28 @@ fn ghostty(pid: Option<u32>, report: &mut Report) -> Result<()> {
     // SAFETY: a successful pidfd_open returns a new owned descriptor.
     let fd = unsafe { OwnedFd::from_raw_fd(raw as i32) };
     ensure!(eligible(pid), "Ghostty process changed");
+    // Refuse to validate a different config from the one being reloaded.
+    use std::os::unix::ffi::OsStrExt;
+    let args = fs::read(format!("/proc/{pid}/cmdline"))?;
+    ensure!(
+        !args
+            .split(|b| *b == 0)
+            .take_while(|arg| *arg != b"-e")
+            .any(|arg| arg.starts_with(b"--config-file")
+                || arg.starts_with(b"--config-default-files")),
+        "Cannot validate Ghostty with custom config flags"
+    );
+    let vars = fs::read(format!("/proc/{pid}/environ"))?;
+    for key in ["HOME", "XDG_CONFIG_HOME"] {
+        let prefix = format!("{key}=");
+        let remote = vars
+            .split(|b| *b == 0)
+            .find_map(|entry| entry.strip_prefix(prefix.as_bytes()));
+        ensure!(
+            remote == env::var_os(key).as_deref().map(OsStrExt::as_bytes),
+            "Ghostty uses a different {key}. Run from its configuration environment"
+        );
+    }
     check(
         Command::new(&executable).arg("+validate-config"),
         "ghostty-validate",

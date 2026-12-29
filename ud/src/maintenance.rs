@@ -2,7 +2,10 @@ use std::env;
 use std::io::{BufRead, BufReader, Write};
 use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
-use std::time::Instant;
+use std::sync::mpsc::{self, Sender};
+use std::time::{Duration, Instant};
+
+const JOURNAL_TIMEOUT: Duration = Duration::from_secs(2);
 
 use anyhow::Result;
 use serde_json::{Value, json};
@@ -12,6 +15,7 @@ use serde_json::{Value, json};
 struct Journal {
     child: Child,
     id: String,
+    events: Option<Sender<String>>,
 }
 
 impl Journal {
@@ -37,30 +41,57 @@ impl Journal {
             .stderr(Stdio::null())
             .spawn()
             .ok()?;
-        let mut id = String::new();
-        let mut reader = BufReader::new(child.stdout.take()?);
-        if reader.read_line(&mut id).is_err() || id.trim().is_empty() {
-            drop(child.stdin.take());
+        // Keep all pipe I/O off the command thread. A stalled writer must
+        // neither block startup nor prevent a cleanup from finishing.
+        let mut input = child.stdin.take()?;
+        let output = child.stdout.take()?;
+        let (ready, started) = mpsc::channel();
+        let (events, queue) = mpsc::channel::<String>();
+        std::thread::spawn(move || {
+            let mut id = String::new();
+            if BufReader::new(output).read_line(&mut id).is_err()
+                || ready.send(id.trim().to_owned()).is_err()
+            {
+                return;
+            }
+            for line in queue {
+                if writeln!(input, "{line}").is_err() {
+                    break;
+                }
+            }
+        });
+        let id = started.recv_timeout(JOURNAL_TIMEOUT).unwrap_or_default();
+        if id.is_empty() {
+            let _ = child.kill();
             let _ = child.wait();
             return None;
         }
         Some(Self {
             child,
-            id: id.trim().to_string(),
+            id,
+            events: Some(events),
         })
     }
 
-    fn send(&mut self, value: &Value) {
-        if let Some(input) = self.child.stdin.as_mut() {
-            let _ = writeln!(input, "{value}");
+    fn send(&self, value: &Value) {
+        if let Some(events) = &self.events {
+            let _ = events.send(value.to_string());
         }
     }
 }
 
 impl Drop for Journal {
     fn drop(&mut self) {
-        drop(self.child.stdin.take());
-        let _ = self.child.wait();
+        drop(self.events.take());
+        let deadline = Instant::now() + JOURNAL_TIMEOUT;
+        while matches!(self.child.try_wait(), Ok(None)) {
+            if Instant::now() >= deadline {
+                let _ = self.child.kill();
+                let _ = self.child.wait();
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(5));
+        }
     }
 }
 
