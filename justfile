@@ -877,8 +877,7 @@ skills-sync *ARGS:
   # The links point at the skill directories tracked in the repositories.
   @bun run skillsSync.ts {{ARGS}}
 
-# Show or import (--run) new versions of the skills that Omarchy and
-# Superwhisper ship.
+# Show or import (--run) new versions of the Omarchy and Superwhisper skills.
 skills-import *ARGS:
   @bun run skillsImport.ts {{ARGS}}
 
