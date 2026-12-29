@@ -227,7 +227,7 @@ pub fn run_health(command: HealthCommand) -> Result<i32> {
             }
             process::run_quiet(cmd)
         }
-        HealthCommand::Gpg { fix } => {
+        HealthCommand::Gpg { fix, .. } => {
             let doctor = dotfiles_path()?.join("bin/gpg-agent-doctor");
             let executable = fs::metadata(&doctor).is_ok_and(|metadata| {
                 use std::os::unix::fs::PermissionsExt;
