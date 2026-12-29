@@ -125,10 +125,6 @@ ud-install:
   chmod 600 "$ud_stamp_tmp"
   mv -f "$ud_stamp_tmp" "$ud_stamp"
 
-# Benchmark WSL clipboard copy, paste, backends, and round-trip latency.
-clipboard-bench *ARGS:
-  bun run linux/zsh/clipboard.bench.ts {{ARGS}}
-
 # Benchmark Zsh synchronous startup or first input-ready prompt with `--mode`.
 bench-zsh *ARGS:
   bun run linux/zsh/bench-zsh.ts {{ARGS}}
@@ -201,14 +197,6 @@ herdr-install-source:
 # Run the WSL clipboard bridge from the source workspace.
 clipboard *ARGS:
   cargo run --package wsl-clipboard -- {{ARGS}}
-
-# Benchmark the compiled bridge beside the explicitly named legacy commands.
-clipboard-rust-bench *ARGS:
-  #!/usr/bin/env bash
-  set -Eeuo pipefail
-  cargo build --package wsl-clipboard
-  WSL_CLIPBOARD_BIN="$PWD/target/debug/wsl-clipboard" \
-    bun run linux/zsh/clipboard.bench.ts {{ARGS}}
 
 # Apply shell, Cargo, agent CLI configs, and managed AI skills.
 sync:

@@ -7,41 +7,9 @@ use std::{
     time::{Duration, Instant},
 };
 
-const LEGACY_PBCOPY: &str =
-    concat!(env!("CARGO_MANIFEST_DIR"), "/../bin/legacy-pbcopy");
-const LEGACY_PBPASTE: &str =
-    concat!(env!("CARGO_MANIFEST_DIR"), "/../bin/legacy-pbpaste");
 static CLIPBOARD_TEST_LOCK: Mutex<()> = Mutex::new(());
-struct ClipboardCli {
-    name: &'static str,
-    copy_executable: &'static str,
-    copy_args: &'static [&'static str],
-    paste_executable: &'static str,
-    paste_args: &'static [&'static str],
-}
-
 fn binary() -> &'static str {
     env!("CARGO_BIN_EXE_wsl-clipboard")
-}
-
-fn legacy_clipboard() -> ClipboardCli {
-    ClipboardCli {
-        name: "legacy one-shot clipboard",
-        copy_executable: LEGACY_PBCOPY,
-        copy_args: &[],
-        paste_executable: LEGACY_PBPASTE,
-        paste_args: &[],
-    }
-}
-
-fn rust_clipboard() -> ClipboardCli {
-    ClipboardCli {
-        name: "wsl-clipboard",
-        copy_executable: binary(),
-        copy_args: &["copy"],
-        paste_executable: binary(),
-        paste_args: &["paste"],
-    }
 }
 
 fn command_available(executable: &str) -> bool {
@@ -74,27 +42,25 @@ fn run_command(executable: &str, args: &[&str], input: Option<&[u8]>) -> Output 
     child.wait_with_output().unwrap()
 }
 
-fn copy(cli: &ClipboardCli, input: &[u8]) {
-    let output = run_command(cli.copy_executable, cli.copy_args, Some(input));
+fn copy(input: &[u8]) {
+    let output = run_command(binary(), &["copy"], Some(input));
     assert!(
         output.status.success(),
-        "{} copy failed: {}",
-        cli.name,
+        "copy failed: {}",
         String::from_utf8_lossy(&output.stderr),
     );
-    assert!(output.stdout.is_empty(), "{} copy wrote stdout", cli.name);
-    assert!(output.stderr.is_empty(), "{} copy wrote stderr", cli.name);
+    assert!(output.stdout.is_empty(), "copy wrote stdout");
+    assert!(output.stderr.is_empty(), "copy wrote stderr");
 }
 
-fn paste(cli: &ClipboardCli) -> Vec<u8> {
-    let output = run_command(cli.paste_executable, cli.paste_args, None);
+fn paste() -> Vec<u8> {
+    let output = run_command(binary(), &["paste"], None);
     assert!(
         output.status.success(),
-        "{} paste failed: {}",
-        cli.name,
+        "paste failed: {}",
         String::from_utf8_lossy(&output.stderr),
     );
-    assert!(output.stderr.is_empty(), "{} paste wrote stderr", cli.name);
+    assert!(output.stderr.is_empty(), "paste wrote stderr");
     output.stdout
 }
 
@@ -168,35 +134,10 @@ fn require_clipboard_prerequisites() -> bool {
     true
 }
 
-fn assert_clipboard_case(input: &str) {
-    let expected = input.as_bytes();
-    let legacy = legacy_clipboard();
-    let rust = rust_clipboard();
-
-    copy(&legacy, expected);
-    let legacy_output = paste(&legacy);
-    assert_eq!(
-        legacy_output, expected,
-        "legacy output differed from expectation"
-    );
-
-    copy(&rust, expected);
-    let rust_output = paste(&rust);
-    assert_eq!(
-        rust_output, expected,
-        "Rust output differed from expectation"
-    );
-
-    assert_eq!(
-        rust_output, legacy_output,
-        "Rust output differed from legacy"
-    );
-}
-
 /// The Windows clipboard is global to the interactive desktop. The shared
 /// lock prevents this scenario from racing the recovery integration test.
 #[test]
-fn preserves_legacy_cases_and_unicode() {
+fn preserves_text_and_unicode() {
     if !require_clipboard_prerequisites() {
         return;
     }
@@ -217,16 +158,16 @@ fn preserves_legacy_cases_and_unicode() {
 
     stop_daemon();
     for input in cases {
-        assert_clipboard_case(input);
+        copy(input.as_bytes());
+        assert_eq!(paste(), input.as_bytes());
     }
 
     let expected = "line one\n日本語\n\n";
-    let rust = rust_clipboard();
-    copy(&rust, expected.as_bytes());
-    assert_eq!(paste(&rust), expected.as_bytes());
+    copy(expected.as_bytes());
+    assert_eq!(paste(), expected.as_bytes());
 
     stop_daemon();
-    assert_eq!(paste(&rust), expected.as_bytes());
+    assert_eq!(paste(), expected.as_bytes());
     stop_daemon();
 }
 
@@ -238,16 +179,15 @@ fn recovers_after_the_powershell_backend_exits() {
     let _clipboard_lock = CLIPBOARD_TEST_LOCK.lock().unwrap();
     stop_daemon();
 
-    let rust = rust_clipboard();
-    copy(&rust, b"recovery test before\n");
+    copy(b"recovery test before\n");
     let original_status = verbose_status();
     let original_pid = status_field(&original_status, "powershell_pid");
     terminate_process(&original_pid);
     wait_for_backend_exit();
 
     let recovered = "recovered after backend exit 日本語\n";
-    copy(&rust, recovered.as_bytes());
-    assert_eq!(paste(&rust), recovered.as_bytes());
+    copy(recovered.as_bytes());
+    assert_eq!(paste(), recovered.as_bytes());
     let recovered_status = verbose_status();
     assert_ne!(
         status_field(&recovered_status, "powershell_pid"),
