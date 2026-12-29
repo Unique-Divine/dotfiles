@@ -55,7 +55,7 @@ ud *ARGS:
 ud-build:
   cargo build --release --package ud
 
-# Install the Rust ud CLI at ~/.local/bin/ud and record its source fingerprint.
+# Install the Rust ud CLI at ~/.local/bin/ud unless its source is unchanged.
 ud-install:
   #!/usr/bin/env bash
   set -Eeuo pipefail
@@ -81,6 +81,24 @@ ud-install:
     fi
   fi
 
+  ud_data_dir="${XDG_DATA_HOME:-$HOME/.local/share}"
+  zsh_completion="$ud_data_dir/zsh/site-functions/_ud"
+  bash_completion="$ud_data_dir/bash-completion/completions/ud"
+  ud_state_dir="${XDG_STATE_HOME:-$HOME/.local/state}/ud"
+  ud_stamp="$ud_state_dir/install.sha256"
+  # Checksums of the installed files, to notice if something replaced them.
+  ud_installed="$ud_state_dir/installed-files.sha256"
+  # Hash before building, so an edit made during the build triggers another one.
+  ud_source_hash="$(bash ud/source-hash.sh)"
+  if [[ "$(cat "$ud_stamp" 2>/dev/null)" == "$ud_source_hash" ]] &&
+    sha256sum "$ud_bin" "$zsh_completion" "$bash_completion" 2>/dev/null |
+      cmp -s - "$ud_installed"; then
+    echo "ud is up to date"
+    exit 0
+  fi
+
+  # A failed install must not leave the old hash beside a new binary.
+  rm -f -- "$ud_stamp"
   cargo install --path ud --bin ud --locked --root "$HOME/.local" --force
   bash ud/migrate-fs.sh --apply
   install_ud_completion() {
@@ -98,15 +116,14 @@ ud-install:
       return 1
     fi
   }
-  ud_data_dir="${XDG_DATA_HOME:-$HOME/.local/share}"
-  install_ud_completion zsh "$ud_data_dir/zsh/site-functions/_ud"
-  install_ud_completion bash "$ud_data_dir/bash-completion/completions/ud"
-  ud_state_dir="${XDG_STATE_HOME:-$HOME/.local/state}/ud"
+  install_ud_completion zsh "$zsh_completion"
+  install_ud_completion bash "$bash_completion"
   install -d -m 700 "$ud_state_dir"
+  sha256sum "$ud_bin" "$zsh_completion" "$bash_completion" > "$ud_installed"
   ud_stamp_tmp="$(mktemp "$ud_state_dir/.install.XXXXXX")"
-  bash ud/source-hash.sh > "$ud_stamp_tmp"
+  printf '%s\n' "$ud_source_hash" > "$ud_stamp_tmp"
   chmod 600 "$ud_stamp_tmp"
-  mv -f "$ud_stamp_tmp" "$ud_state_dir/install.sha256"
+  mv -f "$ud_stamp_tmp" "$ud_stamp"
 
 # Benchmark WSL clipboard copy, paste, backends, and round-trip latency.
 clipboard-bench *ARGS:
@@ -129,7 +146,7 @@ clipboard-install:
     ln -sfn wsl-clipboard "$HOME/.local/bin/$command_name"
   done
 
-# Install the gh-rev local review-ledger CLI at ~/.local/bin/gh-rev.
+# Install the gh-rev review-ledger CLI unless the installed build is current.
 gh-rev-install:
   #!/usr/bin/env bash
   set -Eeuo pipefail
@@ -139,8 +156,18 @@ gh-rev-install:
     echo "gh-rev source is unavailable at $gh_rev_dir; run just sync from a Boku checkout." >&2
     exit 1
   fi
+  gh_rev_bin="$HOME/.local/bin/gh-rev"
+  # gh-rev reports the commit it was built from. A dirty build has no commit
+  # that matches its source, so it always rebuilds.
+  built_commit="$("$gh_rev_bin" --version 2>/dev/null |
+    jq -r 'select(.dirty == false).commit' 2>/dev/null)" || built_commit=""
+  if [[ -n "$built_commit" ]] && git -C "$gh_rev_dir/.." diff --quiet \
+    "$built_commit" -- gh-rev Cargo.toml Cargo.lock 2>/dev/null; then
+    echo "gh-rev is up to date"
+    exit 0
+  fi
   cargo install --path "$gh_rev_dir" --locked --root "$HOME/.local"
-  "$HOME/.local/bin/gh-rev" --help >/dev/null
+  "$gh_rev_bin" --help >/dev/null
 
 # Install the watcher that marks active agent panes in tmux window labels.
 tmux-agent-watch-install:

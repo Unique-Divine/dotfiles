@@ -28,6 +28,9 @@ Install or refresh `~/.local/bin/ud`:
 just ud-install
 ```
 
+The recipe skips the build when the installed binary matches the current source
+fingerprint. To force a rebuild, delete `~/.local/bin/ud` and run it again.
+
 `just sync` also installs the current binary. `just health` checks that the
 installed binary matches the current source fingerprint and that the generated
 Zsh completion is present. `just sync` writes the completion function to
