@@ -7,6 +7,7 @@ mod lint;
 mod maintenance;
 mod plugin;
 mod process;
+mod reload;
 
 use std::env;
 use std::ffi::OsString;
@@ -74,6 +75,11 @@ fn run() -> Result<i32> {
             Some(command) => commands::run_docker(command),
             None => print_nested_help(clap_command, &["docker"]),
         },
+        Some(Command::Reload(args)) => {
+            maintenance::execute("ud-reload", args.json, |report| {
+                reload::run(&args.target, args.pid, report)
+            })
+        }
         Some(Command::Clean(args)) => {
             maintenance::execute("ud-clean", args.json, |report| {
                 clean::run(&args.target, &args.path, args.run, report)
@@ -167,6 +173,7 @@ fn normalize_legacy_help(args: &mut [OsString]) {
             | ["md"]
             | ["nibi"]
             | ["docker"]
+            | ["reload"]
             | ["clean"]
             | ["health"]
             | ["doctor"]
