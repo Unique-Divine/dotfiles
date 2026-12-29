@@ -29,6 +29,7 @@ fn failed_health_is_recorded_without_changing_its_exit() {
         .find(|e| e.file_name() != "index.jsonl")
         .unwrap();
     let contents = fs::read_to_string(file.path()).unwrap();
+    assert!(contents.contains("private SSH health unavailable"));
     let events: Vec<Value> = contents
         .lines()
         .map(|line| serde_json::from_str(line).unwrap())

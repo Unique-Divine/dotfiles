@@ -17,6 +17,8 @@ pub struct Cli {
 
 #[derive(Debug, Subcommand)]
 pub enum Command {
+    /// Preview cleanup or move matches to Trash.
+    Clean(CleanArgs),
     /// Publish and list public files.
     Fs(crate::fs::FsArgs),
     /// Run common Go workflows.
@@ -281,4 +283,18 @@ pub enum QuickCommand {
     Todos(CommandPreview),
     /// Force-quit and reopen Windows Wispr Flow from WSL.
     WisprReset,
+}
+
+#[derive(Debug, Args)]
+pub struct CleanArgs {
+    /// deps finds node_modules directories, zone finds :Zone.Identifier files.
+    #[arg(value_parser = ["deps", "zone"])]
+    pub target: String,
+    #[arg(default_value = ".")]
+    pub path: PathBuf,
+    /// Move matches to Trash.
+    #[arg(long)]
+    pub run: bool,
+    #[arg(long)]
+    pub json: bool,
 }
