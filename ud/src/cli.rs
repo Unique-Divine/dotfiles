@@ -17,6 +17,8 @@ pub struct Cli {
 
 #[derive(Debug, Subcommand)]
 pub enum Command {
+    /// Reload terminal settings or check Neovim in a fresh instance.
+    Reload(ReloadArgs),
     /// Preview cleanup or move matches to Trash.
     Clean(CleanArgs),
     /// Publish and list public files.
@@ -300,6 +302,17 @@ pub struct CleanArgs {
     /// Move matches to Trash.
     #[arg(long)]
     pub run: bool,
+    #[arg(long)]
+    pub json: bool,
+}
+
+#[derive(Debug, Args)]
+pub struct ReloadArgs {
+    #[arg(value_parser = ["ghostty", "tmux", "nvim"])]
+    pub target: String,
+    /// Select one Ghostty process when several are running.
+    #[arg(long)]
+    pub pid: Option<u32>,
     #[arg(long)]
     pub json: bool,
 }
