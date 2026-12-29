@@ -22,6 +22,13 @@ directories, `dirs -v` to list recent directories and `cd -1` to go back.
 The first local terminal can prompt for SSH keys when the agent is empty.
 Run `ssh_setup` to retry.
 
+Use `open` with files, folders or URLs. Text, code, JSON and Markdown open in
+nvim in the current pane. Images, PDFs, HTML, folders and URLs open in their
+desktop apps.
+
+On native Linux, `pbcopy` and `pbpaste` use `wl-copy` and `wl-paste` for text:
+`pbcopy < notes.txt` copies a file and `pbpaste > notes.txt` saves the clipboard.
+
 ## Ghostty
 
 Edit [`ghostty/config.ghostty`](ghostty/config.ghostty) to change Ghostty
@@ -31,9 +38,10 @@ saves any file or link it replaces beside the new link with a numbered suffix
 such as `.~1~`. The `just health` command checks the link on the same hosts.
 
 Ghostty clears its default shortcuts and earlier bindings. It handles font
-zoom and reset, plus Ctrl+Shift+C/V for Omarchy's Super+C/V. Ctrl+V reaches
-the application for image paste. Modified Enter keys use CSI-u so apps can
-distinguish them. Check the active bindings with `ghostty +list-keybinds`.
+zoom and reset, plus Ctrl+Shift+C/V for Omarchy's Super+C/V. Omarchy's emoji
+and clipboard menus paste with Shift+Insert. Ctrl+V reaches the application
+for image paste. Modified Enter keys use CSI-u so apps can distinguish them.
+Check the active bindings with `ghostty +list-keybinds`.
 
 ### Omarchy on Userbox
 
@@ -74,6 +82,14 @@ local Ghostty config when it has no command. Herdr uses Bash too. Run `ghostty +
 check the effective settings with `ghostty +show-config`, and apply them
 with `omarchy restart terminal`. Set the desktop default with
 `omarchy default terminal ghostty`.
+
+Omarchy stores default apps per machine, outside this repository. To open text
+and Markdown from Folio and other apps in nvim, run:
+
+```sh
+omarchy default editor nvim
+xdg-mime default omarchy-launch-editor.desktop text/markdown
+```
 
 `just sync` sets the Superwhisper shortcuts in
 [`sync-superwhisper.sh`](omarchy/sync-superwhisper.sh): Ctrl+Alt+Space starts
