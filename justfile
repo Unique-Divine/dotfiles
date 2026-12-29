@@ -150,7 +150,7 @@ tmux-agent-watch-install:
 herdr-install *ARGS:
   bun run herdr-release/install.ts {{ARGS}}
 
-# Install or repair Codex, Claude Code, Cursor, and Grok Herdr hooks.
+# Install or repair Codex, Claude Code, Cursor, AGY, and Grok Herdr hooks.
 herdr-integrations:
   bun run herdr-cfg/integrations.ts --run
   bun run grok/herdr.ts --run

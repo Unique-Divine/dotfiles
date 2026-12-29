@@ -52,6 +52,15 @@ export const harnesses: Harness[] = [
     config: "hooks.json",
     event: "sessionStart",
   },
+  {
+    name: "antigravity-cli",
+    commands: ["agy"],
+    homeVariable: "ANTIGRAVITY_CLI_CONFIG_DIR",
+    directory: ".gemini/config",
+    script: "hooks/herdr-agent-state.sh",
+    config: "hooks.json",
+    event: "PreInvocation",
+  },
 ]
 
 export type Environment = Record<string, string | undefined>
@@ -146,7 +155,10 @@ export function registered(
 ): boolean {
   if (config.disableAllHooks === true) return false
   if (harness.name === "cursor" && config.version !== 1) return false
-  const hooks = config.hooks as JsonObject | undefined
+  // AGY groups events under a hook name, and Herdr names its group "herdr".
+  const agy = harness.name === "antigravity-cli"
+  const hooks = (agy ? config.herdr : config.hooks) as JsonObject | undefined
+  if (agy && hooks?.enabled === false) return false
   const entries = hooks?.[harness.event]
   if (!Array.isArray(entries)) return false
   const expected = `bash ${quote(script)} session`
@@ -154,6 +166,7 @@ export function registered(
     if (!entry || typeof entry !== "object") return false
     const value = entry as JsonObject
     if (harness.name === "cursor") return value.command === expected
+    if (agy) return value.type === "command" && value.command === expected
     // Claude's matcher must include startup as well as resume events.
     if (harness.name === "claude" && value.matcher !== undefined) {
       if (typeof value.matcher !== "string") return false
@@ -351,7 +364,9 @@ if (import.meta.main) {
     if (args[0] === "--run") await installIntegrations()
     const problems = await checkIntegrations()
     if (problems.length) throw new Error(problems.join("\n"))
-    console.log("Herdr integrations: Codex, Claude Code, Cursor are current")
+    console.log(
+      "Herdr integrations: Codex, Claude Code, Cursor, and AGY are current",
+    )
   } catch (error) {
     console.error(String(error))
     process.exitCode = 1
