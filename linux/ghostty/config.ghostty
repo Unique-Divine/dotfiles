@@ -28,6 +28,9 @@ keybind = clear
 # Omarchy sends these chords for Super+C and Super+V in terminals.
 keybind = ctrl+shift+c=copy_to_clipboard
 keybind = ctrl+shift+v=paste_from_clipboard
+
+# The Omarchy emoji and clipboard menus paste with Shift+Insert.
+keybind = shift+insert=paste_from_clipboard
 keybind = ctrl+==increase_font_size:1
 keybind = ctrl++=increase_font_size:1
 keybind = ctrl+-=decrease_font_size:1

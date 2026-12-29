@@ -71,6 +71,7 @@ test("required executables never silently skip a harness", async () => {
     "codex",
     "claude",
     "cursor-agent or agent",
+    "agy",
   ])
   await expect(installIntegrations(env)).rejects.toThrow("Missing required CLI")
 })
@@ -109,6 +110,23 @@ test("registration rejects disabled hooks and restrictive matchers", () => {
   ).toBe(false)
   config.hooks.SessionStart[0]!.matcher = "^resume$"
   expect(registered(claude, config, "/test/hook.sh")).toBe(false)
+})
+
+test("AGY registration reads Herdr's named hook group", () => {
+  const agy = harnesses.find(({ name }) => name === "antigravity-cli")!
+  const script = "/test/hook.sh"
+  const handler = { type: "command", command: "bash '/test/hook.sh' session" }
+  const group = { PreInvocation: [handler] }
+  expect(registered(agy, { herdr: group }, script)).toBe(true)
+  for (const config of [
+    {},
+    { hooks: group },
+    { other: group },
+    { herdr: { ...group, enabled: false } },
+    { herdr: { PreInvocation: [{ hooks: [handler] }] } },
+  ]) {
+    expect(registered(agy, config, script)).toBe(false)
+  }
 })
 
 test("malformed JSON and TOML diagnostics never contain source values", async () => {

@@ -15,6 +15,7 @@ self-updates so the binary stays at the locked version.
 | `just gemini --dry-run` | List changed keys without their values |
 | `just gemini --run` | Apply the managed settings |
 | `just gemini --check` | Exit 1 if settings differ |
+| `just herdr-integrations` | Install the [Herdr session hook](../herdr-cfg/README.md#harness-integrations) |
 | `just health` | Check mise, CLI startup and configuration |
 | `just test-statusline` | Exercise the shared renderer and all clients |
 

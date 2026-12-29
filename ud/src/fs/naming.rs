@@ -152,7 +152,7 @@ fn destination_name(file: &Path, slug: &str) -> Result<(String, String)> {
 }
 
 /// Build `YY-MM/YYMMDD-name.ext` without consulting the host timezone.
-/// An explicit date wins, followed by a pbpaste-img name, then Bangkok today.
+/// An explicit date wins, then a `YYYYMMDD-HHMMSS` stem, then Bangkok today.
 pub(super) fn plan(
     file: &Path,
     slug: &str,

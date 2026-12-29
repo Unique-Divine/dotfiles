@@ -150,7 +150,7 @@ tmux-agent-watch-install:
 herdr-install *ARGS:
   bun run herdr-release/install.ts {{ARGS}}
 
-# Install or repair Codex, Claude Code, Cursor, and Grok Herdr hooks.
+# Install or repair Codex, Claude Code, Cursor, AGY, and Grok Herdr hooks.
 herdr-integrations:
   bun run herdr-cfg/integrations.ts --run
   bun run grok/herdr.ts --run
@@ -375,39 +375,16 @@ herdr-jiyuu-register:
     install_dir="$(cd -P -- "$install_dir" && pwd -P)"
     # A manifest can outlive an older release after mise prunes its executable.
     managed_installs="${install_dir%/*}/"
-    # Releases through 0.4.1 came from dotfiles.
-    dotfiles_installs="${install_dir%/*/*}/github-unique-divine-dotfiles/"
-    if jq -e --arg current "$current" --arg installs "$managed_installs" \
-      --arg old_installs "$dotfiles_installs" '
+    if jq -e --arg current "$current" --arg installs "$managed_installs" '
       length == 0 or (.[0]
         | [(.actions // [])[], (.panes // [])[] | .command[0]]
         | unique | length == 1 and (.[0] |
           . == $current or (type == "string" and
-            (startswith($installs) or startswith($old_installs)) and
-            (ltrimstr($installs) | ltrimstr($old_installs)
+            startswith($installs) and
+            (ltrimstr($installs)
               | test("^[0-9]+[.][0-9]+[.][0-9]+/herdr-jiyuu$")))))
     ' <<<"$existing" >/dev/null; then
       XDG_DATA_HOME="$plugin_data" "$herdr_jiyuu" plugin register
-      # herdr-jiyuu replaced herdr-tmux in 0.4.0. Remove only a copy that this
-      # recipe registered, after the running session loads the new bindings.
-      old=$("${HERDR_BIN_PATH:-herdr}" plugin list \
-        --plugin unique-divine.herdr-tmux --json |
-        jq -ce '.result.plugins | arrays')
-      if jq -e --arg root "${plugin_data%/}/herdr-tmux/plugin" \
-        --arg installs "$dotfiles_installs" '
-        length == 1 and (.[0]
-          | .plugin_root == $root and .source.kind == "local" and
-            .enabled == true and
-            ([(.actions // [])[], (.panes // [])[] | .command[0]]
-              | unique | length == 1 and (.[0] | type == "string" and
-                startswith($installs) and (ltrimstr($installs)
-                  | test("^[0-9]+[.][0-9]+[.][0-9]+/herdr-tmux$")))))
-      ' <<<"$old" >/dev/null; then
-        # Both commands need a running server. Without one, the next run retries.
-        if "${HERDR_BIN_PATH:-herdr}" server reload-config; then
-          "${HERDR_BIN_PATH:-herdr}" plugin unlink unique-divine.herdr-tmux
-        fi
-      fi
       exit 0
     fi
   fi

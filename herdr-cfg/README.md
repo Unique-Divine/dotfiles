@@ -63,11 +63,17 @@ Earlier output from an alternate screen cannot be recovered as host scrollback.
 ## Harness integrations
 
 `just sync` installs and repairs the Herdr hooks for Codex, Claude Code,
-and Cursor after applying their portable settings. All three CLIs are required;
-Cursor can be available as `cursor-agent` or `agent`. A missing CLI fails setup
-instead of silently skipping its integration. Install the missing CLI first.
+Cursor, and AGY after applying their portable settings. All four CLIs are
+required; Cursor can be available as `cursor-agent` or `agent`. A missing CLI
+fails setup instead of silently skipping its integration. Install the missing
+CLI first.
 
-Grok is separate. After those three hooks, `just herdr-integrations` runs
+For AGY, Herdr writes script `~/.gemini/config/hooks/herdr-agent-state.sh` and
+the `herdr` group in `~/.gemini/config/hooks.json`. Other hook groups stay as
+they are. AGY runs the hook before each model call, so a pane reports its
+conversation ID after the first prompt, not when AGY opens.
+
+Grok is separate. After those four hooks, `just herdr-integrations` runs
 `herdr integration install grok` when `herdr integration status` does not
 report `grok: current`. Herdr writes `hooks/herdr.json` and
 `hooks/herdr-agent-state.sh` under `$GROK_HOME` or `~/.grok-yolo` and leaves every
@@ -76,7 +82,8 @@ other hook file alone. Resume uses `grok --resume <id>`.
 Run `just herdr-integrations` to repair hooks without running the full sync.
 `just health` checks CLI availability, hook versions, script syntax, hook
 registration, and Codex's hook feature flag without changing configuration.
-The setup respects `CODEX_HOME`, `CLAUDE_CONFIG_DIR`, and `CURSOR_CONFIG_DIR`.
+The setup respects `CODEX_HOME`, `CLAUDE_CONFIG_DIR`, `CURSOR_CONFIG_DIR`, and
+Herdr's `ANTIGRAVITY_CLI_CONFIG_DIR`.
 It preserves unrelated hooks and settings. Neither command restarts agents.
 
 Codex hook enablement is managed globally and for an explicit disabled override
@@ -159,11 +166,10 @@ See the [prebuilt release instructions](https://github.com/Unique-Divine/jiyuu/b
 for installation without a dotfiles checkout.
 
 Recipe `herdr-jiyuu-register` creates a fresh registration or refreshes an
-enabled registration whose commands already use the mise release. If an older
-version of this recipe registered `herdr-tmux`, it also reloads the key bindings
-and removes that registration. Source, Cargo, manually installed, GitHub, and disabled registrations
-need an explicit switch. To move an enabled local registration to mise, install
-the pinned release first, then run these commands from a running Herdr session.
+enabled registration whose commands already use the mise release. Source, Cargo,
+manually installed, GitHub, and disabled registrations need an explicit switch.
+To move an enabled local registration to mise, install the pinned release first,
+then run these commands from a running Herdr session.
 
 ```bash
 herdr plugin unlink unique-divine.herdr-jiyuu
