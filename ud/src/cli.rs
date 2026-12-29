@@ -33,6 +33,8 @@ pub enum Command {
     Docker(Nested<DockerCommand>),
     /// Diagnose local workstation tools.
     Health(Nested<HealthCommand>),
+    /// Diagnose workstation issues and verify explicit repairs.
+    Doctor(Nested<HealthCommand>),
     /// Lint files and report findings as path:line.
     Lint(Nested<LintCommand>),
     /// Inspect executable ud plugins.
@@ -224,6 +226,9 @@ pub enum HealthCommand {
     },
     /// Diagnose gpg-agent and optionally restart it.
     Gpg {
+        /// Print a structured diagnosis.
+        #[arg(long)]
+        json: bool,
         /// Restart gpg-agent and refresh its terminal binding.
         #[arg(long)]
         fix: bool,
