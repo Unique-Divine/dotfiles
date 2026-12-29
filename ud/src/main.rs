@@ -1,3 +1,4 @@
+mod clean;
 mod cli;
 mod commands;
 mod fs;
@@ -72,6 +73,11 @@ fn run() -> Result<i32> {
             Some(command) => commands::run_docker(command),
             None => print_nested_help(clap_command, &["docker"]),
         },
+        Some(Command::Clean(args)) => {
+            maintenance::execute("ud-clean", args.json, |report| {
+                clean::run(&args.target, &args.path, args.run, report)
+            })
+        }
         Some(Command::Health(args)) => match args.command {
             Some(command) => maintenance::run("ud-health", |report| {
                 let code = commands::run_health(command)?;
@@ -153,6 +159,7 @@ fn normalize_legacy_help(args: &mut [OsString]) {
             | ["md"]
             | ["nibi"]
             | ["docker"]
+            | ["clean"]
             | ["health"]
             | ["plugin"]
             | ["quick"]

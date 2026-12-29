@@ -11,6 +11,7 @@ use serde_json::{Value, json};
 // journal must never change the outcome of a maintenance command.
 struct Journal {
     child: Child,
+    id: String,
 }
 
 impl Journal {
@@ -43,7 +44,10 @@ impl Journal {
             let _ = child.wait();
             return None;
         }
-        Some(Self { child })
+        Some(Self {
+            child,
+            id: id.trim().to_string(),
+        })
     }
 
     fn send(&mut self, value: &Value) {
@@ -63,6 +67,8 @@ impl Drop for Journal {
 pub struct Report {
     journal: Option<Journal>,
     previous: Instant,
+    steps: Vec<Value>,
+    warnings: Vec<Value>,
 }
 
 impl Report {
@@ -74,6 +80,15 @@ impl Report {
         if let Some(log) = &mut self.journal {
             log.send(&fields);
         }
+        self.steps.push(fields);
+    }
+
+    pub fn warn(&mut self, code: &str, msg: &str) {
+        let warning = json!({"event":"warn","code":code,"msg":msg});
+        if let Some(log) = &mut self.journal {
+            log.send(&warning);
+        }
+        self.warnings.push(warning);
     }
 }
 
@@ -84,15 +99,54 @@ pub fn run(
     let mut report = Report {
         journal: Journal::start(tool),
         previous: Instant::now(),
+        steps: vec![],
+        warnings: vec![],
     };
     let result = action(&mut report);
     let exit = result.as_ref().copied().unwrap_or(1);
     if let Some(log) = &mut report.journal {
         if exit != 0 {
             log.send(&json!({"event":"error","code":"maintenance-failed",
-                "msg":format!("{tool} exited with {exit}")}));
+                "msg":result.as_ref().err().map(|e|e.to_string()).unwrap_or_else(||format!("{tool} exited with {exit}"))}));
         }
         log.send(&json!({"event":"end","exit":exit}));
+    }
+    result
+}
+
+pub fn execute(
+    tool: &str,
+    json: bool,
+    action: impl FnOnce(&mut Report) -> Result<()>,
+) -> Result<i32> {
+    let result = run(tool, |report| {
+        let result = action(report);
+        if json {
+            println!(
+                "{}",
+                json!({
+                    "ok": result.is_ok(), "steps":report.steps, "warnings":report.warnings,
+                    "error":result.as_ref().err().map(|e|format!("{e:#}")),
+                    "run_id":report.journal.as_ref().map(|log|&log.id),
+                })
+            );
+        } else {
+            for step in &report.steps {
+                if let Some(msg) = step["msg"].as_str() {
+                    println!("{msg}");
+                }
+            }
+            for warning in &report.warnings {
+                eprintln!(
+                    "warning: {}",
+                    warning["msg"].as_str().unwrap_or_default()
+                );
+            }
+        }
+        result.map(|()| 0)
+    });
+    if json && result.is_err() {
+        return Ok(1);
     }
     result
 }
