@@ -33,3 +33,13 @@ fn unavailable_gpg_probe_returns_structured_error() {
     assert_eq!(result["ok"], false);
     assert!(result["error"].as_str().unwrap().contains("probe"));
 }
+
+#[test]
+fn legacy_gpg_does_not_change_semantics_with_output_format() {
+    let output = Command::new(env!("CARGO_BIN_EXE_ud"))
+        .env_clear()
+        .args(["health", "gpg", "--json"])
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(2));
+}

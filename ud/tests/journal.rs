@@ -48,3 +48,64 @@ fn failed_health_is_recorded_without_changing_its_exit() {
         assert!(!path.join("runs").exists());
     }
 }
+
+#[test]
+fn output_failures_do_not_interrupt_the_journal() {
+    use std::process::Stdio;
+    if Command::new("bun").arg("--version").output().is_err() {
+        return;
+    }
+    for (json, full) in
+        [(false, false), (true, false), (false, true), (true, true)]
+    {
+        let home = tempfile::tempdir().unwrap();
+        let sink = if full {
+            Stdio::from(
+                fs::OpenOptions::new()
+                    .write(true)
+                    .open("/dev/full")
+                    .unwrap(),
+            )
+        } else {
+            let (reader, writer) = std::io::pipe().unwrap();
+            drop(reader);
+            Stdio::from(writer)
+        };
+        let mut cmd = Command::new(env!("CARGO_BIN_EXE_ud"));
+        cmd.env_clear()
+            .env("PATH", std::env::var_os("PATH").unwrap())
+            .env("DOTFILES", concat!(env!("CARGO_MANIFEST_DIR"), "/.."))
+            .env("BOKU_HOME", home.path())
+            .stdout(sink)
+            .args(["clean", "deps"])
+            .arg(home.path());
+        if full {
+            cmd.stderr(
+                fs::OpenOptions::new()
+                    .write(true)
+                    .open("/dev/full")
+                    .unwrap(),
+            );
+        }
+        if json {
+            cmd.arg("--json");
+        }
+        assert_eq!(cmd.status().unwrap().code(), Some(i32::from(full)));
+        let day = fs::read_dir(home.path().join("runs"))
+            .unwrap()
+            .next()
+            .unwrap()
+            .unwrap()
+            .path();
+        let file = fs::read_dir(day)
+            .unwrap()
+            .flatten()
+            .find(|f| f.file_name() != "index.jsonl")
+            .unwrap();
+        let log = fs::read_to_string(file.path()).unwrap();
+        let end: Value =
+            serde_json::from_str(log.lines().last().unwrap()).unwrap();
+        assert_eq!(end["event"], "end");
+        assert_eq!(end["exit"], u8::from(full));
+    }
+}

@@ -3,6 +3,7 @@ mod cli;
 mod commands;
 mod doctor;
 mod fs;
+mod hypr;
 mod lint;
 mod maintenance;
 mod plugin;
@@ -11,6 +12,7 @@ mod reload;
 
 use std::env;
 use std::ffi::OsString;
+use std::io::Write;
 use std::process::exit;
 
 use anyhow::{Context, Result, anyhow};
@@ -22,7 +24,7 @@ fn main() {
     let code = match run() {
         Ok(code) => code,
         Err(error) => {
-            eprintln!("Error: {error:#}");
+            let _ = writeln!(std::io::stderr(), "Error: {error:#}");
             1
         }
     };
@@ -90,9 +92,6 @@ fn run() -> Result<i32> {
             None => print_nested_help(clap_command, &["doctor"]),
         },
         Some(Command::Health(args)) => match args.command {
-            Some(command @ cli::HealthCommand::Gpg { json: true, .. }) => {
-                doctor::run(command)
-            }
             Some(command) => maintenance::run("ud-health", |report| {
                 let code = commands::run_health(command)?;
                 report.step("diagnose", serde_json::json!({"exit":code}));

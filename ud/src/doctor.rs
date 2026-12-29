@@ -4,15 +4,24 @@ use std::process::{Command, Stdio};
 use anyhow::{Context, Result, ensure};
 use serde_json::json;
 
-use crate::{cli::HealthCommand, commands, maintenance};
+use crate::{
+    cli::{DoctorCommand, HealthCommand},
+    commands, maintenance,
+};
 
-pub fn run(command: HealthCommand) -> Result<i32> {
+pub fn run(command: DoctorCommand) -> Result<i32> {
     match command {
-        HealthCommand::Ssh { live, fix, .. } => {
+        DoctorCommand::Hyprland { fix, json } => {
+            maintenance::execute("ud-doctor", json, |report| {
+                crate::hypr::doctor(fix, report)
+            })
+        }
+        DoctorCommand::Ssh(args) => {
+            let (live, fix) = (args.live, args.fix);
             // The private helper verifies effective settings after installation
             // and owns the existing SSH JSON array contract.
             maintenance::run("ud-doctor", |report| {
-                let code = commands::run_health(command)?;
+                let code = commands::run_health(HealthCommand::Ssh(args))?;
                 report.step("ssh-check", json!({
                     "live":live,"fix":fix,"exit":code,
                     "msg":if code==0 {"SSH checks passed"} else {"Inspect SSH configuration findings"}
@@ -20,7 +29,7 @@ pub fn run(command: HealthCommand) -> Result<i32> {
                 Ok(code)
             })
         }
-        HealthCommand::Gpg { fix, json } => {
+        DoctorCommand::Gpg { fix, json } => {
             maintenance::execute("ud-doctor", json, |report| gpg(fix, report))
         }
     }
@@ -31,6 +40,8 @@ pub fn run(command: HealthCommand) -> Result<i32> {
 fn responsive() -> Result<bool> {
     let probe = Command::new("timeout")
         .args([
+            "-k",
+            "2",
             "5",
             "gpg-connect-agent",
             "--no-autostart",
@@ -49,25 +60,32 @@ fn responsive() -> Result<bool> {
 
 fn gpg(fix: bool, report: &mut maintenance::Report) -> Result<()> {
     let healthy = responsive()?;
-    report.step(
-        "gpg-probe",
-        json!({"responsive":healthy,"msg":if healthy {
-        "GPG agent answered the probe"
-    } else {"GPG agent did not answer"}}),
-    );
+    let msg = if healthy {
+        "GPG agent answered. For stuck pinentry or terminal issues, inspect ud health gpg"
+    } else {
+        "GPG agent did not answer"
+    };
+    report.step("gpg-probe", json!({"responsive":healthy, "msg":msg}));
     if healthy {
         return Ok(());
     }
     ensure!(fix, "Run ud doctor gpg --fix to restore the GPG agent");
-    // A custom GNUPGHOME uses its own agent. Never restart the user's
-    // default systemd unit while working inside a disposable home.
-    let isolated = env::var_os("GNUPGHOME").is_some_and(|v| !v.is_empty());
-    let status = if isolated {
-        Command::new("gpgconf")
+    // Respect GNUPGHOME and avoid restarting systemd when it is set.
+    let custom_home = env::var_os("GNUPGHOME").is_some_and(|v| !v.is_empty());
+    if !custom_home {
+        report.warn(
+            "agent-restart",
+            "Restarting the GPG service can clear cached passphrases",
+        );
+    }
+    let status = if custom_home {
+        Command::new("timeout")
+            .args(["-k", "2", "10", "gpgconf"])
             .args(["--launch", "gpg-agent"])
             .status()?
     } else {
-        Command::new("bash")
+        Command::new("timeout")
+            .args(["-k", "2", "20", "bash"])
             .arg(
                 std::path::PathBuf::from(
                     env::var_os("DOTFILES").context("DOTFILES is unset")?,
@@ -84,7 +102,12 @@ fn gpg(fix: bool, report: &mut maintenance::Report) -> Result<()> {
     );
     ensure!(status.success(), "GPG repair failed. Check ud health gpg");
     let restored = responsive()?;
-    report.step("gpg-verify",json!({"responsive":restored,"msg":if restored {"GPG agent responds after repair"} else {"GPG agent still unavailable"}}));
+    let msg = if restored {
+        "GPG agent responds after repair"
+    } else {
+        "GPG agent still unavailable"
+    };
+    report.step("gpg-verify", json!({"responsive":restored,"msg":msg}));
     ensure!(restored, "GPG agent still unavailable after repair");
     Ok(())
 }

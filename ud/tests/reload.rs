@@ -95,6 +95,8 @@ fn headless_nvim_applies_config_and_surfaces_startup_errors() {
     fs::write(&config, "vim.o.tabstop = 3; vim.fn.writefile({tostring(vim.o.tabstop)}, 'proof')").unwrap();
     check(&mut run, true);
     assert_eq!(fs::read_to_string(home.join("proof")).unwrap(), "3\n");
+    fs::write(&config, "vim.api.nvim_create_autocmd('VimEnter', {callback=function() error('late failure') end})").unwrap();
+    check(&mut run, false);
     fs::write(config, "error('private-config-detail')").unwrap();
     let report = check(&mut run, false);
     assert!(!report.to_string().contains("private-config-detail"));

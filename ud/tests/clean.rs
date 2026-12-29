@@ -53,6 +53,7 @@ fn deps_moves_only_top_level_matches_and_preserves_lockfiles() {
     fs::create_dir_all(&nested).unwrap();
     fs::write(nested.join("index.js"), b"abc").unwrap();
     fs::write(modules.join("package.json"), b"{}").unwrap();
+    fs::write(project.join("package.json"), b"{}").unwrap();
     fs::write(project.join("bun.lock"), b"lock").unwrap();
     fs::create_dir(project.join("node_modules_old")).unwrap();
     let other = home.join("other");
@@ -128,6 +129,7 @@ fn incomplete_scan_reports_failure_alongside_accessible_matches() {
     let private = project.join("unreadable");
     fs::create_dir_all(&private).unwrap();
     fs::create_dir(project.join("node_modules")).unwrap();
+    fs::write(project.join("package.json"), b"{}").unwrap();
     fs::set_permissions(&private, fs::Permissions::from_mode(0o000)).unwrap();
     if fs::read_dir(&private).is_err() {
         let apply = Path::new("/usr/bin/trash").exists();
@@ -152,10 +154,12 @@ fn volume_trash_stays_intact_across_repeated_scans() {
     ];
     for project in &projects {
         fs::create_dir_all(project.join("node_modules")).unwrap();
+        fs::write(project.join("package.json"), b"{}").unwrap();
         fs::write(project.join("item:Zone.Identifier"), b"stream").unwrap();
     }
     let regular = volume.join(".Trash-backup/node_modules");
     fs::create_dir_all(&regular).unwrap();
+    fs::write(volume.join(".Trash-backup/package.json"), b"{}").unwrap();
     let apply = Path::new("/usr/bin/trash").exists();
     for kind in ["deps", "zone"] {
         for project in &projects {
@@ -173,4 +177,30 @@ fn volume_trash_stays_intact_across_repeated_scans() {
         assert!(project.join("node_modules").is_dir());
         assert!(project.join("item:Zone.Identifier").is_file());
     }
+}
+
+#[test]
+fn deps_protects_installed_tools_and_unmarked_directories() {
+    let temp = tempdir().unwrap();
+    let home = temp.path();
+    let root = home.join("workspace");
+    for name in [
+        ".nvm/versions/node/22",
+        ".local/share/mise/installs/pkg",
+        ".bun/install/global",
+        ".cursor/extensions/plugin",
+        ".vscode-oss/extensions/tool",
+        ".local/share/pnpm/global/5",
+        ".config/yarn/global",
+        ".vscode/extensions/tool",
+        "orphan/node_modules/tool",
+    ] {
+        let package = root.join(name);
+        fs::create_dir_all(package.join("node_modules")).unwrap();
+        fs::write(package.join("package.json"), b"{}").unwrap();
+        clean(home, "deps", &package, true, false);
+    }
+    let result = clean(home, "deps", &root, true, true);
+    assert_eq!(summary(&result)["count"], 0);
+    assert!(root.join("orphan/node_modules/tool/node_modules").is_dir());
 }
