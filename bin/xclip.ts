@@ -1,12 +1,14 @@
 #!/usr/bin/env bun
 /**
- * xclip replacement that reads and writes the Windows clipboard on WSL.
+ * xclip replacement for Wayland (Omarchy) and WSL.
  *
- * The real xclip writes to the X11 clipboard, which never reaches Windows.
- * This program implements the xclip 0.13 command line on top of `pbcopy`
- * and `pbpaste` (the `wsl-clipboard` bridge) and does not need the real
- * xclip installed. Windows has one clipboard, so every selection (primary,
- * secondary, clipboard, buffer-cut) maps to it.
+ * The real xclip only reaches the X11 clipboard. Hyprland does not share that
+ * with Wayland apps, and WSL does not share it with Windows. This program
+ * implements the xclip 0.13 command line on the clipboard you paste from:
+ *
+ * - Wayland: `wl-copy` and `wl-paste`, with images and the primary selection.
+ * - WSL: `pbcopy` and `pbpaste` (the `wsl-clipboard` bridge). Text only, and
+ *   every selection maps to the one Windows clipboard.
  *
  * `bin/xclip` is a symlink to this file. See "xclip replacement" in
  * README.md for the supported options and known differences.
@@ -57,7 +59,7 @@ export const VALUE_OPTIONS: ReadonlySet<string> = new Set([
   "target",
 ])
 
-/** Targets the Windows clipboard bridge can carry as text. */
+/** Target names that mean plain text. */
 export const TEXT_TARGETS: ReadonlySet<string> = new Set([
   "UTF8_STRING",
   "STRING",
@@ -68,7 +70,7 @@ export const TEXT_TARGETS: ReadonlySet<string> = new Set([
   "text/plain;charset=UTF-8",
 ])
 
-/** Output of `xclip -o -t TARGETS`, matching xclip 0.13 for text. */
+/** Output of `xclip -o -t TARGETS` on WSL, matching xclip 0.13 for text. */
 export const TARGETS_LISTING = "TARGETS\nUTF8_STRING\n"
 
 /** An error that maps to an xclip exit code and stderr message. */
@@ -171,7 +173,7 @@ export const parseArgs = (argv: readonly string[]): XclipArgs => {
       case "verbose":
         args.verbose = true
         break
-      // noutf8, silent, and quiet change nothing for the Windows bridge.
+      // noutf8, silent, and quiet change nothing here.
     }
   }
 
@@ -184,27 +186,20 @@ export const stripLastNewline = (data: Uint8Array): Uint8Array =>
     ? data.subarray(0, data.length - 1)
     : data
 
-/** Fail unless the target, if any, can be carried as text. */
-export const requireTextTarget = (target: string | null): void => {
-  if (target !== null && !TEXT_TARGETS.has(target)) {
-    throw new XclipError(`target '${target}' is not supported (text only)`)
-  }
-}
-
 export const HELP_TEXT = `Usage: xclip [OPTION] [FILE]...
-Read or write the Windows clipboard (xclip 0.13 command line).
-Every selection maps to the Windows clipboard through pbcopy and pbpaste.
+Read or write the Wayland or Windows clipboard (xclip 0.13 command line).
 
-  -i, -in          read text into the clipboard from standard input or files
+  -i, -in          read into the clipboard from standard input or files
                    (default)
   -o, -out         print the clipboard to standard out
   -l, -loops       accepted and ignored
   -d, -display     accepted and ignored
   -h, -help        usage information
-      -selection   "primary", "secondary", "clipboard", or "buffer-cut";
-                   all map to the Windows clipboard
+      -selection   "primary" (default) or "clipboard"; "secondary" and
+                   "buffer-cut" use the clipboard. WSL has only one clipboard
       -noutf8      accepted and ignored
-  -t, -target      text targets only; -o -t TARGETS lists them
+  -t, -target      type to copy or paste, such as image/png (text only on
+                   WSL); -o -t TARGETS lists what is on the clipboard
   -r, -rmlastnl    remove the last newline character if present
   -f, -filter      also print the input to standard out
       -version     version information
@@ -214,7 +209,7 @@ Every selection maps to the Windows clipboard through pbcopy and pbpaste.
 `
 
 export const VERSION_TEXT =
-  "xclip version 0.13 (dotfiles Windows clipboard bridge via pbcopy/pbpaste)\n"
+  "xclip version 0.13 (dotfiles replacement for Wayland and WSL)\n"
 
 const errnoMessages: Record<string, string> = {
   ENOENT: "No such file or directory",
@@ -245,37 +240,101 @@ const requireCommand = (name: string): string => {
   return path
 }
 
-/** Write bytes to the Windows clipboard. */
-const copyToWindows = async (data: Uint8Array): Promise<void> => {
-  // pbcopy rejects empty input; clip.exe with no input clears the clipboard.
-  const command =
-    data.length > 0 ? requireCommand("pbcopy") : requireCommand("clip.exe")
-  const proc = Bun.spawn([command], {
-    stdin: data.length > 0 ? new Blob([new Uint8Array(data)]) : "ignore",
-    stdout: "ignore",
-    stderr: "inherit",
+/** Run a clipboard command with `input` on stdin and return its stdout. */
+const runCommand = async (
+  [name, ...args]: [string, ...string[]],
+  input?: Uint8Array,
+): Promise<Uint8Array> => {
+  const proc = Bun.spawn([requireCommand(name), ...args], {
+    stdin: input ? new Blob([new Uint8Array(input)]) : "ignore",
+    stdout: input ? "ignore" : "pipe",
+    // wl-copy stays running to serve the clipboard and would hold a pipe open.
+    stderr: name === "wl-copy" ? "ignore" : "inherit",
   })
-  const exitCode = await proc.exited
-  if (exitCode !== 0) {
-    throw new XclipError(`${command} exited with status ${exitCode}`)
-  }
-}
-
-/** Read the Windows clipboard as bytes. */
-const pasteFromWindows = async (): Promise<Uint8Array> => {
-  const proc = Bun.spawn([requireCommand("pbpaste")], {
-    stdin: "ignore",
-    stdout: "pipe",
-    stderr: "inherit",
-  })
-  const [data, exitCode] = await Promise.all([
-    new Response(proc.stdout).bytes(),
+  const [output, exitCode] = await Promise.all([
+    proc.stdout ? new Response(proc.stdout).bytes() : new Uint8Array(),
     proc.exited,
   ])
   if (exitCode !== 0) {
-    throw new XclipError(`pbpaste exited with status ${exitCode}`)
+    throw new XclipError(`${name} exited with status ${exitCode}`)
   }
-  return data
+  return output
+}
+
+interface Clipboard {
+  name: string
+  copy(data: Uint8Array, args: XclipArgs): Promise<unknown>
+  paste(args: XclipArgs): Promise<Uint8Array>
+  targets(args: XclipArgs): Promise<Uint8Array>
+}
+
+const isText = (target: string | null): boolean =>
+  target === null || TEXT_TARGETS.has(target)
+
+const waylandSelection = ({ selection }: XclipArgs): string[] =>
+  selection === "primary" ? ["--primary"] : []
+
+const wayland: Clipboard = {
+  name: "Wayland",
+  copy(data, args) {
+    // Empty input copies empty text, as in xclip. Omarchy restores the previous
+    // copy after `wl-copy --clear`, so that would not clear anything.
+    const type = isText(args.target) ? "text/plain" : args.target!
+    const selection = waylandSelection(args)
+    return runCommand(["wl-copy", ...selection, "--type", type], data)
+  },
+  async paste(args) {
+    const selection = waylandSelection(args)
+    let type = args.target!
+    if (isText(args.target)) {
+      // `--type text` also accepts HTML, which browsers offer with an image.
+      const offered = Buffer.from(await wayland.targets(args)).toString()
+      if (!/^(text\/plain|(UTF8_STRING|STRING|TEXT)$)/m.test(offered)) {
+        throw new XclipError("the clipboard has no plain text")
+      }
+      type = "text"
+    }
+    return runCommand(["wl-paste", ...selection, "--no-newline", "--type", type])
+  },
+  targets: (args) =>
+    runCommand(["wl-paste", ...waylandSelection(args), "--list-types"]),
+}
+
+const requireText = ({ target }: XclipArgs): void => {
+  if (!isText(target)) {
+    throw new XclipError(`target '${target}' is not supported (text only)`)
+  }
+}
+
+const windows: Clipboard = {
+  name: "Windows",
+  async copy(data, args) {
+    requireText(args)
+    // pbcopy rejects empty input; clip.exe with no input clears the clipboard.
+    await (data.length > 0 ? runCommand(["pbcopy"], data) : runCommand(["clip.exe"]))
+  },
+  async paste(args) {
+    requireText(args)
+    return runCommand(["pbpaste"])
+  },
+  targets: async () => Buffer.from(TARGETS_LISTING),
+}
+
+/** The same test as `is_wsl` in linux/bash/bashlib.sh. */
+const isWsl = (): boolean => {
+  if (process.env.WSL_DISTRO_NAME) return true
+  try {
+    return /microsoft/i.test(readFileSync("/proc/version", "utf8"))
+  } catch {
+    return false
+  }
+}
+
+/** Check WSL first, because WSLg also sets WAYLAND_DISPLAY. */
+const findClipboard = (): Clipboard => {
+  if (isWsl()) return windows
+  if (process.env.WAYLAND_DISPLAY) return wayland
+  throw new XclipError("no clipboard here (needs a Wayland session or WSL)")
 }
 
 /** Run xclip with the given arguments. Returns the exit code. */
@@ -292,30 +351,31 @@ export const run = async (argv: readonly string[]): Promise<number> => {
   }
 
   try {
+    const clipboard = findClipboard()
     if (args.verbose) {
       process.stderr.write(
-        `Using selection: ${args.selection} (Windows clipboard)\n`,
+        `Using selection: ${args.selection} (${clipboard.name} clipboard)\n`,
       )
     }
 
     if (args.mode === "out") {
       if (args.target === "TARGETS") {
-        await Bun.write(Bun.stdout, TARGETS_LISTING)
+        await Bun.write(Bun.stdout, await clipboard.targets(args))
         return 0
       }
-      requireTextTarget(args.target)
-      const data = await pasteFromWindows()
+      const data = await clipboard.paste(args)
       await Bun.write(Bun.stdout, args.rmlastnl ? stripLastNewline(data) : data)
       return 0
     }
 
-    requireTextTarget(args.target)
     const input = await readInput(args.files)
     const data = args.rmlastnl ? stripLastNewline(input) : input
-    await copyToWindows(data)
+    await clipboard.copy(data, args)
     if (args.filter) await Bun.write(Bun.stdout, data)
     return 0
   } catch (err) {
+    // The reader closed early, as in `xclip -o | head -c1`.
+    if ((err as NodeJS.ErrnoException).code === "EPIPE") return 1
     if (!(err instanceof XclipError)) throw err
     process.stderr.write(`xclip: ${err.message}\n`)
     return err.exitCode

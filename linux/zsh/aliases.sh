@@ -62,8 +62,9 @@ _dotfiles_optional_aliases() {
   _dotfiles_alias "$mode" start "cmd.exe /C start" cmd.exe
   _dotfiles_alias "$mode" ft focustime focustime
 
-  # tuicr only copies with xclip on X11. bin/xclip uses the Windows clipboard.
-  _dotfiles_alias "$mode" tuicr "XDG_SESSION_TYPE=x11 tuicr" tuicr
+  # On WSL, tuicr reaches the Windows clipboard only through bin/xclip, which
+  # it runs only on X11.
+  _dotfiles_alias "$mode" tuicr "XDG_SESSION_TYPE=x11 tuicr" tuicr wsl-clipboard
 }
 _dotfiles_optional_aliases
 
