@@ -50,6 +50,12 @@ just mise-install
 Check the backend first with `mise tool <name>`. Prefer `aqua:` backends,
 which verify checksums; avoid `asdf:` plugins, which run shell scripts.
 
+## xurl
+
+[xurl](https://github.com/xdevplatform/xurl) is X's official API command-line tool.
+Sign in from a private terminal. It keeps app keys and tokens in `~/.xurl/`, so
+never commit, print, or copy that directory.
+
 ## Herdr Jiyuu
 
 The GitHub backend installs the `herdr-jiyuu` executable from
