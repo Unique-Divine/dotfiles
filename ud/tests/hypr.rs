@@ -120,6 +120,18 @@ fn recover_navigation_in_nested_compositor() {
         .unwrap();
     assert!(remove.status.success());
     ud(home, &signature, &check, false);
+    let mismatch = isolated(home, env!("CARGO_BIN_EXE_ud"))
+        .env("HYPRLAND_INSTANCE_SIGNATURE", &signature)
+        .env("HOME", home.join("other"))
+        .args(fix)
+        .arg("--json")
+        .output()
+        .unwrap();
+    assert!(!mismatch.status.success());
+    assert!(
+        String::from_utf8_lossy(&mismatch.stdout).contains("different HOME")
+    );
+    ud(home, &signature, &check, false);
     let repaired = ud(home, &signature, &fix, true);
     assert!(
         repaired["steps"]

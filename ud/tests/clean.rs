@@ -189,6 +189,9 @@ fn deps_protects_installed_tools_and_unmarked_directories() {
         ".local/share/mise/installs/pkg",
         ".bun/install/global",
         ".cursor/extensions/plugin",
+        ".vscode-oss/extensions/tool",
+        ".local/share/pnpm/global/5",
+        ".config/yarn/global",
         ".vscode/extensions/tool",
         "orphan/node_modules/tool",
     ] {

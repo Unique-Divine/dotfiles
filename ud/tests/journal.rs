@@ -48,3 +48,44 @@ fn failed_health_is_recorded_without_changing_its_exit() {
         assert!(!path.join("runs").exists());
     }
 }
+
+#[test]
+fn closed_output_does_not_interrupt_the_journal() {
+    use std::process::Stdio;
+    if Command::new("bun").arg("--version").output().is_err() {
+        return;
+    }
+    for json in [false, true] {
+        let home = tempfile::tempdir().unwrap();
+        let (reader, writer) = std::io::pipe().unwrap();
+        drop(reader);
+        let mut cmd = Command::new(env!("CARGO_BIN_EXE_ud"));
+        cmd.env_clear()
+            .env("PATH", std::env::var_os("PATH").unwrap())
+            .env("DOTFILES", concat!(env!("CARGO_MANIFEST_DIR"), "/.."))
+            .env("BOKU_HOME", home.path())
+            .stdout(Stdio::from(writer))
+            .args(["clean", "deps"])
+            .arg(home.path());
+        if json {
+            cmd.arg("--json");
+        }
+        assert!(cmd.status().unwrap().success());
+        let day = fs::read_dir(home.path().join("runs"))
+            .unwrap()
+            .next()
+            .unwrap()
+            .unwrap()
+            .path();
+        let file = fs::read_dir(day)
+            .unwrap()
+            .flatten()
+            .find(|f| f.file_name() != "index.jsonl")
+            .unwrap();
+        let log = fs::read_to_string(file.path()).unwrap();
+        let end: Value =
+            serde_json::from_str(log.lines().last().unwrap()).unwrap();
+        assert_eq!(end["event"], "end");
+        assert_eq!(end["exit"], 0);
+    }
+}

@@ -163,7 +163,6 @@ fn ghostty(pid: Option<u32>, report: &mut Report) -> Result<()> {
     let fd = unsafe { OwnedFd::from_raw_fd(raw as i32) };
     ensure!(eligible(pid), "Ghostty process changed");
     // Refuse to validate a different config from the one being reloaded.
-    use std::os::unix::ffi::OsStrExt;
     let args = fs::read(format!("/proc/{pid}/cmdline"))?;
     ensure!(
         !args
@@ -173,17 +172,7 @@ fn ghostty(pid: Option<u32>, report: &mut Report) -> Result<()> {
                 || arg.starts_with(b"--config-default-files")),
         "Cannot validate Ghostty with custom config flags"
     );
-    let vars = fs::read(format!("/proc/{pid}/environ"))?;
-    for key in ["HOME", "XDG_CONFIG_HOME"] {
-        let prefix = format!("{key}=");
-        let remote = vars
-            .split(|b| *b == 0)
-            .find_map(|entry| entry.strip_prefix(prefix.as_bytes()));
-        ensure!(
-            remote == env::var_os(key).as_deref().map(OsStrExt::as_bytes),
-            "Ghostty uses a different {key}. Run from its configuration environment"
-        );
-    }
+    check_config_root(pid.into(), "Ghostty")?;
     check(
         Command::new(&executable).arg("+validate-config"),
         "ghostty-validate",
@@ -225,4 +214,23 @@ fn ghostty(pid: Option<u32>, report: &mut Report) -> Result<()> {
 #[cfg(not(target_os = "linux"))]
 fn ghostty(_: Option<u32>, _: &mut Report) -> Result<()> {
     bail!("Ghostty reload requires Linux")
+}
+
+// Compare only the roots used to locate config files. Never log the
+// process environment, which may include credentials.
+pub(crate) fn check_config_root(pid: u64, app: &str) -> Result<()> {
+    use std::fs;
+    use std::os::unix::ffi::OsStrExt;
+    let vars = fs::read(format!("/proc/{pid}/environ"))?;
+    for key in ["HOME", "XDG_CONFIG_HOME"] {
+        let prefix = format!("{key}=");
+        let remote = vars
+            .split(|b| *b == 0)
+            .find_map(|entry| entry.strip_prefix(prefix.as_bytes()));
+        ensure!(
+            remote == env::var_os(key).as_deref().map(OsStrExt::as_bytes),
+            "{app} uses a different {key}. Run from its configuration environment"
+        );
+    }
+    Ok(())
 }

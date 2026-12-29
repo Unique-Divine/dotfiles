@@ -57,6 +57,7 @@ fn validator() -> Result<Command> {
         .find(|instance| instance["instance"] == signature)
         .and_then(|instance| instance["pid"].as_u64())
         .context("Could not identify the active Hyprland session")?;
+    crate::reload::check_config_root(pid, "Hyprland")?;
     let args = fs::read_to_string(format!("/proc/{pid}/cmdline"))
         .context("Could not identify the active Hyprland configuration")?;
     let mut cmd = Command::new("Hyprland");

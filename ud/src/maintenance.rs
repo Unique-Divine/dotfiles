@@ -97,6 +97,7 @@ impl Drop for Journal {
 
 pub struct Report {
     journal: Option<Journal>,
+    stream: bool,
     previous: Instant,
     steps: Vec<Value>,
     warnings: Vec<Value>,
@@ -111,7 +112,13 @@ impl Report {
         if let Some(log) = &mut self.journal {
             log.send(&fields);
         }
-        self.steps.push(fields);
+        if self.stream {
+            if let Some(msg) = fields["msg"].as_str() {
+                let _ = writeln!(std::io::stdout(), "{msg}");
+            }
+        } else {
+            self.steps.push(fields);
+        }
     }
 
     pub fn warn(&mut self, code: &str, msg: &str) {
@@ -119,7 +126,11 @@ impl Report {
         if let Some(log) = &mut self.journal {
             log.send(&warning);
         }
-        self.warnings.push(warning);
+        if self.stream {
+            let _ = writeln!(std::io::stderr(), "warning: {msg}");
+        } else {
+            self.warnings.push(warning);
+        }
     }
 }
 
@@ -129,6 +140,7 @@ pub fn run(
 ) -> Result<i32> {
     let mut report = Report {
         journal: Journal::start(tool),
+        stream: false,
         previous: Instant::now(),
         steps: vec![],
         warnings: vec![],
@@ -151,9 +163,11 @@ pub fn execute(
     action: impl FnOnce(&mut Report) -> Result<()>,
 ) -> Result<i32> {
     let result = run(tool, |report| {
+        report.stream = !json;
         let result = action(report);
         if json {
-            println!(
+            let _ = writeln!(
+                std::io::stdout(),
                 "{}",
                 json!({
                     "ok": result.is_ok(), "steps":report.steps, "warnings":report.warnings,
@@ -161,18 +175,6 @@ pub fn execute(
                     "run_id":report.journal.as_ref().map(|log|&log.id),
                 })
             );
-        } else {
-            for step in &report.steps {
-                if let Some(msg) = step["msg"].as_str() {
-                    println!("{msg}");
-                }
-            }
-            for warning in &report.warnings {
-                eprintln!(
-                    "warning: {}",
-                    warning["msg"].as_str().unwrap_or_default()
-                );
-            }
         }
         result.map(|()| 0)
     });
