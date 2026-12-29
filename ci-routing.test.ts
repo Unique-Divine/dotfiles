@@ -109,7 +109,6 @@ const cases: [string, string[], string[]][] = [
     ["herdr_native", "herdr_test"],
   ],
   ["Rust shell helper", ["linux/bash/bashlib.sh", "linux/zsh/ud/shell.sh"], ["bun", "rust", "nvim"]],
-  ["legacy clipboard helper", ["bin/legacy-pbcopy"], ["bun", "rust"]],
   ["root orchestrator", [".github/workflows/ci.yml"],
     Object.keys(filters).filter((key) => key !== "routing")],
   ["editor", ["nvim/lua/core/bun-lsp.lua"], ["nvim"]],

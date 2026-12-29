@@ -27,7 +27,6 @@ rust:
   - '.cargo/**'
   - '{clipboard,ud}/**/*.{rs,toml,sh}'
   - '{clipboard,ud}/{tests,fixtures}/**'
-  - 'bin/legacy-pb{copy,paste}'
   - 'linux/bash/bashlib.sh'
   - 'linux/zsh/{quick.sh,ud/shell.sh}'
   - '.github/workflows/ci.yml'
