@@ -1,12 +1,18 @@
+mod clean;
 mod cli;
 mod commands;
+mod doctor;
 mod fs;
+mod hypr;
 mod lint;
+mod maintenance;
 mod plugin;
 mod process;
+mod reload;
 
 use std::env;
 use std::ffi::OsString;
+use std::io::Write;
 use std::process::exit;
 
 use anyhow::{Context, Result, anyhow};
@@ -18,7 +24,7 @@ fn main() {
     let code = match run() {
         Ok(code) => code,
         Err(error) => {
-            eprintln!("Error: {error:#}");
+            let _ = writeln!(std::io::stderr(), "Error: {error:#}");
             1
         }
     };
@@ -71,8 +77,26 @@ fn run() -> Result<i32> {
             Some(command) => commands::run_docker(command),
             None => print_nested_help(clap_command, &["docker"]),
         },
+        Some(Command::Reload(args)) => {
+            maintenance::execute("ud-reload", args.json, |report| {
+                reload::run(&args.target, args.pid, report)
+            })
+        }
+        Some(Command::Clean(args)) => {
+            maintenance::execute("ud-clean", args.json, |report| {
+                clean::run(&args.target, &args.path, args.run, report)
+            })
+        }
+        Some(Command::Doctor(args)) => match args.command {
+            Some(command) => doctor::run(command),
+            None => print_nested_help(clap_command, &["doctor"]),
+        },
         Some(Command::Health(args)) => match args.command {
-            Some(command) => commands::run_health(command),
+            Some(command) => maintenance::run("ud-health", |report| {
+                let code = commands::run_health(command)?;
+                report.step("diagnose", serde_json::json!({"exit":code}));
+                Ok(code)
+            }),
             None => print_nested_help(clap_command, &["health"]),
         },
         Some(Command::Lint(args)) => match args.command {
@@ -148,7 +172,11 @@ fn normalize_legacy_help(args: &mut [OsString]) {
             | ["md"]
             | ["nibi"]
             | ["docker"]
+            | ["reload"]
+            | ["clean"]
             | ["health"]
+            | ["doctor"]
+            | ["doctor", "gpg"]
             | ["plugin"]
             | ["quick"]
             | ["q"]

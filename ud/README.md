@@ -233,6 +233,68 @@ files.
 
 `just health` runs it on dotfiles.
 
+## Workstation maintenance
+
+```bash
+ud clean deps ~/code
+ud clean zone ~/Downloads --json
+ud reload ghostty
+ud reload tmux
+ud reload nvim
+ud reload hyprland
+ud doctor hyprland --fix
+ud doctor ssh --json
+ud doctor gpg
+```
+
+Cleanup starts at the given directory or the current one. Preview the list
+before repeating with `--run`. Each run scans again. Stop package installs
+first. The command uses trash-cli and never empties Trash. Bytes shown are
+logical file sizes. Disk space stays occupied until Trash is emptied.
+
+- `deps` selects outermost `node_modules` directories alongside a regular
+  `package.json`. It skips common tool installations. Scope the scan to your
+  projects because custom tool installations can look like projects.
+- `zone` selects regular files ending in `:Zone.Identifier`. Neither mode
+  follows symlinks or descends into other devices.
+
+Reload one application at a time. These commands run your saved config,
+including any plugin or shell code it loads.
+
+| Target | What success means |
+| --- | --- |
+| Ghostty | On Linux, the default config passed validation and a reload signal was sent. Choose `--pid PID` if several instances exist. Ghostty provides no acknowledgment. |
+| tmux | The selected server parsed and sourced `~/.tmux.conf`. Runtime errors may leave earlier commands applied. |
+| Neovim | A new headless instance started through VimEnter. Existing editors and unsaved buffers stay open. Deferred plugin work may run later. |
+| Hyprland | The compositor acknowledged a config-only reload and reported no config errors. |
+
+Doctor checks first. Repairs require `--fix`.
+
+- `ssh` uses the private Boku profile, including verification after install.
+  Use `--live` separately to test connections.
+- `gpg` asks the agent for its PID without autostart. If it fails, repair
+  attempts a launch with GNUPGHOME set or restarts the user service otherwise.
+  Restarting can clear cached passphrases. A responsive agent can still
+  have a stuck pinentry. Use `ud health gpg` for terminal diagnostics.
+- `hyprland` checks config errors and the registered Super+H focus binding.
+  Repair reloads the saved config and checks again. It never edits the file.
+  Hyprland exposes a Lua ID, so the check uses the binding description and
+  dispatcher and cannot verify the direction of motion.
+
+### Inspect a run
+
+Use `--json` for steps, warnings, errors and a run ID. SSH retains the private
+helper's JSON findings array. With Bun and `$DOTFILES/runlog/ud.ts` available,
+the commands and legacy health checks use the sync journal under
+`${BOKU_HOME:-$HOME/.boku}/runs`. Logs include arguments, paths, durations
+and outcomes. The shared writer redacts known sensitive patterns. Avoid
+putting secrets in paths. Use `BOKU_RUNLOG=0` to disable recording.
+
+```bash
+id=$(ud clean deps . --json | jq -er .run_id)
+ud boku runs show "$id" --tree
+```
+
 ## Local health checks
 
 ```bash

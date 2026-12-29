@@ -17,6 +17,10 @@ pub struct Cli {
 
 #[derive(Debug, Subcommand)]
 pub enum Command {
+    /// Reload terminal settings or check Neovim in a fresh instance.
+    Reload(ReloadArgs),
+    /// Preview cleanup or move matches to Trash.
+    Clean(CleanArgs),
     /// Publish and list public files.
     Fs(crate::fs::FsArgs),
     /// Run common Go workflows.
@@ -31,6 +35,8 @@ pub enum Command {
     Docker(Nested<DockerCommand>),
     /// Diagnose local workstation tools.
     Health(Nested<HealthCommand>),
+    /// Diagnose workstation issues and verify explicit repairs.
+    Doctor(Nested<DoctorCommand>),
     /// Lint files and report findings as path:line.
     Lint(Nested<LintCommand>),
     /// Inspect executable ud plugins.
@@ -209,22 +215,47 @@ pub enum DockerCommand {
 #[derive(Debug, Subcommand)]
 pub enum HealthCommand {
     /// Check workstation SSH aliases with the private Boku configuration.
-    Ssh {
-        /// Test fresh, noninteractive connections.
-        #[arg(long, conflicts_with = "fix")]
-        live: bool,
-        /// Restore managed configuration, preserving local changes.
-        #[arg(long)]
-        fix: bool,
-        /// Print findings as a JSON array.
-        #[arg(long)]
-        json: bool,
-    },
+    Ssh(SshArgs),
     /// Diagnose gpg-agent and optionally restart it.
     Gpg {
         /// Restart gpg-agent and refresh its terminal binding.
         #[arg(long)]
         fix: bool,
+    },
+}
+
+#[derive(Debug, Args)]
+pub struct SshArgs {
+    /// Test fresh, noninteractive connections.
+    #[arg(long, conflicts_with = "fix")]
+    pub live: bool,
+    /// Restore managed configuration, preserving local changes.
+    #[arg(long)]
+    pub fix: bool,
+    /// Print findings as a JSON array.
+    #[arg(long)]
+    pub json: bool,
+}
+
+#[derive(Debug, Subcommand)]
+pub enum DoctorCommand {
+    /// Check the managed Super+H binding and compositor errors.
+    Hyprland {
+        /// Reload the saved configuration if the binding is missing.
+        #[arg(long)]
+        fix: bool,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Check workstation SSH aliases with the private Boku configuration.
+    Ssh(SshArgs),
+    /// Probe gpg-agent without starting it.
+    Gpg {
+        /// Repair an unresponsive agent. A restart can clear cached passphrases.
+        #[arg(long)]
+        fix: bool,
+        #[arg(long)]
+        json: bool,
     },
 }
 
@@ -281,4 +312,29 @@ pub enum QuickCommand {
     Todos(CommandPreview),
     /// Force-quit and reopen Windows Wispr Flow from WSL.
     WisprReset,
+}
+
+#[derive(Debug, Args)]
+pub struct CleanArgs {
+    /// deps finds node_modules directories, zone finds :Zone.Identifier files.
+    #[arg(value_parser = ["deps", "zone"])]
+    pub target: String,
+    #[arg(default_value = ".")]
+    pub path: PathBuf,
+    /// Move matches to Trash.
+    #[arg(long)]
+    pub run: bool,
+    #[arg(long)]
+    pub json: bool,
+}
+
+#[derive(Debug, Args)]
+pub struct ReloadArgs {
+    #[arg(value_parser = ["ghostty", "tmux", "nvim", "hyprland"])]
+    pub target: String,
+    /// Select one Ghostty process when several are running.
+    #[arg(long)]
+    pub pid: Option<u32>,
+    #[arg(long)]
+    pub json: bool,
 }

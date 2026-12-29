@@ -200,7 +200,7 @@ pub fn run_completions(shell: CompletionShell) -> Result<i32> {
 
 pub fn run_health(command: HealthCommand) -> Result<i32> {
     match command {
-        HealthCommand::Ssh { live, fix, json } => {
+        HealthCommand::Ssh(crate::cli::SshArgs { live, fix, json }) => {
             let root = env::var_os("BOKU")
                 .filter(|path| !path.is_empty())
                 .map(PathBuf::from)
