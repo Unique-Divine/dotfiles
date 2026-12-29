@@ -1,16 +1,68 @@
 #!/usr/bin/env bash
-if (( $# != 0 )); then
-  echo "Usage: pbpaste > output" >&2
+# Print the clipboard's text, or the path of Omarchy's saved copy of an image.
+# Omarchy keeps recent copies and deletes old ones.
+state="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy"
+
+usage() {
+  echo "Usage: pbpaste              print copied text, or a copied image's path" >&2
+  echo "       pbpaste list [N]     list the N newest copied images (default 10)" >&2
   exit 2
+}
+
+list_images() {
+  local shown=0 captured path rows
+  rows=$(jq -r '.[] | select(.type == "image")
+    | "\(.capturedAt)\t\(.path)"' "$state/clipboard-history.json") || return
+  while (( shown < $1 )) && IFS=$'\t' read -r captured path; do
+    [[ -f $path ]] || continue
+    # Pipes get plain paths. A terminal also shows when each image was copied.
+    if [[ -t 1 ]]; then
+      printf '%s  %s\n' "$captured" "$path"
+    else
+      printf '%s\n' "$path"
+    fi
+    shown=$((shown + 1))
+  done <<<"$rows"
+}
+
+print_image_path() {
+  local type=$1 extension hash file
+  extension=${type#image/}
+  [[ $extension != jpeg ]] || extension=jpg
+  hash=$(set -o pipefail; wl-paste --type "$type" | sha256sum) || {
+    echo "pbpaste: Could not read the copied image" >&2
+    return 1
+  }
+  # Omarchy names saved images by hash. A new copy can take a moment to appear.
+  file="$state/clipboard-images/${hash%% *}.$extension"
+  for _ in {1..20}; do
+    if [[ -f $file ]]; then
+      printf '%s\n' "$file"
+      return
+    fi
+    sleep 0.1
+  done
+  echo "pbpaste: Omarchy has not saved the copied image" >&2
+  return 1
+}
+
+if [[ ${1:-} == list && $# -le 2 ]]; then
+  [[ ${2-10} =~ ^[1-9][0-9]{0,5}$ ]] || usage
+  list_images "${2-10}"
+  exit
 fi
+(( $# == 0 )) || usage
 
 # Browsers offer HTML beside a copied image, so check for plain text first.
 types=$(wl-paste --list-types 2>/dev/null)
-if ! grep -Eq '^(text/plain|UTF8_STRING$|STRING$|TEXT$)' <<<"$types" &&
-  grep -q '^image/' <<<"$types"; then
-  # Print a saved file's path. Leave the image on the clipboard.
-  script_file=$(readlink -f -- "${BASH_SOURCE[0]}")
-  exec "${script_file%/*}/pbpaste-img" --no-copy
+if ! grep -Eq '^(text/plain|UTF8_STRING$|STRING$|TEXT$)' <<<"$types"; then
+  # Match the order Omarchy uses to choose which format to save.
+  for type in image/{png,jpeg,webp,gif,bmp,tiff}; do
+    if grep -qx "$type" <<<"$types"; then
+      print_image_path "$type"
+      exit
+    fi
+  done
 fi
 
 exec wl-paste --type text --no-newline

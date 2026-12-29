@@ -110,8 +110,8 @@ ud fs ls --time 26-09
 Publishing uploads through `gcloud` and returns a public URL at
 `YY-MM/YYMMDD-name.ext`: `trade-modal.png` published on November 8, 2026
 becomes `26-11/261108-trade-modal.png`. Names can't contain folders; group
-files with tags instead. The date comes from `pbpaste-img` filenames or the
-Bangkok publication date; `--date` overrides it. An explicit extension
+files with tags instead. The date comes from `YYYYMMDD-HHMMSS` filenames or
+the Bangkok publication date; `--date` overrides it. An explicit extension
 overrides the source extension without converting the file. Flag `--md` emits
 an HTML image tag for supported raster images or a Markdown link for other
 files, including SVG. Successful output is copied to the clipboard when

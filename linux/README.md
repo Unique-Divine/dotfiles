@@ -29,9 +29,10 @@ desktop apps.
 On native Linux, `pbcopy` and `pbpaste` use `wl-copy` and `wl-paste` for text:
 `pbcopy < notes.txt` copies a file and `pbpaste > notes.txt` saves the clipboard.
 
-With an image copied, `pbpaste` saves it under `~/.local/pbpaste-img` and prints
-the path. The image stays on the clipboard. `pbpaste-img` also copies the path,
-so Super+V then pastes the path. Set `PBPASTE_IMG_DIR` to save elsewhere.
+With an image copied, `pbpaste` prints the path of the copy Omarchy saved and
+leaves the image on the clipboard. Run `pbpaste list` for the 10 newest copied
+images or `pbpaste list 30` for more. Omarchy keeps the last 500 copied items,
+so use `cp "$(pbpaste)" ~/Pictures/` to keep an image.
 
 ## Ghostty
 
