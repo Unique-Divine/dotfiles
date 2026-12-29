@@ -3,9 +3,9 @@
  * Copy the agent skills that installed apps ship (Omarchy, Superwhisper) into
  * Boku, so every machine has them and they can be edited.
  *
- * `priv-skills/<skill>` is the copy agents read. `shipped-skills/<app>/<skill>`
- * is the last version the app shipped. A new version is merged against it, so
- * local edits survive app updates.
+ * `priv-skills/<skill>` is the copy agents read. The dotfiles
+ * epic keeps the last version each app shipped. A new version is merged against
+ * it, so local edits survive app updates.
  *
  *   bun run skillsImport.ts          # show what changed since the last import
  *   bun run skillsImport.ts --run    # import it
@@ -19,6 +19,8 @@ import {
   writeFile,
 } from "node:fs/promises"
 import { dirname, join, resolve } from "node:path"
+
+const ORIGINALS_DIR = "epics/dotfiles/37-omarchy-skills/originals"
 
 export const SHIPPED_SKILLS = [
   { app: "omarchy", dir: "/usr/share/omarchy/default/agents/skills" },
@@ -86,7 +88,7 @@ export const importShippedSkills = async (
     // Machines without the app keep the copies another machine imported.
     const shippedFiles = await listFiles(shippedDir)
     if (shippedFiles.length === 0) continue
-    const baseDir = join(bokuDir, "shipped-skills", app)
+    const baseDir = join(bokuDir, ORIGINALS_DIR, app)
 
     const paths = new Set([...shippedFiles, ...(await listFiles(baseDir))])
     for (const path of [...paths].sort()) {

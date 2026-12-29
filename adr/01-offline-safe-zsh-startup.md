@@ -115,9 +115,9 @@ comparable with the table above.
 
 Sources:
 
-- [Zsh startup epic](https://github.com/Unique-Divine/boku/blob/ud/userbox/epics/26-08-16-dotfiles/01-zsh-startup.md)
-- [Zsh cleanup epic](https://github.com/Unique-Divine/boku/blob/ud/userbox/epics/26-08-16-dotfiles/02-zsh-configuration-cleanup.md)
-- [Bash migration epic](https://github.com/Unique-Divine/boku/blob/ud/userbox/epics/26-08-16-dotfiles/26-bash-migration.md)
+- [Zsh startup epic](https://github.com/Unique-Divine/boku/blob/ud/userbox/epics/dotfiles/01-zsh-startup.md)
+- [Zsh cleanup epic](https://github.com/Unique-Divine/boku/blob/ud/userbox/epics/dotfiles/02-zsh-configuration-cleanup.md)
+- [Bash migration epic](https://github.com/Unique-Divine/boku/blob/ud/userbox/epics/dotfiles/26-bash-migration.md)
 - [Zsh startup files](https://zsh.sourceforge.io/Doc/Release/Files.html)
 
 ## Status
