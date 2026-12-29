@@ -166,11 +166,10 @@ See the [prebuilt release instructions](https://github.com/Unique-Divine/jiyuu/b
 for installation without a dotfiles checkout.
 
 Recipe `herdr-jiyuu-register` creates a fresh registration or refreshes an
-enabled registration whose commands already use the mise release. If an older
-version of this recipe registered `herdr-tmux`, it also reloads the key bindings
-and removes that registration. Source, Cargo, manually installed, GitHub, and disabled registrations
-need an explicit switch. To move an enabled local registration to mise, install
-the pinned release first, then run these commands from a running Herdr session.
+enabled registration whose commands already use the mise release. Source, Cargo,
+manually installed, GitHub, and disabled registrations need an explicit switch.
+To move an enabled local registration to mise, install the pinned release first,
+then run these commands from a running Herdr session.
 
 ```bash
 herdr plugin unlink unique-divine.herdr-jiyuu

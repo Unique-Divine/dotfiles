@@ -243,19 +243,6 @@ describe("repairHint and formatProblems", () => {
     expect(repairHint(generated, "linux", { XDG_DATA_HOME: "/data" })).toBe(
       "just mise-install && just herdr-jiyuu-register",
     )
-    const fromDotfiles =
-      "/data/mise/installs/github-unique-divine-dotfiles/0.4.1/herdr-jiyuu"
-    expect(
-      repairHint(
-        plugin(root, {
-          build: [],
-          actions: [{ id: "focus-agent", command: [fromDotfiles] }],
-          panes: [],
-        }),
-        "linux",
-        { XDG_DATA_HOME: "/data" },
-      ),
-    ).toBe("just mise-install && just herdr-jiyuu-register")
     expect(repairHint(generated, "linux", { XDG_DATA_HOME: "/other" })).toBe(
       `rebuild the plugin in ${root}`,
     )
