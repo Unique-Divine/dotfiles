@@ -80,7 +80,7 @@ const run = async (
 ): Promise<{ exitCode: number; stdout: string; stderr: string }> => {
   const proc = Bun.spawn(["bun", scriptPath, ...args], {
     cwd: import.meta.dir,
-    env: { ...process.env, DOTFILES_SYSTEM_ROOT: homeDir, HOME: homeDir, REPO: repoDir },
+    env: { ...process.env, DOTFILES_SYSTEM_ROOT: homeDir, HOME: homeDir, XDG_DATA_HOME: "", REPO: repoDir },
     stdout: "pipe",
     stderr: "pipe",
   })
@@ -135,18 +135,19 @@ describe("skills-sync", () => {
     await rm(root, { recursive: true, force: true })
   })
 
-  test("keeps installed Omarchy skills across repeated syncs", async () => {
-    await mkdir(join(homeDir, "etc"), { recursive: true })
-    await writeFile(join(homeDir, "etc/os-release"), "ID=omarchy\n")
-    const systemSkills = join(homeDir, "usr/share/omarchy/default/agents/skills")
-    await makeSkill(systemSkills, "omarchy")
+  test("uses Boku's copy of a skill that Omarchy linked itself", async () => {
+    const shipped = join(homeDir, "usr/share/omarchy/default/agents/skills")
+    await makeSkill(shipped, "omarchy")
+    await makeSkill(privateDir, "omarchy")
+    await mkdir(claudeDir, { recursive: true })
+    await symlink(join(shipped, "omarchy"), join(claudeDir, "omarchy"))
 
-    expect((await run(homeDir, repoDir, ["--run"])).exitCode).toBe(0)
-    await symlink(join(publicDir, "public-skill"), join(privateDir, "stale-skill"))
-    expect((await run(homeDir, repoDir, ["--run"])).exitCode).toBe(0)
-    expect(resolve(privateDir, await readlink(join(privateDir, "omarchy"))))
-      .toBe(join(systemSkills, "omarchy"))
-    await expect(lstat(join(privateDir, "stale-skill"))).rejects.toThrow()
+    const result = await run(homeDir, repoDir, ["--run"])
+    expect(result.exitCode).toBe(0)
+    expect(result.stdout).toContain("just skills-import")
+    expect(await readlink(join(claudeDir, "omarchy")))
+      .toBe(join(privateDir, "omarchy"))
+    expect((await lstat(join(privateDir, "omarchy"))).isDirectory()).toBe(true)
   })
 
   test("creates the union, exports a team skill, and links discovery", async () => {
@@ -500,7 +501,7 @@ describe("terminal colors", () => {
       const { NO_COLOR: _noColor, ...env } = process.env
       const proc = Bun.spawn(["bun", scriptPath, "--run"], {
         cwd: import.meta.dir,
-        env: { ...env, DOTFILES_SYSTEM_ROOT: homeDir, HOME: homeDir, REPO: repoDir, FORCE_COLOR: "1" },
+        env: { ...env, DOTFILES_SYSTEM_ROOT: homeDir, HOME: homeDir, XDG_DATA_HOME: "", REPO: repoDir, FORCE_COLOR: "1" },
         stdout: "pipe",
         stderr: "pipe",
       })

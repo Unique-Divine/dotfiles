@@ -434,6 +434,13 @@ tree in `$HOME/.claude/skills`, so that directory stays real and sync links
 each union skill into it as `$HOME/.claude/skills/<skill-name>`. Sync removes
 stale links into the union and leaves other entries alone.
 
+Omarchy and Superwhisper ship skills of their own. Boku keeps copies in
+`priv-skills`, so all machines have them and they can be edited. Sync says when
+an installed app has newer ones. `just skills-import` lists the changes, and
+`just skills-import --run` merges them into the copies and keeps local edits.
+`~/.local/share/boku/skill-originals` holds the version last imported on this
+machine, for that merge and for comparing; do not edit it.
+
 A private skill can set `metadata.gh-repo: Owner/repository` to export a copy
 into a private team checkout. Sync uses `$REPO/<repository>` by default, or
 the relative path in `metadata.repo-dir`, and writes the copy under

@@ -25,6 +25,11 @@ import {
 import { bash } from "@uniquedivine/bash"
 import { Command } from "commander"
 import matter from "gray-matter"
+import {
+  importShippedSkills,
+  SHIPPED_SKILLS,
+  skillOriginalsDir,
+} from "./skillsImport.ts"
 
 /**
  * Named ANSI foreground codes, the only colors this script prints.
@@ -770,6 +775,7 @@ const syncRuntimeEntryLinks = async (
   runtimeDir: string,
   cfg: SkillsConfig,
   expectedNames: Set<string>,
+  shippedDirs: readonly string[],
   apply: boolean,
 ): Promise<boolean> => {
   if (await pathExists(runtimeDir)) {
@@ -799,10 +805,13 @@ const syncRuntimeEntryLinks = async (
             `symlink in ${runtimeDir}`,
         )
       }
-      if (!(await resolvesTo(linkPath, target))) {
+      if (await resolvesTo(linkPath, target)) continue
+      // Omarchy links its own skills here. Boku's copy replaces them.
+      const current = resolve(runtimeDir, await readlink(linkPath))
+      if (!shippedDirs.some((dir) => isWithin(current, dir))) {
         throw new Error(`Runtime skill link has unexpected target: ${linkPath}`)
       }
-      continue
+      if (apply) await rm(linkPath)
     }
 
     if (apply) {
@@ -850,23 +859,21 @@ const runSkillsSync = async (options: SkillsSyncOptions): Promise<void> => {
 
   // Validate all required sources, exports, and collisions before changing state.
   const systemRoot = process.env.DOTFILES_SYSTEM_ROOT || "/"
-  const osRelease = await readFile(join(systemRoot, "etc/os-release"), "utf8").catch((error) => {
-    if (isMissing(error)) return ""
-    throw error
-  })
-  const sources = [...cfg.linkedSources]
-  if (/^ID=(?:omarchy|"omarchy")$/m.test(osRelease)) {
-    for (const relativeDir of [
-      "/usr/share/omarchy/default/agents/skills",
-      "/opt/superwhisper/assets/agent-skill",
-    ]) {
-      const skillsDir = join(systemRoot, relativeDir)
-      if (await pathExists(skillsDir)) {
-        sources.push({ label: relativeDir, skillsDir })
-      }
-    }
+  const shippedDirs = SHIPPED_SKILLS.map(({ dir }) => join(systemRoot, dir))
+  const pending = await importShippedSkills(
+    dirname(cfg.unionSkillsDir),
+    skillOriginalsDir(),
+    systemRoot,
+    false,
+  )
+  if (pending.length > 0) {
+    console.log(
+      `Installed apps ship ${pending.length} new or changed skill files. Run ` +
+        paint("just skills-import", "command", stdoutColor()) +
+        " to see them.",
+    )
   }
-  const targets = await linkedSkillTargets(sources)
+  const targets = await linkedSkillTargets(cfg.linkedSources)
   const exports = await resolveTeamSkillExports(await teamSkillExports(cfg))
   const repositories = new Map<string, ResolvedTeamSkillExport>()
   for (const skillExport of exports) {
@@ -918,6 +925,7 @@ const runSkillsSync = async (options: SkillsSyncOptions): Promise<void> => {
     cfg.claudeSkillsDir,
     cfg,
     names,
+    shippedDirs,
     apply,
   )
 
