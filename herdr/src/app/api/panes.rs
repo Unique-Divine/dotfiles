@@ -2847,7 +2847,10 @@ mod tests {
         runtime.test_process_pty_bytes(b"new output\r\n");
         let after = read(&mut app);
         assert!(after > before);
-        assert_eq!(after, app.lookup_runtime_sender(0, pane_id).unwrap().content_seq());
+        assert_eq!(
+            after,
+            app.lookup_runtime_sender(0, pane_id).unwrap().content_seq()
+        );
     }
 
     #[tokio::test]
