@@ -796,6 +796,7 @@ impl TerminalState {
                 }
             }
         }
+        self.mark_resume_opened(&agent_label);
         self.persisted_agent_session = None;
         self.hook_authority = Some(HookAuthority {
             source,
@@ -1304,7 +1305,7 @@ impl TerminalState {
             })
     }
 
-    fn current_session_identity_for_persistence(
+    pub(crate) fn current_session_identity_for_persistence(
         &self,
     ) -> Option<(
         String,
@@ -1477,9 +1478,7 @@ impl TerminalState {
             && self.detected_agent == known_agent
             && self.recent_agent_process_exit.is_none();
         if process_present {
-            if let Some(attempt) = self.resume_attempt.as_mut() {
-                attempt.phase = super::ResumePhase::Opened;
-            }
+            self.mark_resume_opened(&agent_label);
         }
         let full_lifecycle_source =
             crate::detect::full_lifecycle_hook_authority(&source, &agent_label);
@@ -2019,7 +2018,7 @@ impl TerminalState {
     }
 
     /// Hands the pending plan and the chat's identity to a resume attempt.
-    pub fn begin_resume_attempt(&mut self, now: Instant) {
+    pub fn begin_resume_attempt(&mut self, now: Instant, writes: u64) {
         let Some(plan) = self.pending_agent_resume_plan.take() else {
             return;
         };
@@ -2031,12 +2030,12 @@ impl TerminalState {
             launches: 0,
             phase: super::ResumePhase::Paused,
         };
-        attempt.launched(now);
+        attempt.launched(now, writes);
         self.resume_attempt = Some(attempt);
     }
 
     /// Puts back the identity that the failed agent's exit cleared.
-    pub fn relaunch_resume_attempt(&mut self, now: Instant, name_available: bool) {
+    pub fn relaunch_resume_attempt(&mut self, now: Instant, writes: u64, name_available: bool) {
         let Some(mut attempt) = self.resume_attempt.take() else {
             return;
         };
@@ -2052,8 +2051,17 @@ impl TerminalState {
         if let Some((name, kind)) = attempt.managed_agent.clone() {
             self.restore_managed_agent(name, kind);
         }
-        attempt.launched(now);
+        attempt.launched(now, writes);
         self.resume_attempt = Some(attempt);
+    }
+
+    /// An agent that reports has started, so a later exit is an ordinary one.
+    fn mark_resume_opened(&mut self, agent_label: &str) {
+        if let Some(attempt) = self.resume_attempt.as_mut() {
+            if attempt.plan.agent == agent_label {
+                attempt.phase = super::ResumePhase::Opened;
+            }
+        }
     }
 
     fn reconcile_resume_attempt(&mut self, agent: Agent, process_exited: bool, now: Instant) {
@@ -2064,13 +2072,12 @@ impl TerminalState {
         let keep = match attempt.phase {
             _ if process_exited => !same_agent || attempt.survives_agent_exit(now),
             super::ResumePhase::Launched { .. } | super::ResumePhase::Opened => same_agent,
-            // Someone started an agent by hand. If it is the same kind, keep
-            // the saved chat until the agent reports its own.
+            // Someone started an agent by hand. The same kind of agent may be
+            // a login command or another failed resume, so the chat stays
+            // saved here until the agent reports its own.
             super::ResumePhase::Waiting { .. } | super::ResumePhase::Paused => {
-                if same_agent && self.persisted_agent_session.is_none() {
-                    self.persisted_agent_session = attempt.session.take();
-                }
-                false
+                attempt.phase = super::ResumePhase::Paused;
+                same_agent
             }
         };
         if keep {
