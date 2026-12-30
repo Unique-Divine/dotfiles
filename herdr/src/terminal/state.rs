@@ -161,6 +161,7 @@ pub struct TerminalState {
     recent_agent_process_exit: Option<RecentAgentProcessExit>,
     agent_process_acquisition_pending: bool,
     pub pending_agent_resume_plan: Option<crate::agent_resume::AgentResumePlan>,
+    pub resume_attempt: Option<super::ResumeAttempt>,
     pub restore_error: Option<String>,
 }
 
@@ -201,6 +202,7 @@ impl TerminalState {
             recent_agent_process_exit: None,
             agent_process_acquisition_pending: false,
             pending_agent_resume_plan: None,
+            resume_attempt: None,
             restore_error: None,
         }
     }
@@ -426,6 +428,9 @@ impl TerminalState {
             };
         }
         self.detected_agent = agent;
+        if let Some(agent) = agent {
+            self.reconcile_resume_attempt(agent, process_exited, now);
+        }
         if process_exited || agent != Some(Agent::Codex) || fallback_state == AgentState::Blocked {
             self.codex_prompt_ready = false;
         }
@@ -1471,6 +1476,11 @@ impl TerminalState {
         let process_present = known_agent.is_some()
             && self.detected_agent == known_agent
             && self.recent_agent_process_exit.is_none();
+        if process_present {
+            if let Some(attempt) = self.resume_attempt.as_mut() {
+                attempt.phase = super::ResumePhase::Opened;
+            }
+        }
         let full_lifecycle_source =
             crate::detect::full_lifecycle_hook_authority(&source, &agent_label);
         let generation_gated = self
@@ -2008,6 +2018,66 @@ impl TerminalState {
         }
     }
 
+    /// Hands the pending plan and the chat's identity to a resume attempt.
+    pub fn begin_resume_attempt(&mut self, now: Instant) {
+        let Some(plan) = self.pending_agent_resume_plan.take() else {
+            return;
+        };
+        let mut attempt = super::ResumeAttempt {
+            plan,
+            session: self.persisted_agent_session.clone(),
+            reported_resume: self.reported_resume.clone(),
+            managed_agent: self.agent_name.clone().zip(self.managed_agent_kind()),
+            launches: 0,
+            phase: super::ResumePhase::Paused,
+        };
+        attempt.launched(now);
+        self.resume_attempt = Some(attempt);
+    }
+
+    /// Puts back the identity that the failed agent's exit cleared.
+    pub fn relaunch_resume_attempt(&mut self, now: Instant, name_available: bool) {
+        let Some(mut attempt) = self.resume_attempt.take() else {
+            return;
+        };
+        if let Some(session) = attempt.session.clone() {
+            self.set_persisted_agent_session(session);
+        }
+        if let Some(resume) = attempt.reported_resume.clone() {
+            self.restore_reported_resume(resume);
+        }
+        if !name_available {
+            attempt.managed_agent = None;
+        }
+        if let Some((name, kind)) = attempt.managed_agent.clone() {
+            self.restore_managed_agent(name, kind);
+        }
+        attempt.launched(now);
+        self.resume_attempt = Some(attempt);
+    }
+
+    fn reconcile_resume_attempt(&mut self, agent: Agent, process_exited: bool, now: Instant) {
+        let Some(mut attempt) = self.resume_attempt.take() else {
+            return;
+        };
+        let same_agent = crate::detect::parse_agent_label(&attempt.plan.agent) == Some(agent);
+        let keep = match attempt.phase {
+            _ if process_exited => !same_agent || attempt.survives_agent_exit(now),
+            super::ResumePhase::Launched { .. } | super::ResumePhase::Opened => same_agent,
+            // Someone started an agent by hand. If it is the same kind, keep
+            // the saved chat until the agent reports its own.
+            super::ResumePhase::Waiting { .. } | super::ResumePhase::Paused => {
+                if same_agent && self.persisted_agent_session.is_none() {
+                    self.persisted_agent_session = attempt.session.take();
+                }
+                false
+            }
+        };
+        if keep {
+            self.resume_attempt = Some(attempt);
+        }
+    }
+
     pub fn restore_reported_resume(&mut self, resume: crate::agent_resume::ReportedAgentResume) {
         self.set_reported_resume(Some(resume));
     }
@@ -2343,6 +2413,7 @@ impl TerminalState {
         self.recent_agent_process_exit = None;
         self.agent_process_acquisition_pending = false;
         self.pending_agent_resume_plan = None;
+        self.resume_attempt = None;
         self.clear_agent_name();
     }
 

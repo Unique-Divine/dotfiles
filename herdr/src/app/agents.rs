@@ -419,7 +419,7 @@ impl App {
         })
     }
 
-    fn agent_name_conflicts(
+    pub(super) fn agent_name_conflicts(
         &self,
         name: &str,
         except_terminal_id: &str,
@@ -433,7 +433,7 @@ impl App {
     }
 }
 
-fn available_shell_name(runtime: &crate::terminal::TerminalRuntime) -> Option<String> {
+pub(super) fn available_shell_name(runtime: &crate::terminal::TerminalRuntime) -> Option<String> {
     #[cfg(test)]
     if runtime.child_pid().is_none() {
         return Some("sh".into());

@@ -702,6 +702,7 @@ mod tests {
             cwd: None,
             foreground_cwd: None,
             restore_error: None,
+            agent_resume: None,
             label: None,
             agent: None,
             title: None,

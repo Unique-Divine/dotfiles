@@ -224,3 +224,141 @@ fn server_restores_while_git_metadata_is_blocked() {
         drop(herdr);
     }
 }
+
+/// Codex checks the account online before it opens a chat, and quits when the
+/// network is down. The stand-in quits until file `online` exists.
+#[test]
+fn agent_that_quits_during_restore_is_saved_and_resumed_again() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let nonce = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    let base = PathBuf::from(format!("/tmp/herdr-resume-{}-{nonce}", std::process::id()));
+    let bin = base.join("bin");
+    fs::create_dir_all(&bin).unwrap();
+    let base = fs::canonicalize(base).unwrap();
+    let config_home = base.join("config");
+    let runtime_dir = base.join("runtime");
+    let socket_path = runtime_dir.join("herdr.sock");
+    let data_dir = config_home.join(if cfg!(debug_assertions) {
+        "herdr-dev"
+    } else {
+        "herdr"
+    });
+    fs::create_dir_all(&data_dir).unwrap();
+    let launches = base.join("launches");
+    let online = base.join("online");
+    let codex = bin.join("codex");
+    fs::write(
+        &codex,
+        format!(
+            "#!/bin/sh\necho \"$*\" >> {}\nsleep 2\n[ -e {} ] || exit 1\nsleep 60\n",
+            launches.display(),
+            online.display()
+        ),
+    )
+    .unwrap();
+    fs::set_permissions(&codex, fs::Permissions::from_mode(0o755)).unwrap();
+    fs::write(
+        data_dir.join("session.json"),
+        serde_json::json!({
+            "version": 3, "active": 0, "selected": 0,
+            "workspaces": [{
+                "id": "w1", "identity_cwd": base,
+                "public_pane_numbers": {"7": 3}, "public_tab_numbers": [2],
+                "tabs": [{"layout": {"Pane": 7}, "panes": {"7": {
+                    "cwd": base,
+                    "agent_session": {"source": "herdr:codex", "agent": "codex",
+                                      "kind": "id", "value": "offline-chat"}}},
+                    "zoomed": false, "focused": 7, "root_pane": 7}]
+            }]
+        })
+        .to_string(),
+    )
+    .unwrap();
+    fs::write(
+        data_dir.join("config.toml"),
+        "onboarding = false\n[terminal]\ndefault_shell = \"/bin/sh\"\nshell_mode = \"non_login\"\n",
+    )
+    .unwrap();
+    support::register_runtime_dir(&runtime_dir);
+    let path = format!("{}:{}", bin.display(), std::env::var("PATH").unwrap());
+    let spawn = || {
+        let child = Command::new(env!("CARGO_BIN_EXE_herdr"))
+            .arg("server")
+            .env("XDG_CONFIG_HOME", &config_home)
+            .env("XDG_RUNTIME_DIR", &runtime_dir)
+            .env("HERDR_SOCKET_PATH", &socket_path)
+            .env("SHELL", "/bin/sh")
+            .env("PATH", &path)
+            .env_remove("HERDR_CLIENT_SOCKET_PATH")
+            .env_remove("HERDR_STARTUP_CWD")
+            .env_remove("HERDR_SESSION")
+            .env_remove("HERDR_ENV")
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .unwrap();
+        support::register_spawned_herdr_pid(Some(child.id()));
+        support::wait_for_socket(&socket_path, Duration::from_secs(5));
+        child
+    };
+    let resume_state = || {
+        let pane = restore_request_with_params(
+            &socket_path,
+            "pane.get",
+            serde_json::json!({"pane_id": "w1:p3"}),
+        );
+        pane["result"]["pane"]["agent_resume"]["state"]
+            .as_str()
+            .map(str::to_owned)
+    };
+    let wait_until = |what: &str, done: &dyn Fn() -> bool| {
+        let deadline = std::time::Instant::now() + Duration::from_secs(20);
+        while !done() {
+            assert!(std::time::Instant::now() < deadline, "timed out: {what}");
+            std::thread::sleep(Duration::from_millis(50));
+        }
+    };
+    let launch_count = || {
+        fs::read_to_string(&launches)
+            .unwrap_or_default()
+            .lines()
+            .count()
+    };
+
+    let mut herdr = RestoredServer {
+        child: spawn(),
+        base: base.clone(),
+    };
+    wait_until("the agent quits", &|| {
+        resume_state().as_deref() == Some("waiting")
+    });
+    // Restart while offline. The chat must still be known.
+    restore_request(&socket_path, "server.stop");
+    herdr.child.wait().unwrap();
+    support::unregister_spawned_herdr_pid(Some(herdr.child.id()));
+    let saved: serde_json::Value =
+        serde_json::from_slice(&fs::read(data_dir.join("session.json")).unwrap()).unwrap();
+    assert!(saved.to_string().contains("offline-chat"), "{saved}");
+
+    let before_restart = launch_count();
+    herdr.child = spawn();
+    wait_until("the agent quits again", &|| {
+        launch_count() > before_restart && resume_state().as_deref() == Some("waiting")
+    });
+    fs::write(&online, "").unwrap();
+    wait_until("the agent is resumed", &|| {
+        launch_count() > before_restart + 1 && resume_state().as_deref() == Some("starting")
+    });
+    // It must outlive the point where the offline stand-in quits.
+    std::thread::sleep(Duration::from_secs(3));
+    assert_eq!(resume_state().as_deref(), Some("starting"));
+    assert!(fs::read_to_string(&launches)
+        .unwrap()
+        .lines()
+        .all(|args| args == "--no-daemon resume offline-chat"));
+}

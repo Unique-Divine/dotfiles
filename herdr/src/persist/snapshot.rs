@@ -349,6 +349,25 @@ fn capture_tab(
                 )
             })
             .unwrap_or_default();
+        // A failed resume clears the live identity, but its chat must survive
+        // another restart.
+        let resume_attempt = terminal.and_then(|terminal| terminal.resume_attempt.as_ref());
+        let (agent_name, managed_agent_kind) =
+            match resume_attempt.and_then(|attempt| attempt.managed_agent.as_ref()) {
+                // Another chat may have taken the name while this one was waiting.
+                Some((name, kind))
+                    if agent_name.is_none()
+                        && !terminals
+                            .values()
+                            .any(|other| other.agent_name.as_ref() == Some(name)) =>
+                {
+                    (
+                        Some(name.clone()),
+                        Some(crate::detect::agent_label(*kind).to_string()),
+                    )
+                }
+                _ => (agent_name, managed_agent_kind),
+            };
         let launch_argv = terminal.and_then(|terminal| terminal.launch_argv.clone());
         let agent_session = terminal.and_then(|terminal| {
             if let Some(authority) = terminal.hook_authority.as_ref() {
@@ -364,6 +383,7 @@ fn capture_tab(
             terminal
                 .persisted_agent_session
                 .as_ref()
+                .or_else(|| resume_attempt?.session.as_ref())
                 .map(|session| PaneAgentSessionSnapshot {
                     source: session.source.clone(),
                     agent: session.agent.clone(),
@@ -373,6 +393,7 @@ fn capture_tab(
         });
         let agent_resume = terminal
             .and_then(|terminal| terminal.reported_resume())
+            .or_else(|| resume_attempt?.reported_resume.as_ref())
             .map(|resume| PaneAgentResumeSnapshot {
                 source: resume.source.clone(),
                 agent: resume.agent.clone(),
