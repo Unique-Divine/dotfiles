@@ -141,10 +141,7 @@ impl App {
         if terminal.effective_agent_label().is_none() {
             return Err(AgentRenameError::NotAgent);
         }
-        match normalized_name {
-            Some(name) => terminal.set_agent_name(name),
-            None => terminal.clear_agent_name(),
-        }
+        terminal.rename_agent(normalized_name);
         self.state.mark_session_dirty();
         self.schedule_session_save();
         self.emit_pane_updated(resolved.ws_idx, resolved.pane_id);

@@ -3721,6 +3721,7 @@ impl PaneRuntime {
         }
         let bytes = encode_composer()?;
         let content_seq = Arc::clone(&self.content_seq);
+        self.input_writes.fetch_add(1, Ordering::Relaxed);
         actor.write_guarded_input(bytes, write_seq, move |pty| {
             crate::platform::foreground_job(child_pid).as_ref() == Some(&foreground)
                 && content_seq.load(Ordering::Acquire) == revision
