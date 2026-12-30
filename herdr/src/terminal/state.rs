@@ -796,7 +796,7 @@ impl TerminalState {
                 }
             }
         }
-        self.mark_resume_opened(&agent_label);
+        self.resume_owner_reported(&agent_label);
         self.persisted_agent_session = None;
         self.hook_authority = Some(HookAuthority {
             source,
@@ -1235,6 +1235,7 @@ impl TerminalState {
         for (source, agent_label, session_ref, pending) in validated_replacement_sessions {
             self.forget_stale_full_lifecycle_hook_session(&source, &agent_label, &session_ref);
             self.reconcile_agent_name_owner(&agent_label, Some(&session_ref));
+            self.resume_owner_reported(&agent_label);
             self.persisted_agent_session = Some(crate::agent_resume::PersistedAgentSession {
                 source: source.clone(),
                 agent: agent_label,
@@ -1477,9 +1478,6 @@ impl TerminalState {
         let process_present = known_agent.is_some()
             && self.detected_agent == known_agent
             && self.recent_agent_process_exit.is_none();
-        if process_present {
-            self.mark_resume_opened(&agent_label);
-        }
         let full_lifecycle_source =
             crate::detect::full_lifecycle_hook_authority(&source, &agent_label);
         let generation_gated = self
@@ -1685,6 +1683,7 @@ impl TerminalState {
         if self.managed_agent_launch_session.as_ref() == Some(&persisted_session) {
             self.managed_agent_launch_session = None;
         }
+        self.resume_owner_reported(&persisted_session.agent);
         self.persisted_agent_session = Some(persisted_session);
         let current_session = self.current_session_identity_for_persistence();
         if previous_session.is_some() && previous_session != current_session {
@@ -1979,6 +1978,7 @@ impl TerminalState {
                 .or_insert(seq);
             *last = (*last).max(seq);
         }
+        self.resume_owner_reported(agent_label);
         let resume = crate::agent_resume::ReportedAgentResume {
             source: source.to_string(),
             agent: agent_label.to_string(),
@@ -2027,6 +2027,8 @@ impl TerminalState {
             session: self.persisted_agent_session.clone(),
             reported_resume: self.reported_resume.clone(),
             managed_agent: self.agent_name.clone().zip(self.managed_agent_kind()),
+            cwd: self.cwd.clone(),
+            writes,
             launches: 0,
             phase: super::ResumePhase::Paused,
         };
@@ -2055,12 +2057,25 @@ impl TerminalState {
         self.resume_attempt = Some(attempt);
     }
 
-    /// An agent that reports has started, so a later exit is an ordinary one.
-    fn mark_resume_opened(&mut self, agent_label: &str) {
-        if let Some(attempt) = self.resume_attempt.as_mut() {
-            if attempt.plan.agent == agent_label {
+    /// Applies an accepted report. The resumed agent has opened its chat, or
+    /// another agent now owns the pane.
+    fn resume_owner_reported(&mut self, agent_label: &str) {
+        match self.resume_attempt.as_mut() {
+            Some(attempt) if attempt.plan.agent == agent_label => {
                 attempt.phase = super::ResumePhase::Opened;
             }
+            _ => self.resume_attempt = None,
+        }
+    }
+
+    /// Handles a resumed agent that quit before detection saw it. Leaves the
+    /// terminal as a detected exit does.
+    pub fn resume_quit_unseen(&mut self, now: Instant) {
+        self.persisted_agent_session = None;
+        self.set_reported_resume(None);
+        self.clear_agent_name();
+        if let Some(attempt) = self.resume_attempt.as_mut() {
+            attempt.failed(now);
         }
     }
 

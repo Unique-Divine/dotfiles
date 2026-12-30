@@ -23,6 +23,11 @@ pub struct ResumeAttempt {
     pub session: Option<PersistedAgentSession>,
     pub reported_resume: Option<ReportedAgentResume>,
     pub managed_agent: Option<(String, Agent)>,
+    /// Where the agent runs. A chat or command can depend on its directory.
+    pub cwd: std::path::PathBuf,
+    /// The pane's write count just after the resume command. A later change
+    /// means that someone typed, and the shell may hold their unfinished line.
+    pub writes: u64,
     pub launches: u32,
     pub phase: ResumePhase,
 }
@@ -32,17 +37,11 @@ pub enum ResumePhase {
     Launched {
         at: Instant,
         unseen_checked: bool,
-        /// The pane's write count just after the resume command.
-        writes: u64,
     },
     /// The agent reported its chat.
     Opened,
     Waiting {
-        since: Instant,
         retry_at: Instant,
-        /// The pane's write count after the failure. A later change means that
-        /// someone used the shell.
-        writes: Option<u64>,
     },
     /// Someone used the shell, so Herdr no longer types into it.
     Paused,
@@ -54,15 +53,14 @@ impl ResumeAttempt {
         self.phase = ResumePhase::Launched {
             at: now,
             unseen_checked: false,
-            writes,
         };
+        self.writes = writes;
     }
 
     pub fn failed(&mut self, now: Instant) {
+        tracing::warn!(agent = %self.plan.agent, launches = self.launches, "resumed agent quit before its chat opened");
         self.phase = ResumePhase::Waiting {
-            since: now,
             retry_at: now + retry_delay(self.launches),
-            writes: None,
         };
     }
 
@@ -95,16 +93,10 @@ impl ResumeAttempt {
             ResumePhase::Launched {
                 at,
                 unseen_checked: false,
-                ..
             } => Some(at + UNSEEN_CHECK_AFTER),
             ResumePhase::Launched { at, .. } => Some(at + OPENED_AFTER),
             ResumePhase::Opened => Some(now),
-            ResumePhase::Waiting {
-                since,
-                writes: None,
-                ..
-            } => Some(since),
-            ResumePhase::Waiting { retry_at, .. } => Some(retry_at),
+            ResumePhase::Waiting { retry_at } => Some(retry_at),
             ResumePhase::Paused => None,
         }
     }
@@ -135,6 +127,8 @@ mod tests {
             session: None,
             reported_resume: None,
             managed_agent: None,
+            cwd: "/tmp".into(),
+            writes: 0,
             launches: 0,
             phase: ResumePhase::Paused,
         };
