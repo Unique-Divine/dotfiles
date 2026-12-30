@@ -2030,6 +2030,7 @@ impl TerminalState {
             cwd: self.cwd.clone(),
             writes,
             launches: 0,
+            superseded: false,
             phase: super::ResumePhase::Paused,
         };
         attempt.launched(now, writes);
@@ -2095,10 +2096,17 @@ impl TerminalState {
             })
     }
 
+    /// Whether this terminal's chat ID is only the one that `agent start` was
+    /// asked for. The agent has not opened the chat yet and may still quit.
+    pub(crate) fn chat_is_provisional(&self) -> bool {
+        self.managed_agent_launch_session.is_some() || self.unopened_resume().is_some()
+    }
+
     /// Applies an explicit rename, so that a later retry keeps the new name.
     pub fn rename_agent(&mut self, name: Option<String>) {
         if let Some(attempt) = self.resume_attempt.as_mut() {
-            let kind = crate::detect::parse_agent_label(&attempt.plan.agent);
+            // An agent that Herdr did not start stays unmanaged.
+            let kind = attempt.managed_agent.take().map(|(_, kind)| kind);
             attempt.managed_agent = name.clone().zip(kind);
         }
         match name {
@@ -2113,6 +2121,10 @@ impl TerminalState {
         self.persisted_agent_session = None;
         self.set_reported_resume(None);
         self.clear_agent_name();
+        self.resume_attempt = self
+            .resume_attempt
+            .take()
+            .filter(|attempt| !attempt.superseded);
         if let Some(attempt) = self.resume_attempt.as_mut() {
             attempt.failed(now);
         }

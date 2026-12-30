@@ -29,6 +29,9 @@ pub struct ResumeAttempt {
     /// means that someone typed, and the shell may hold their unfinished line.
     pub writes: u64,
     pub launches: u32,
+    /// Another pane has opened the chat since this launch, so a failure here
+    /// ends the attempt.
+    pub superseded: bool,
     pub phase: ResumePhase,
 }
 
@@ -74,6 +77,7 @@ impl ResumeAttempt {
             {
                 false
             }
+            ResumePhase::Launched { .. } if self.superseded => false,
             ResumePhase::Launched { .. } => {
                 self.failed(now);
                 true
@@ -130,6 +134,7 @@ mod tests {
             cwd: "/tmp".into(),
             writes: 0,
             launches: 0,
+            superseded: false,
             phase: ResumePhase::Paused,
         };
         attempt.launched(now, 0);
