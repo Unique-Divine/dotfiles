@@ -1,9 +1,13 @@
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use bytes::Bytes;
 use ratatui::layout::Rect;
 
 use super::App;
+use crate::terminal::ResumePhase;
+
+/// Wait before looking again at a shell that is busy when a retry is due.
+const BUSY_SHELL_RECHECK: Duration = Duration::from_secs(5);
 
 struct PendingAgentResumeCandidate {
     pane_id: crate::layout::PaneId,
@@ -238,7 +242,7 @@ impl App {
             return false;
         }
 
-        let Some(resume_command) = shell_command_from_argv(&plan.argv) else {
+        let Some(input) = resume_input(&plan) else {
             tracing::warn!(
                 pane = pane_id.raw(),
                 terminal = %terminal_id,
@@ -295,9 +299,7 @@ impl App {
             }
         };
 
-        let mut input = resume_command;
-        input.push('\r');
-        if let Err(err) = runtime.try_send_bytes(Bytes::from(input)) {
+        if let Err(err) = runtime.try_send_bytes(input) {
             tracing::warn!(
                 pane = pane_id.raw(),
                 terminal = %terminal_id,
@@ -311,11 +313,167 @@ impl App {
 
         self.terminal_runtimes.insert(terminal_id.clone(), runtime);
         if let Some(terminal) = self.state.terminals.get_mut(&terminal_id) {
-            terminal.pending_agent_resume_plan = None;
+            terminal.begin_resume_attempt(Instant::now());
             terminal.respawn_shell_on_exit = false;
         }
         true
     }
+
+    pub(crate) fn next_resume_attempt_deadline(&self, now: Instant) -> Option<Instant> {
+        self.state
+            .terminals
+            .values()
+            .filter_map(|terminal| terminal.resume_attempt.as_ref()?.deadline(now))
+            .min()
+    }
+
+    /// Follows restored agents until their chats open, and types the resume
+    /// command again for those that quit first.
+    pub(crate) fn advance_resume_attempts(&mut self, now: Instant) -> bool {
+        let due: Vec<_> = self
+            .state
+            .terminals
+            .iter()
+            .filter(|(_, terminal)| {
+                terminal
+                    .resume_attempt
+                    .as_ref()
+                    .is_some_and(|attempt| attempt.is_due(now))
+            })
+            .map(|(id, _)| id.clone())
+            .collect();
+        if due.is_empty() {
+            return false;
+        }
+
+        let spacing = self.startup_per_agent_delay;
+        let mut relaunched = false;
+        let mut reconnected = false;
+        for terminal_id in due {
+            if relaunched && !spacing.is_zero() {
+                break;
+            }
+            match self.advance_resume_attempt(&terminal_id, now) {
+                ResumeStep::Relaunched => relaunched = true,
+                ResumeStep::Reconnected => reconnected = true,
+                ResumeStep::Other => {}
+            }
+        }
+
+        // One chat that reconnects after a failure suggests that the network is
+        // back. Any relaunch holds the others to the launch spacing.
+        for attempt in self
+            .state
+            .terminals
+            .values_mut()
+            .filter_map(|terminal| terminal.resume_attempt.as_mut())
+        {
+            if let ResumePhase::Waiting { retry_at, .. } = &mut attempt.phase {
+                if reconnected {
+                    *retry_at = (*retry_at).min(now);
+                }
+                if relaunched {
+                    *retry_at = (*retry_at).max(now + spacing);
+                }
+            }
+        }
+        self.schedule_session_save();
+        true
+    }
+
+    fn advance_resume_attempt(
+        &mut self,
+        terminal_id: &crate::terminal::TerminalId,
+        now: Instant,
+    ) -> ResumeStep {
+        let name_available = self
+            .state
+            .terminals
+            .get(terminal_id)
+            .and_then(|terminal| terminal.resume_attempt.as_ref()?.managed_agent.as_ref())
+            .is_none_or(|(name, _)| {
+                self.agent_name_conflicts(name, &terminal_id.to_string())
+                    .is_empty()
+            });
+        let Some(terminal) = self.state.terminals.get_mut(terminal_id) else {
+            return ResumeStep::Other;
+        };
+        let Some(runtime) = self.terminal_runtimes.get(terminal_id) else {
+            terminal.resume_attempt = None;
+            return ResumeStep::Other;
+        };
+        let Some(attempt) = terminal.resume_attempt.as_mut() else {
+            return ResumeStep::Other;
+        };
+        let shell_is_free = || super::agents::available_shell_name(runtime).is_some();
+        let agent = attempt.plan.agent.clone();
+        let launches = attempt.launches;
+
+        let opened = match &mut attempt.phase {
+            ResumePhase::Opened => true,
+            ResumePhase::Paused => false,
+            ResumePhase::Launched { unseen_checked, .. } => {
+                *unseen_checked = true;
+                if shell_is_free() {
+                    attempt.failed(now);
+                    tracing::warn!(terminal = %terminal_id, %agent, launches, "resumed agent quit before its chat opened");
+                    false
+                } else {
+                    attempt.has_stayed_up(now)
+                }
+            }
+            ResumePhase::Waiting {
+                writes: writes @ None,
+                ..
+            } => {
+                *writes = Some(runtime.input_writes());
+                tracing::info!(terminal = %terminal_id, %agent, launches, "waiting to resume the agent again");
+                false
+            }
+            ResumePhase::Waiting {
+                writes: Some(writes),
+                ..
+            } if *writes != runtime.input_writes() => {
+                attempt.phase = ResumePhase::Paused;
+                tracing::info!(terminal = %terminal_id, %agent, "stopped resuming the agent because its shell is in use");
+                false
+            }
+            ResumePhase::Waiting { retry_at, .. } => {
+                let sent = shell_is_free()
+                    && resume_input(&attempt.plan)
+                        .is_some_and(|input| runtime.try_send_bytes(input).is_ok());
+                if !sent {
+                    *retry_at = now + BUSY_SHELL_RECHECK;
+                    return ResumeStep::Other;
+                }
+                terminal.relaunch_resume_attempt(now, name_available);
+                tracing::info!(terminal = %terminal_id, %agent, launches = launches + 1, "resuming the agent again");
+                return ResumeStep::Relaunched;
+            }
+        };
+        if !opened {
+            return ResumeStep::Other;
+        }
+        terminal.resume_attempt = None;
+        if launches > 1 {
+            tracing::info!(terminal = %terminal_id, %agent, launches, "agent reconnected");
+            ResumeStep::Reconnected
+        } else {
+            ResumeStep::Other
+        }
+    }
+}
+
+enum ResumeStep {
+    Relaunched,
+    Reconnected,
+    Other,
+}
+
+fn resume_input(plan: &crate::agent_resume::AgentResumePlan) -> Option<Bytes> {
+    let mut command = shell_command_from_argv(&plan.argv)?;
+    command.push('\r');
+    Some(Bytes::from(command))
 }
 
 fn derived_pending_agent_resume_pane_infos(
@@ -384,7 +542,6 @@ fn shell_quote(value: &str) -> String {
 mod tests {
     use super::*;
 
-    #[cfg(unix)]
     fn test_app() -> App {
         let (_api_tx, api_rx) = tokio::sync::mpsc::unbounded_channel();
         App::new(
@@ -966,5 +1123,250 @@ mod tests {
             Some("claude --resume 'session with '\\'' quote'")
         );
         assert_eq!(shell_command_from_argv(&[]), None);
+    }
+
+    struct ResumeFixture {
+        app: App,
+        ids: Vec<crate::terminal::TerminalId>,
+        inputs: Vec<tokio::sync::mpsc::Receiver<Bytes>>,
+        start: Instant,
+    }
+
+    /// Panes whose resume command has just been typed. A runtime without a
+    /// child process counts as a free shell.
+    fn resume_fixture(panes: usize) -> ResumeFixture {
+        let mut app = test_app();
+        app.state.workspaces = (0..panes)
+            .map(|_| crate::workspace::Workspace::test_new("resume"))
+            .collect();
+        app.state.ensure_test_terminals();
+        let start = Instant::now();
+        let mut ids = Vec::new();
+        let mut inputs = Vec::new();
+        for index in 0..panes {
+            let workspace = &app.state.workspaces[index];
+            let id = workspace
+                .terminal_id(workspace.tabs[0].root_pane)
+                .unwrap()
+                .clone();
+            let (runtime, input) = crate::terminal::TerminalRuntime::test_with_channel(80, 24);
+            app.terminal_runtimes.insert(id.clone(), runtime);
+            let terminal = app.state.terminals.get_mut(&id).unwrap();
+            let chat = format!("chat-{index}");
+            let session_ref = crate::agent_resume::AgentSessionRef::id(chat.as_str()).unwrap();
+            terminal.pending_agent_resume_plan =
+                crate::agent_resume::plan("herdr:codex", "codex", &session_ref);
+            terminal.set_persisted_agent_session(crate::agent_resume::PersistedAgentSession {
+                source: "herdr:codex".into(),
+                agent: "codex".into(),
+                session_ref,
+            });
+            terminal.restore_managed_agent(format!("agent-{index}"), crate::detect::Agent::Codex);
+            terminal.begin_resume_attempt(start);
+            ids.push(id);
+            inputs.push(input);
+        }
+        ResumeFixture {
+            app,
+            ids,
+            inputs,
+            start,
+        }
+    }
+
+    impl ResumeFixture {
+        fn at(&self, seconds: u64) -> Instant {
+            self.start + Duration::from_secs(seconds)
+        }
+
+        fn detect(&mut self, pane: usize, agent: crate::detect::Agent, exited: bool, at: u64) {
+            let now = self.at(at);
+            self.app
+                .state
+                .terminals
+                .get_mut(&self.ids[pane])
+                .unwrap()
+                .set_detected_state_with_screen_signals_at(
+                    Some(agent),
+                    crate::detect::AgentState::Idle,
+                    false,
+                    false,
+                    false,
+                    exited,
+                    now,
+                );
+        }
+
+        fn quit(&mut self, pane: usize, at: u64) {
+            self.detect(pane, crate::detect::Agent::Codex, false, at);
+            self.detect(pane, crate::detect::Agent::Codex, true, at);
+        }
+
+        fn advance(&mut self, at: u64) {
+            let now = self.at(at);
+            self.app.advance_resume_attempts(now);
+        }
+
+        fn phase(&self, pane: usize) -> Option<ResumePhase> {
+            let terminal = &self.app.state.terminals[&self.ids[pane]];
+            Some(terminal.resume_attempt.as_ref()?.phase)
+        }
+
+        fn typed(&mut self, pane: usize) -> Option<String> {
+            let bytes = self.inputs[pane].try_recv().ok()?;
+            Some(String::from_utf8(bytes.to_vec()).unwrap())
+        }
+
+        fn saved(&self, pane: usize) -> (Option<String>, Option<String>) {
+            let snapshot = crate::persist::capture(
+                &self.app.state.workspaces,
+                &self.app.state.terminals,
+                &self.app.terminal_runtimes,
+                None,
+                0,
+            );
+            let saved = snapshot.workspaces[pane].tabs[0]
+                .panes
+                .values()
+                .next()
+                .unwrap();
+            (
+                saved.agent_session.as_ref().map(|s| s.value.clone()),
+                saved.agent_name.clone(),
+            )
+        }
+    }
+
+    #[tokio::test]
+    async fn agent_that_quits_early_stays_saved_and_is_resumed_again() {
+        let mut fixture = resume_fixture(1);
+        let identity = (Some("chat-0".into()), Some("agent-0".into()));
+        fixture.quit(0, 14);
+        let terminal = &fixture.app.state.terminals[&fixture.ids[0]];
+        assert!(terminal.persisted_agent_session.is_none());
+        assert_eq!(fixture.saved(0), identity);
+
+        fixture.advance(14);
+        fixture.advance(18);
+        assert_eq!(fixture.typed(0), None);
+        fixture.advance(19);
+        assert_eq!(
+            fixture.typed(0).as_deref(),
+            Some("codex --no-daemon resume chat-0\r")
+        );
+        assert_eq!(fixture.saved(0), identity);
+
+        // The second failure waits twice as long.
+        fixture.quit(0, 30);
+        fixture.advance(30);
+        fixture.advance(39);
+        assert_eq!(fixture.typed(0), None);
+        fixture.advance(40);
+        assert!(fixture.typed(0).is_some());
+    }
+
+    #[tokio::test]
+    async fn agent_that_was_never_detected_is_resumed_again() {
+        let mut fixture = resume_fixture(1);
+        fixture.advance(29);
+        assert!(matches!(
+            fixture.phase(0),
+            Some(ResumePhase::Launched { .. })
+        ));
+        fixture.advance(30);
+        fixture.advance(30);
+        fixture.advance(35);
+        assert!(fixture.typed(0).is_some());
+    }
+
+    #[tokio::test]
+    async fn quitting_an_opened_chat_forgets_it() {
+        let mut stayed_up = resume_fixture(1);
+        stayed_up.quit(0, 60);
+        assert_eq!(stayed_up.phase(0), None);
+        assert_eq!(stayed_up.saved(0).0, None);
+
+        // A chat that the agent reported is open, however recent.
+        let mut reported = resume_fixture(1);
+        reported.detect(0, crate::detect::Agent::Codex, false, 1);
+        reported
+            .app
+            .state
+            .terminals
+            .get_mut(&reported.ids[0])
+            .unwrap()
+            .set_agent_session_ref(
+                "herdr:codex".into(),
+                "codex".into(),
+                crate::agent_resume::AgentSessionRef::id("chat-0"),
+                Some(1),
+            );
+        reported.detect(0, crate::detect::Agent::Codex, true, 2);
+        assert_eq!(reported.phase(0), None);
+        assert_eq!(reported.saved(0).0, None);
+    }
+
+    #[tokio::test]
+    async fn using_the_shell_stops_retries_but_keeps_the_chat() {
+        let mut fixture = resume_fixture(1);
+        fixture.quit(0, 10);
+        fixture.advance(10);
+        fixture
+            .app
+            .terminal_runtimes
+            .get(&fixture.ids[0])
+            .unwrap()
+            .try_send_bytes(Bytes::from_static(b"l"))
+            .unwrap();
+        assert_eq!(fixture.typed(0).as_deref(), Some("l"));
+        fixture.advance(15);
+        fixture.advance(1000);
+        assert_eq!(fixture.phase(0), Some(ResumePhase::Paused));
+        assert_eq!(fixture.typed(0), None);
+        assert_eq!(fixture.saved(0).0.as_deref(), Some("chat-0"));
+
+        // Another agent takes over the pane.
+        fixture.detect(0, crate::detect::Agent::Claude, false, 1001);
+        assert_eq!(fixture.phase(0), None);
+        assert_eq!(fixture.saved(0).0, None);
+    }
+
+    #[tokio::test]
+    async fn one_reconnected_chat_brings_the_others_forward_one_at_a_time() {
+        let mut fixture = resume_fixture(3);
+        for pane in 0..3 {
+            fixture.quit(pane, 10);
+        }
+        fixture.advance(10);
+        for pane in 1..3 {
+            let terminal = fixture
+                .app
+                .state
+                .terminals
+                .get_mut(&fixture.ids[pane])
+                .unwrap();
+            let attempt = terminal.resume_attempt.as_mut().unwrap();
+            attempt.launches = 7;
+            attempt.failed(fixture.start + Duration::from_secs(10));
+        }
+        fixture.advance(10);
+        fixture.advance(15);
+        assert!(fixture.typed(0).is_some());
+
+        let first = fixture
+            .app
+            .state
+            .terminals
+            .get_mut(&fixture.ids[0])
+            .unwrap();
+        first.resume_attempt.as_mut().unwrap().phase = ResumePhase::Opened;
+        fixture.advance(20);
+        assert_eq!(fixture.phase(0), None);
+        fixture.advance(20);
+        let typed = [1, 2].map(|pane| fixture.typed(pane).is_some());
+        assert_eq!(typed.iter().filter(|typed| **typed).count(), 1);
+        fixture.advance(21);
+        let typed_later = [1, 2].map(|pane| fixture.typed(pane).is_some());
+        assert_eq!(typed_later, typed.map(|typed| !typed));
     }
 }
