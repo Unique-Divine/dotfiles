@@ -5,4 +5,12 @@ export GROK_DISABLE_AUTOUPDATER=1
 if [[ $# == 1 && $1 == login ]]; then
   set -- login --device-auth
 fi
-exec "$HOME/.local/share/grok-yolo/grok" "$@"
+grok="$HOME/.local/share/grok-yolo/grok"
+if [[ ${1-} == models ]]; then
+  # Grok aborts and dumps core when its reader closes early, as in
+  # `grok models | head -2`. Collect the list first so that cannot happen.
+  models=$("$grok" "$@")
+  printf '%s\n' "$models"
+  exit
+fi
+exec "$grok" "$@"
