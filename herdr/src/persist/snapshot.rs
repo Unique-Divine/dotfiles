@@ -320,6 +320,39 @@ fn capture_workspace(
     }
 }
 
+/// Whether another pane now holds the chat of a resume attempt.
+pub(crate) fn resumed_chat_is_live_elsewhere(
+    terminal_id: &crate::terminal::TerminalId,
+    attempt: &crate::terminal::ResumeAttempt,
+    terminals: &std::collections::HashMap<
+        crate::terminal::TerminalId,
+        crate::terminal::TerminalState,
+    >,
+    terminal_runtimes: &TerminalRuntimeRegistry,
+) -> bool {
+    terminals.iter().any(|(id, terminal)| {
+        if id == terminal_id {
+            return false;
+        }
+        let same_command = terminal.reported_resume().is_some_and(|resume| {
+            let cwd = terminal_runtimes
+                .get(id)
+                .and_then(|runtime| runtime.cwd_for_persistence())
+                .unwrap_or_else(|| terminal.cwd.clone());
+            resume.plan(&cwd).dedupe_key == attempt.plan.dedupe_key
+        });
+        same_command
+            || terminal
+                .current_session_identity_for_persistence()
+                .zip(attempt.session.as_ref())
+                .is_some_and(|((_, agent, kind, value), session)| {
+                    agent == session.agent
+                        && kind == session.session_ref.kind
+                        && value == session.session_ref.value
+                })
+    })
+}
+
 fn capture_tab(
     tab: &crate::workspace::Tab,
     terminals: &std::collections::HashMap<
@@ -332,9 +365,21 @@ fn capture_tab(
     for id in tab.panes.keys() {
         let terminal_id = tab.terminal_id(*id);
         let terminal = terminal_id.and_then(|id| terminals.get(id));
+        // A failed resume clears the live identity, but its chat must survive
+        // another restart in the directory where it belongs.
+        let resume_attempt = terminal
+            .and_then(|terminal| terminal.resume_attempt.as_ref())
+            .filter(|attempt| attempt.phase != crate::terminal::ResumePhase::Opened)
+            .filter(|attempt| {
+                !terminal_id.is_some_and(|id| {
+                    resumed_chat_is_live_elsewhere(id, attempt, terminals, terminal_runtimes)
+                })
+            });
         let cwd = terminal_id
+            .filter(|_| resume_attempt.is_none())
             .and_then(|id| terminal_runtimes.get(id))
             .and_then(|runtime| runtime.cwd_for_persistence())
+            .or_else(|| resume_attempt.map(|attempt| attempt.cwd.clone()))
             .or_else(|| terminal.map(|terminal| terminal.cwd.clone()))
             .unwrap_or_else(|| std::env::current_dir().unwrap_or_else(|_| "/".into()));
         let label = terminal.and_then(|terminal| terminal.manual_label.clone());
@@ -349,9 +394,6 @@ fn capture_tab(
                 )
             })
             .unwrap_or_default();
-        // A failed resume clears the live identity, but its chat must survive
-        // another restart.
-        let resume_attempt = terminal.and_then(|terminal| terminal.resume_attempt.as_ref());
         let (agent_name, managed_agent_kind) =
             match resume_attempt.and_then(|attempt| attempt.managed_agent.as_ref()) {
                 // Another chat may have taken the name while this one was waiting.
