@@ -3677,8 +3677,13 @@ impl PaneRuntime {
     }
 
     pub fn try_send_bytes(&self, bytes: Bytes) -> Result<(), mpsc::error::TrySendError<Bytes>> {
+        self.io.try_send_bytes(bytes)?;
+        self.count_input_write();
+        Ok(())
+    }
+
+    fn count_input_write(&self) {
         self.input_writes.fetch_add(1, Ordering::Relaxed);
-        self.io.try_send_bytes(bytes)
     }
 
     pub(crate) fn input_writes(&self) -> u64 {
@@ -3721,13 +3726,23 @@ impl PaneRuntime {
         }
         let bytes = encode_composer()?;
         let content_seq = Arc::clone(&self.content_seq);
-        self.input_writes.fetch_add(1, Ordering::Relaxed);
-        actor.write_guarded_input(bytes, write_seq, move |pty| {
+        let written = actor.write_guarded_input(bytes, write_seq, move |pty| {
             crate::platform::foreground_job(child_pid).as_ref() == Some(&foreground)
                 && content_seq.load(Ordering::Acquire) == revision
                 && crate::platform::foreground_process_group_id_for_tty_fd(pty)
                     == Some(foreground.process_group_id)
-        })
+        });
+        // Both of these errors mean that no byte reached the pane.
+        let refused = written.as_ref().is_err_and(|err| {
+            matches!(
+                err.kind(),
+                ErrorKind::PermissionDenied | ErrorKind::WouldBlock
+            )
+        });
+        if !refused {
+            self.count_input_write();
+        }
+        written
     }
 
     /// Preflight a complete API command without changing input queue semantics.
@@ -3752,9 +3767,11 @@ impl PaneRuntime {
         delay: std::time::Duration,
         deadline: Option<std::time::Instant>,
     ) -> std::io::Result<std::sync::mpsc::Receiver<std::io::Result<()>>> {
-        self.input_writes.fetch_add(1, Ordering::Relaxed);
-        self.io
-            .queue_user_input_submission(text, enter, delay, deadline)
+        let submission = self
+            .io
+            .queue_user_input_submission(text, enter, delay, deadline)?;
+        self.count_input_write();
+        Ok(submission)
     }
 
     pub fn try_send_paste(&self, text: String) -> Result<(), mpsc::error::TrySendError<Bytes>> {
