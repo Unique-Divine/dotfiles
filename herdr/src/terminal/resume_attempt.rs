@@ -32,6 +32,8 @@ pub enum ResumePhase {
     Launched {
         at: Instant,
         unseen_checked: bool,
+        /// The pane's write count just after the resume command.
+        writes: u64,
     },
     /// The agent reported its chat.
     Opened,
@@ -47,11 +49,12 @@ pub enum ResumePhase {
 }
 
 impl ResumeAttempt {
-    pub fn launched(&mut self, now: Instant) {
+    pub fn launched(&mut self, now: Instant, writes: u64) {
         self.launches = self.launches.saturating_add(1);
         self.phase = ResumePhase::Launched {
             at: now,
             unseen_checked: false,
+            writes,
         };
     }
 
@@ -92,6 +95,7 @@ impl ResumeAttempt {
             ResumePhase::Launched {
                 at,
                 unseen_checked: false,
+                ..
             } => Some(at + UNSEEN_CHECK_AFTER),
             ResumePhase::Launched { at, .. } => Some(at + OPENED_AFTER),
             ResumePhase::Opened => Some(now),
@@ -134,7 +138,7 @@ mod tests {
             launches: 0,
             phase: ResumePhase::Paused,
         };
-        attempt.launched(now);
+        attempt.launched(now, 0);
         attempt
     }
 

@@ -311,9 +311,10 @@ impl App {
             return false;
         }
 
+        let writes = runtime.input_writes();
         self.terminal_runtimes.insert(terminal_id.clone(), runtime);
         if let Some(terminal) = self.state.terminals.get_mut(&terminal_id) {
-            terminal.begin_resume_attempt(Instant::now());
+            terminal.begin_resume_attempt(Instant::now(), writes);
             terminal.respawn_shell_on_exit = false;
         }
         true
@@ -381,6 +382,27 @@ impl App {
         true
     }
 
+    fn resume_chat_is_open_elsewhere(&self, terminal_id: &crate::terminal::TerminalId) -> bool {
+        let Some(session) = self
+            .state
+            .terminals
+            .get(terminal_id)
+            .and_then(|terminal| terminal.resume_attempt.as_ref()?.session.as_ref())
+        else {
+            return false;
+        };
+        self.state.terminals.iter().any(|(id, terminal)| {
+            id != terminal_id
+                && terminal
+                    .current_session_identity_for_persistence()
+                    .is_some_and(|(_, agent, kind, value)| {
+                        agent == session.agent
+                            && kind == session.session_ref.kind
+                            && value == session.session_ref.value
+                    })
+        })
+    }
+
     fn advance_resume_attempt(
         &mut self,
         terminal_id: &crate::terminal::TerminalId,
@@ -395,6 +417,7 @@ impl App {
                 self.agent_name_conflicts(name, &terminal_id.to_string())
                     .is_empty()
             });
+        let open_elsewhere = self.resume_chat_is_open_elsewhere(terminal_id);
         let Some(terminal) = self.state.terminals.get_mut(terminal_id) else {
             return ResumeStep::Other;
         };
@@ -412,9 +435,17 @@ impl App {
         let opened = match &mut attempt.phase {
             ResumePhase::Opened => true,
             ResumePhase::Paused => false,
-            ResumePhase::Launched { unseen_checked, .. } => {
+            ResumePhase::Launched {
+                unseen_checked,
+                writes,
+                ..
+            } => {
                 *unseen_checked = true;
-                if shell_is_free() {
+                if shell_is_free() && *writes != runtime.input_writes() {
+                    // The shell may hold a half-typed line or a suspended agent.
+                    attempt.phase = ResumePhase::Paused;
+                    false
+                } else if shell_is_free() {
                     attempt.failed(now);
                     tracing::warn!(terminal = %terminal_id, %agent, launches, "resumed agent quit before its chat opened");
                     false
@@ -438,6 +469,11 @@ impl App {
                 tracing::info!(terminal = %terminal_id, %agent, "stopped resuming the agent because its shell is in use");
                 false
             }
+            ResumePhase::Waiting { .. } if open_elsewhere => {
+                attempt.phase = ResumePhase::Paused;
+                tracing::info!(terminal = %terminal_id, %agent, "stopped resuming the agent because its chat is open in another pane");
+                false
+            }
             ResumePhase::Waiting { retry_at, .. } => {
                 let sent = shell_is_free()
                     && resume_input(&attempt.plan)
@@ -446,7 +482,7 @@ impl App {
                     *retry_at = now + BUSY_SHELL_RECHECK;
                     return ResumeStep::Other;
                 }
-                terminal.relaunch_resume_attempt(now, name_available);
+                terminal.relaunch_resume_attempt(now, runtime.input_writes(), name_available);
                 tracing::info!(terminal = %terminal_id, %agent, launches = launches + 1, "resuming the agent again");
                 return ResumeStep::Relaunched;
             }
@@ -1162,7 +1198,7 @@ mod tests {
                 session_ref,
             });
             terminal.restore_managed_agent(format!("agent-{index}"), crate::detect::Agent::Codex);
-            terminal.begin_resume_attempt(start);
+            terminal.begin_resume_attempt(start, 0);
             ids.push(id);
             inputs.push(input);
         }
@@ -1329,6 +1365,147 @@ mod tests {
         fixture.detect(0, crate::detect::Agent::Claude, false, 1001);
         assert_eq!(fixture.phase(0), None);
         assert_eq!(fixture.saved(0).0, None);
+    }
+
+    #[tokio::test]
+    async fn running_the_same_agent_by_hand_keeps_the_chat_until_it_reports() {
+        use crate::detect::Agent;
+
+        let mut fixture = resume_fixture(1);
+        fixture.quit(0, 10);
+        fixture.advance(10);
+        // Something like `codex login`, which opens no chat.
+        fixture.quit(0, 12);
+        fixture.advance(1000);
+        assert_eq!(fixture.phase(0), Some(ResumePhase::Paused));
+        assert_eq!(fixture.typed(0), None);
+        assert_eq!(fixture.saved(0).0.as_deref(), Some("chat-0"));
+
+        // A new chat replaces the saved one.
+        fixture.detect(0, Agent::Codex, false, 1001);
+        fixture
+            .app
+            .state
+            .terminals
+            .get_mut(&fixture.ids[0])
+            .unwrap()
+            .set_agent_session_ref_for_session_start(
+                "herdr:codex".into(),
+                "codex".into(),
+                crate::agent_resume::AgentSessionRef::id("new-chat"),
+                Some(1),
+                Some("startup".into()),
+            );
+        fixture.advance(1002);
+        assert_eq!(fixture.phase(0), None);
+        assert_eq!(fixture.saved(0).0.as_deref(), Some("new-chat"));
+    }
+
+    #[test]
+    fn a_new_claude_chat_replaces_the_one_that_failed_to_resume() {
+        use crate::detect::{Agent, AgentState};
+
+        let start = Instant::now();
+        let session_ref = crate::agent_resume::AgentSessionRef::id("old-chat").unwrap();
+        let mut terminal = crate::terminal::TerminalState::new(
+            crate::terminal::TerminalId::alloc(),
+            "/tmp".into(),
+        );
+        terminal.pending_agent_resume_plan =
+            crate::agent_resume::plan("herdr:claude", "claude", &session_ref);
+        terminal.set_persisted_agent_session(crate::agent_resume::PersistedAgentSession {
+            source: "herdr:claude".into(),
+            agent: "claude".into(),
+            session_ref,
+        });
+        terminal.begin_resume_attempt(start, 0);
+        for (exited, at) in [(false, 1), (true, 2), (false, 5)] {
+            terminal.set_detected_state_with_screen_signals_at(
+                Some(Agent::Claude),
+                AgentState::Idle,
+                false,
+                false,
+                false,
+                exited,
+                start + Duration::from_secs(at),
+            );
+        }
+        terminal.set_agent_session_ref_for_session_start(
+            "herdr:claude".into(),
+            "claude".into(),
+            crate::agent_resume::AgentSessionRef::id("new-chat"),
+            Some(1),
+            Some("startup".into()),
+        );
+        let session = terminal.current_session_identity_for_persistence().unwrap();
+        assert_eq!(session.3, "new-chat");
+        assert_eq!(terminal.resume_attempt.unwrap().phase, ResumePhase::Opened);
+    }
+
+    #[tokio::test]
+    async fn typing_before_an_unseen_failure_stops_retries() {
+        let mut fixture = resume_fixture(1);
+        fixture
+            .app
+            .terminal_runtimes
+            .get(&fixture.ids[0])
+            .unwrap()
+            .try_send_bytes(Bytes::from_static(b"git commit -m "))
+            .unwrap();
+        fixture.typed(0);
+        fixture.advance(30);
+        fixture.advance(1000);
+        assert_eq!(fixture.phase(0), Some(ResumePhase::Paused));
+        assert_eq!(fixture.typed(0), None);
+        assert_eq!(fixture.saved(0).0.as_deref(), Some("chat-0"));
+    }
+
+    #[tokio::test]
+    async fn a_chat_open_in_another_pane_is_not_opened_twice() {
+        let mut fixture = resume_fixture(2);
+        fixture.quit(0, 10);
+        fixture.advance(10);
+        let session = fixture.app.state.terminals[&fixture.ids[0]]
+            .resume_attempt
+            .as_ref()
+            .unwrap()
+            .session
+            .clone()
+            .unwrap();
+        fixture
+            .app
+            .state
+            .terminals
+            .get_mut(&fixture.ids[1])
+            .unwrap()
+            .set_persisted_agent_session(session);
+        fixture.advance(15);
+        assert_eq!(fixture.phase(0), Some(ResumePhase::Paused));
+        assert_eq!(fixture.typed(0), None);
+    }
+
+    #[tokio::test]
+    async fn an_agent_that_reports_only_its_state_counts_as_opened() {
+        let mut fixture = resume_fixture(1);
+        let terminal = fixture
+            .app
+            .state
+            .terminals
+            .get_mut(&fixture.ids[0])
+            .unwrap();
+        terminal.resume_attempt.as_mut().unwrap().plan.agent = "my-agent".into();
+        terminal.persisted_agent_session = None;
+        terminal
+            .set_hook_authority(
+                "custom:my-agent".into(),
+                "my-agent".into(),
+                crate::detect::AgentState::Idle,
+                None,
+                Some(1),
+            )
+            .unwrap();
+        fixture.advance(1);
+        assert_eq!(fixture.phase(0), None);
     }
 
     #[tokio::test]
