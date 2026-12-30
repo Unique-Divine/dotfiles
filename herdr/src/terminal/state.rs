@@ -2068,6 +2068,45 @@ impl TerminalState {
         }
     }
 
+    /// The resume whose chat this terminal should save: one that has not opened,
+    /// unless the terminal already holds another chat or command.
+    pub(crate) fn unopened_resume(&self) -> Option<&super::ResumeAttempt> {
+        self.resume_attempt.as_ref().filter(|attempt| {
+            attempt.phase != super::ResumePhase::Opened
+                && (self.current_session_identity_for_persistence().is_none()
+                    || attempt
+                        .session
+                        .as_ref()
+                        .is_some_and(|session| self.holds_session(session)))
+                && (self.reported_resume.is_none()
+                    || self.reported_resume == attempt.reported_resume)
+        })
+    }
+
+    pub(crate) fn holds_session(
+        &self,
+        session: &crate::agent_resume::PersistedAgentSession,
+    ) -> bool {
+        self.current_session_identity_for_persistence()
+            .is_some_and(|(_, agent, kind, value)| {
+                agent == session.agent
+                    && kind == session.session_ref.kind
+                    && value == session.session_ref.value
+            })
+    }
+
+    /// Applies an explicit rename, so that a later retry keeps the new name.
+    pub fn rename_agent(&mut self, name: Option<String>) {
+        if let Some(attempt) = self.resume_attempt.as_mut() {
+            let kind = crate::detect::parse_agent_label(&attempt.plan.agent);
+            attempt.managed_agent = name.clone().zip(kind);
+        }
+        match name {
+            Some(name) => self.set_agent_name(name),
+            None => self.clear_agent_name(),
+        }
+    }
+
     /// Handles a resumed agent that quit before detection saw it. Leaves the
     /// terminal as a detected exit does.
     pub fn resume_quit_unseen(&mut self, now: Instant) {
