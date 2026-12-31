@@ -1784,19 +1784,6 @@ impl HeadlessServer {
             return false;
         }
 
-        if self.app.first_launch_must_wait(&real_terminal_id) {
-            self.send_to_client(
-                client_id,
-                ServerMessage::ServerShutdown {
-                    reason: Some(format!(
-                        "terminal attach failed: another pane is starting the chat of terminal {terminal_id}; retry"
-                    )),
-                },
-            );
-            self.remove_client_and_resize_if_needed(client_id);
-            return false;
-        }
-
         if let Some(existing_owner) = self.terminal_attach_owners.get(&terminal_id).copied() {
             if existing_owner != client_id && !takeover {
                 self.send_to_client(

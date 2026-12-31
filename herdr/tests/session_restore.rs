@@ -257,7 +257,7 @@ impl OfflineCodex {
         fs::write(
             &codex,
             format!(
-                "#!/bin/sh\necho \"$*\" >> {0}/launches\nsleep 2\n[ -e {0}/online ] || exit 1\nsleep 60\n",
+                "#!/bin/sh\necho \"$*\" >> {0}/launches\nsleep 2\n[ -e {0}/online ] || exit 1\ntouch {0}/open\nsleep 60\n",
                 base.display()
             ),
         )
@@ -345,12 +345,6 @@ impl OfflineCodex {
         self.request("pane.get", serde_json::json!({"pane_id": "w1:p3"}))["result"]["pane"].clone()
     }
 
-    fn state(&self) -> Option<String> {
-        self.pane()["agent_resume"]["state"]
-            .as_str()
-            .map(str::to_owned)
-    }
-
     fn launches(&self) -> Vec<String> {
         fs::read_to_string(self.base.join("launches"))
             .unwrap_or_default()
@@ -371,24 +365,21 @@ impl OfflineCodex {
 #[test]
 fn agent_that_quits_during_restore_is_saved_and_resumed_again() {
     let mut server = OfflineCodex::start();
-    server.wait_until("the agent quits", |server| {
-        server.state().as_deref() == Some("waiting")
+    server.wait_until("the agent is resumed", |server| {
+        server.launches().len() == 2
     });
     // Restart while offline. The chat must still be known.
     let saved = server.stop();
     assert!(saved.contains("offline-chat"), "{saved}");
     let before = server.launches().len();
     server.restart();
-    server.wait_until("the agent quits again", |server| {
-        server.launches().len() > before && server.state().as_deref() == Some("waiting")
+    server.wait_until("the agent is launched after the restart", |server| {
+        server.launches().len() > before
     });
     fs::write(server.base.join("online"), "").unwrap();
-    server.wait_until("the agent is resumed", |server| {
-        server.launches().len() > before + 1 && server.state().as_deref() == Some("starting")
+    server.wait_until("the agent stays up", |server| {
+        server.base.join("open").exists()
     });
-    // It must outlive the point where the offline stand-in quits.
-    std::thread::sleep(Duration::from_secs(3));
-    assert_eq!(server.state().as_deref(), Some("starting"));
     assert!(server
         .launches()
         .iter()
@@ -400,13 +391,9 @@ fn agent_that_quits_during_restore_is_saved_and_resumed_again() {
 #[cfg(target_os = "linux")]
 #[test]
 fn guarded_keys_sent_to_a_starting_agent_stop_retries() {
-    let server = OfflineCodex::start();
+    let mut server = OfflineCodex::start();
     server.wait_until("guarded keys are accepted", |server| {
         let pane = server.pane();
-        assert_ne!(
-            pane["agent_resume"]["state"], "waiting",
-            "the agent quit before it accepted guarded keys"
-        );
         let read = server.request(
             "agent.read",
             serde_json::json!({"target": "w1:p3", "source": "visible"}),
@@ -424,8 +411,10 @@ fn guarded_keys_sent_to_a_starting_agent_stop_retries() {
         );
         response.get("error").is_none()
     });
-    server.wait_until("retries stop", |server| {
-        server.state().as_deref() == Some("paused")
-    });
-    assert_eq!(server.launches().len(), 1);
+    let launches = server.launches().len();
+    // The agent quits within two seconds, and a retry would follow after five.
+    std::thread::sleep(Duration::from_secs(9));
+    assert_eq!(server.launches().len(), launches);
+    let saved = server.stop();
+    assert!(saved.contains("offline-chat"), "{saved}");
 }

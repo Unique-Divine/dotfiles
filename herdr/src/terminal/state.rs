@@ -139,9 +139,6 @@ pub struct TerminalState {
     pub persisted_agent_session: Option<crate::agent_resume::PersistedAgentSession>,
     reported_resume: Option<crate::agent_resume::ReportedAgentResume>,
     reported_resume_revision: u64,
-    /// The chat that the reported command belongs to. It outlives a state report
-    /// that carries no chat ID.
-    reported_resume_chat: Option<crate::agent_resume::AgentSessionRef>,
     pub terminal_title: Option<String>,
     pub manual_label: Option<String>,
     pub agent_name: Option<String>,
@@ -183,7 +180,6 @@ impl TerminalState {
             persisted_agent_session: None,
             reported_resume: None,
             reported_resume_revision: 0,
-            reported_resume_chat: None,
             terminal_title: None,
             manual_label: None,
             agent_name: None,
@@ -433,16 +429,7 @@ impl TerminalState {
         }
         self.detected_agent = agent;
         if let Some(agent) = agent {
-            self.reconcile_resume_attempt(agent, process_exited, now);
-            let other_agent = self
-                .managed_agent_launch_session
-                .as_ref()
-                .is_some_and(|session| {
-                    crate::detect::parse_agent_label(&session.agent) != Some(agent)
-                });
-            if process_exited || other_agent {
-                self.forget_requested_chat();
-            }
+            self.follow_resumed_agent(agent, process_exited, now);
         }
         if process_exited || agent != Some(Agent::Codex) || fallback_state == AgentState::Blocked {
             self.codex_prompt_ready = false;
@@ -809,7 +796,7 @@ impl TerminalState {
                 }
             }
         }
-        self.resume_owner_reported(&agent_label);
+        self.resume_attempt = None;
         self.persisted_agent_session = None;
         self.hook_authority = Some(HookAuthority {
             source,
@@ -819,7 +806,6 @@ impl TerminalState {
             reported_at: now,
             session_ref,
         });
-        self.drop_command_of_replaced_chat();
         let current_session = self.current_session_identity_for_persistence();
         let effective_state_change = self.recompute_effective_state(
             previous_agent_label,
@@ -1249,13 +1235,12 @@ impl TerminalState {
         for (source, agent_label, session_ref, pending) in validated_replacement_sessions {
             self.forget_stale_full_lifecycle_hook_session(&source, &agent_label, &session_ref);
             self.reconcile_agent_name_owner(&agent_label, Some(&session_ref));
-            self.resume_owner_reported(&agent_label);
+            self.resume_attempt = None;
             self.persisted_agent_session = Some(crate::agent_resume::PersistedAgentSession {
                 source: source.clone(),
                 agent: agent_label,
                 session_ref,
             });
-            self.drop_command_of_replaced_chat();
             if let Some(pending) = pending {
                 self.hook_report_sequences.insert(source, pending.seq);
                 self.hook_authority = Some(pending.authority);
@@ -1321,7 +1306,7 @@ impl TerminalState {
             })
     }
 
-    pub(crate) fn current_session_identity_for_persistence(
+    fn current_session_identity_for_persistence(
         &self,
     ) -> Option<(
         String,
@@ -1329,37 +1314,24 @@ impl TerminalState {
         crate::agent_resume::AgentSessionRefKind,
         String,
     )> {
-        self.current_session().map(|(source, agent, session_ref)| {
+        if let Some(authority) = self.hook_authority.as_ref() {
+            if let Some(session_ref) = authority.session_ref.as_ref() {
+                return Some((
+                    authority.source.clone(),
+                    authority.agent_label.clone(),
+                    session_ref.kind,
+                    session_ref.value.clone(),
+                ));
+            }
+        }
+        self.persisted_agent_session.as_ref().map(|session| {
             (
-                source.to_string(),
-                agent.to_string(),
-                session_ref.kind,
-                session_ref.value.clone(),
+                session.source.clone(),
+                session.agent.clone(),
+                session.session_ref.kind,
+                session.session_ref.value.clone(),
             )
         })
-    }
-
-    pub(crate) fn current_session(
-        &self,
-    ) -> Option<(&str, &str, &crate::agent_resume::AgentSessionRef)> {
-        self.hook_authority
-            .as_ref()
-            .and_then(|authority| {
-                Some((
-                    authority.source.as_str(),
-                    authority.agent_label.as_str(),
-                    authority.session_ref.as_ref()?,
-                ))
-            })
-            .or_else(|| {
-                self.persisted_agent_session.as_ref().map(|session| {
-                    (
-                        session.source.as_str(),
-                        session.agent.as_str(),
-                        &session.session_ref,
-                    )
-                })
-            })
     }
 
     fn current_session_owner_conflicts(&self, source: &str, agent_label: &str) -> bool {
@@ -1708,9 +1680,11 @@ impl TerminalState {
             agent: agent_label,
             session_ref,
         };
-        self.resume_owner_reported(&persisted_session.agent);
+        if self.managed_agent_launch_session.as_ref() == Some(&persisted_session) {
+            self.managed_agent_launch_session = None;
+        }
+        self.resume_attempt = None;
         self.persisted_agent_session = Some(persisted_session);
-        self.drop_command_of_replaced_chat();
         let current_session = self.current_session_identity_for_persistence();
         if previous_session.is_some() && previous_session != current_session {
             // Rebinding can expose a cached Working screen; only a fresh report ends acquisition.
@@ -2004,7 +1978,6 @@ impl TerminalState {
                 .or_insert(seq);
             *last = (*last).max(seq);
         }
-        self.resume_owner_reported(agent_label);
         let resume = crate::agent_resume::ReportedAgentResume {
             source: source.to_string(),
             agent: agent_label.to_string(),
@@ -2019,19 +1992,6 @@ impl TerminalState {
 
     pub fn reported_resume(&self) -> Option<&crate::agent_resume::ReportedAgentResume> {
         self.reported_resume.as_ref()
-    }
-
-    /// The chat that the reported command belongs to, even after a state report
-    /// that carried no ID.
-    pub(crate) fn reported_resume_chat(
-        &self,
-    ) -> Option<crate::agent_resume::PersistedAgentSession> {
-        let resume = self.reported_resume.as_ref()?;
-        Some(crate::agent_resume::PersistedAgentSession {
-            source: resume.source.clone(),
-            agent: resume.agent.clone(),
-            session_ref: self.reported_resume_chat.clone()?,
-        })
     }
 
     /// Changes whenever the stored resume command changes, so callers can
@@ -2056,226 +2016,104 @@ impl TerminalState {
         }
     }
 
-    /// Hands the pending plan and the chat's identity to a resume attempt.
+    /// Follows a restored chat that Herdr can resume by its ID. The caller has
+    /// just typed the pending plan's command.
     pub fn begin_resume_attempt(&mut self, now: Instant, writes: u64) {
-        let Some(plan) = self.pending_agent_resume_plan.take() else {
+        self.pending_agent_resume_plan = None;
+        let Some(session) = self.persisted_agent_session.clone().filter(|session| {
+            crate::agent_resume::plan(&session.source, &session.agent, &session.session_ref)
+                .is_some()
+        }) else {
             return;
         };
         let mut attempt = super::ResumeAttempt {
-            plan,
-            session: self.persisted_agent_session.clone(),
-            reported_resume: self.reported_resume.clone(),
-            managed_agent: self.agent_name.clone().zip(self.managed_agent_kind()),
+            session,
+            managed_agent: None,
             cwd: self.cwd.clone(),
             writes,
             launches: 0,
-            superseded: false,
             phase: super::ResumePhase::Paused,
         };
         attempt.launched(now, writes);
         self.resume_attempt = Some(attempt);
     }
 
-    /// Puts back the identity that the failed agent's exit cleared.
-    pub fn relaunch_resume_attempt(&mut self, now: Instant, writes: u64, name_available: bool) {
+    fn follow_resumed_agent(&mut self, agent: Agent, process_exited: bool, now: Instant) {
+        let Some(attempt) = self.resume_attempt.as_mut() else {
+            return;
+        };
+        let same_agent = crate::detect::parse_agent_label(&attempt.session.agent) == Some(agent);
+        let launched = matches!(attempt.phase, super::ResumePhase::Launched { .. });
+        match (same_agent, process_exited) {
+            (true, true) if launched => self.resume_failed(now),
+            // Someone started the agent by hand. It may be a login command, so
+            // the chat stays saved until the agent reports its own.
+            (true, false) if !launched => attempt.phase = super::ResumePhase::Paused,
+            (false, false) => self.resume_attempt = None,
+            _ => {}
+        }
+    }
+
+    fn resume_failed(&mut self, now: Instant) {
+        let managed_agent = self.agent_name.clone().zip(self.managed_agent_kind());
+        let Some(attempt) = self.resume_attempt.as_mut() else {
+            return;
+        };
+        attempt.managed_agent = managed_agent;
+        attempt.failed(now);
+        tracing::warn!(terminal = %self.id, agent = %attempt.session.agent, launches = attempt.launches, "resumed agent quit before its chat opened");
+    }
+
+    /// Handles a resumed agent that quit before detection saw it. Leaves the
+    /// terminal as a detected exit does.
+    pub fn resume_quit_unseen(&mut self, now: Instant) {
+        self.resume_failed(now);
+        self.persisted_agent_session = None;
+        self.set_reported_resume(None);
+        self.clear_agent_name();
+    }
+
+    /// Puts the identity back after the resume command was typed again.
+    pub fn resume_relaunched(&mut self, now: Instant, writes: u64, name_available: bool) {
         let Some(mut attempt) = self.resume_attempt.take() else {
             return;
         };
-        if let Some(session) = attempt.session.clone() {
-            self.set_persisted_agent_session(session);
-        }
-        if let Some(resume) = attempt.reported_resume.clone() {
-            self.restore_reported_resume(resume);
-        }
-        if !name_available {
-            attempt.managed_agent = None;
-        }
-        if let Some((name, kind)) = attempt.managed_agent.clone() {
+        self.set_persisted_agent_session(attempt.session.clone());
+        if let Some((name, kind)) = attempt.managed_agent.take().filter(|_| name_available) {
             self.restore_managed_agent(name, kind);
         }
         attempt.launched(now, writes);
         self.resume_attempt = Some(attempt);
     }
 
-    /// Applies an accepted report. The resumed agent has opened its chat, or
-    /// another agent now owns the pane.
-    fn resume_owner_reported(&mut self, agent_label: &str) {
-        self.managed_agent_launch_session = None;
-        match self.resume_attempt.as_mut() {
-            Some(attempt) if attempt.plan.agent == agent_label => {
-                attempt.phase = super::ResumePhase::Opened;
-            }
-            _ => self.resume_attempt = None,
-        }
-    }
-
-    /// A reported command belongs to the chat it was reported with. A new chat
-    /// reports its own command after its ID, or resumes by that ID.
-    fn drop_command_of_replaced_chat(&mut self) {
-        let Some(current) = self.current_session().map(|(_, _, chat)| chat.clone()) else {
-            return;
-        };
-        // A command without a known chat may have opened an earlier one.
-        let keep = match &self.reported_resume_chat {
-            Some(chat) => *chat == current,
-            None => self
-                .reported_resume
-                .as_ref()
-                .is_some_and(|resume| resume.names(&current)),
-        };
-        if !keep {
-            self.set_reported_resume(None);
-        } else if self.reported_resume.is_some() {
-            self.reported_resume_chat = Some(current);
-        }
-    }
-
-    /// The resume whose chat this terminal should save: one that has not opened,
-    /// unless the terminal already holds another chat or command.
+    /// The resume whose chat this terminal should save, unless the terminal
+    /// already holds another chat.
     pub(crate) fn unopened_resume(&self) -> Option<&super::ResumeAttempt> {
         self.resume_attempt.as_ref().filter(|attempt| {
-            attempt.phase != super::ResumePhase::Opened
-                && !attempt.superseded
-                && (self.current_session().is_none()
-                    || attempt
-                        .session
-                        .as_ref()
-                        .is_some_and(|session| self.holds_session(session)))
-                && (self.reported_resume.is_none()
-                    || self.reported_resume == attempt.reported_resume)
+            self.current_session_identity_for_persistence().is_none()
+                || self.holds_session(&attempt.session)
         })
-    }
-
-    /// The chat that a restored pane still has to open, whether or not it has
-    /// launched yet.
-    pub(crate) fn unopened_chat(&self) -> Option<&crate::agent_resume::PersistedAgentSession> {
-        if self.pending_agent_resume_plan.is_some() {
-            return self.persisted_agent_session.as_ref();
-        }
-        self.unopened_resume()?.session.as_ref()
     }
 
     pub(crate) fn holds_session(
         &self,
         session: &crate::agent_resume::PersistedAgentSession,
     ) -> bool {
-        self.current_session()
-            .is_some_and(|(_, agent, session_ref)| {
-                agent == session.agent && *session_ref == session.session_ref
-            })
-    }
-
-    pub(crate) fn managed_agent_launch_unconfirmed(&self) -> bool {
-        self.managed_agent_launch_session
+        let reported = self
+            .hook_authority
             .as_ref()
-            .is_some_and(|session| self.holds_session(session))
-    }
-
-    /// Clears the name but remembers the chat that a running agent was asked to
-    /// open, so that no other pane opens it too.
-    fn clear_agent_name_of_running_agent(&mut self) {
-        let session = self.managed_agent_launch_session.take();
-        self.clear_agent_name();
-        self.managed_agent_launch_session = session;
-    }
-
-    /// The command can also open another pane's chat, so resume this one by its ID. Returns whether anything changed.
-    pub(crate) fn resume_by_id(&mut self) -> bool {
-        let attempt = self.resume_attempt.as_mut();
-        let session = attempt.as_ref().map_or_else(
-            || self.persisted_agent_session.as_ref(),
-            |attempt| attempt.session.as_ref(),
-        );
-        let Some(plan) = session.and_then(|session| {
-            crate::agent_resume::plan(&session.source, &session.agent, &session.session_ref)
-        }) else {
-            return false;
+            .and_then(|authority| Some((&authority.agent_label, authority.session_ref.as_ref()?)));
+        let saved = || {
+            let session = self.persisted_agent_session.as_ref()?;
+            Some((&session.agent, &session.session_ref))
         };
-        if let Some(attempt) = attempt {
-            attempt.plan = plan;
-            attempt.reported_resume = None;
-        } else {
-            self.pending_agent_resume_plan = Some(plan);
-        }
-        self.set_reported_resume(None);
-        true
-    }
-
-    /// Gives up a first launch because another pane has opened the chat. The
-    /// empty plan still starts this pane's shell.
-    pub(crate) fn give_up_pending_resume(&mut self) {
-        if let Some(plan) = self.pending_agent_resume_plan.as_mut() {
-            plan.argv.clear();
-        }
-        self.persisted_agent_session = None;
-        self.set_reported_resume(None);
-        self.clear_agent_name();
-    }
-
-    /// Records that another pane has opened the chat of a resume that is still
-    /// starting. If this agent opens a chat too, it reports it itself.
-    pub(crate) fn supersede_resume(&mut self) {
-        let Some(attempt) = self.resume_attempt.as_mut() else {
-            return;
-        };
-        attempt.superseded = true;
-        self.persisted_agent_session = None;
-        self.set_reported_resume(None);
+        reported.or_else(saved) == Some((&session.agent, &session.session_ref))
     }
 
     /// Whether this terminal's chat ID is only the one that `agent start` was
     /// asked for. The agent has not opened the chat yet and may still quit.
-    pub(crate) fn chat_is_provisional(&self) -> bool {
-        self.requested_chat().is_some() || self.unopened_resume().is_some()
-    }
-
-    /// Applies an explicit rename, so that a later retry keeps the new name.
-    pub fn rename_agent(&mut self, name: Option<String>) {
-        if let Some(attempt) = self.resume_attempt.as_mut() {
-            // An agent that Herdr did not start stays unmanaged.
-            let kind = attempt.managed_agent.take().map(|(_, kind)| kind);
-            attempt.managed_agent = name.clone().zip(kind);
-        }
-        match name {
-            Some(name) => self.set_agent_name(name),
-            None => self.clear_agent_name_of_running_agent(),
-        }
-    }
-
-    /// Handles a resumed agent that quit before detection saw it. Leaves the
-    /// terminal as a detected exit does.
-    pub fn resume_quit_unseen(&mut self, now: Instant) {
-        self.persisted_agent_session = None;
-        self.set_reported_resume(None);
-        self.clear_agent_name();
-        self.resume_attempt = self
-            .resume_attempt
-            .take()
-            .filter(|attempt| !attempt.superseded);
-        if let Some(attempt) = self.resume_attempt.as_mut() {
-            attempt.failed(now);
-        }
-    }
-
-    fn reconcile_resume_attempt(&mut self, agent: Agent, process_exited: bool, now: Instant) {
-        let Some(mut attempt) = self.resume_attempt.take() else {
-            return;
-        };
-        let same_agent = crate::detect::parse_agent_label(&attempt.plan.agent) == Some(agent);
-        let keep = match attempt.phase {
-            _ if process_exited => !same_agent || attempt.survives_agent_exit(now),
-            super::ResumePhase::Launched { .. } | super::ResumePhase::Opened => same_agent,
-            // Someone started an agent by hand. The same kind of agent may be
-            // a login command or another failed resume, so the chat stays
-            // saved here until the agent reports its own.
-            super::ResumePhase::Waiting { .. } | super::ResumePhase::Paused => {
-                attempt.phase = super::ResumePhase::Paused;
-                same_agent
-            }
-        };
-        if keep {
-            self.resume_attempt = Some(attempt);
-        }
+    pub(crate) fn chat_is_requested(&self) -> bool {
+        self.managed_agent_launch_session.is_some()
     }
 
     pub fn restore_reported_resume(&mut self, resume: crate::agent_resume::ReportedAgentResume) {
@@ -2283,12 +2121,6 @@ impl TerminalState {
     }
 
     fn set_reported_resume(&mut self, resume: Option<crate::agent_resume::ReportedAgentResume>) {
-        let unchanged = self.reported_resume == resume;
-        self.reported_resume_chat = resume.as_ref().and_then(|_| {
-            self.current_session()
-                .map(|(_, _, chat)| chat.clone())
-                .or_else(|| self.reported_resume_chat.clone().filter(|_| unchanged))
-        });
         if self.reported_resume != resume {
             self.reported_resume = resume;
             self.reported_resume_revision += 1;
@@ -2419,7 +2251,6 @@ impl TerminalState {
         timeout: Duration,
     ) {
         self.codex_prompt_ready = false;
-        self.forget_requested_chat();
         self.set_agent_name(name);
         self.agent_process_acquisition_pending = true;
         self.agent_name_owner = Some(AgentNameOwner {
@@ -2530,14 +2361,7 @@ impl TerminalState {
                 return true;
             }
             if now >= deadline {
-                if known_agent == Some(managed.kind) {
-                    self.clear_agent_name_of_running_agent();
-                } else {
-                    // A slow launcher may still bring the agent up.
-                    let requested = self.managed_agent_launch_session.clone();
-                    self.clear_agent_name();
-                    self.managed_agent_launch_session = requested;
-                }
+                self.clear_agent_name();
                 return true;
             }
             if ready_after.is_none_or(|ready_after| now >= ready_after) {
@@ -2595,31 +2419,17 @@ impl TerminalState {
 
     pub fn clear_agent_name(&mut self) {
         self.codex_prompt_ready = false;
-        self.forget_requested_chat();
+        if self
+            .managed_agent_launch_session
+            .take()
+            .as_ref()
+            .is_some_and(|session| self.persisted_agent_session.as_ref() == Some(session))
+        {
+            self.persisted_agent_session = None;
+        }
         self.agent_name = None;
         self.agent_name_owner = None;
         self.managed_agent = None;
-    }
-
-    /// Forgets the chat that `agent start` was asked for but never opened.
-    pub(crate) fn forget_requested_chat(&mut self) {
-        let requested = self.managed_agent_launch_session.take();
-        if requested.is_some() && self.persisted_agent_session == requested {
-            self.persisted_agent_session = None;
-        }
-    }
-
-    /// The chat that `agent start` was asked for and has not opened yet.
-    pub(crate) fn requested_chat(&self) -> Option<&crate::agent_resume::PersistedAgentSession> {
-        self.managed_agent_launch_session.as_ref()
-    }
-
-    /// Whether a start timed out before its agent was seen. Only the shell can
-    /// tell whether the command is still running.
-    pub(crate) fn start_timed_out_unseen(&self) -> bool {
-        self.managed_agent_launch_session.is_some()
-            && self.managed_agent.is_none()
-            && self.detected_agent.is_none()
     }
 
     pub fn clear_agent_runtime_identity_after_respawn(&mut self) {
@@ -2902,41 +2712,6 @@ mod tests {
         assert_eq!(timed_out.agent_name, None);
         assert_eq!(timed_out.managed_agent_kind(), None);
         assert!(timed_out.persisted_agent_session.is_none());
-    }
-
-    #[test]
-    fn a_running_agent_keeps_its_requested_chat_after_the_start_timeout() {
-        let now = Instant::now();
-        let mut terminal = test_terminal();
-        terminal.begin_managed_agent(
-            "reviewer".into(),
-            Agent::Codex,
-            now,
-            Duration::from_millis(10),
-            Duration::from_millis(20),
-        );
-        terminal.set_managed_agent_launch_session(crate::agent_resume::PersistedAgentSession {
-            source: "herdr:codex".into(),
-            agent: "codex".into(),
-            session_ref: crate::agent_resume::AgentSessionRef::id("codex-session").unwrap(),
-        });
-        terminal.set_detected_state(Some(Agent::Codex), AgentState::Unknown);
-        terminal.reconcile_managed_agent_at(now + Duration::from_millis(20), false);
-        assert_eq!(terminal.agent_name, None);
-        assert_eq!(terminal.managed_agent_kind(), None);
-        assert!(terminal.chat_is_provisional());
-
-        terminal.set_detected_state_with_screen_signals_at(
-            Some(Agent::Codex),
-            AgentState::Unknown,
-            false,
-            false,
-            false,
-            true,
-            now + Duration::from_secs(1),
-        );
-        assert!(!terminal.chat_is_provisional());
-        assert!(terminal.persisted_agent_session.is_none());
     }
 
     #[test]

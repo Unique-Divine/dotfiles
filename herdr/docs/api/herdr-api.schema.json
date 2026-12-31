@@ -757,49 +757,6 @@
           ],
           "type": "string"
         },
-        "PaneAgentResumeInfo": {
-          "properties": {
-            "agent": {
-              "type": "string"
-            },
-            "launches": {
-              "description": "How many times Herdr has run the resume command.",
-              "format": "uint32",
-              "minimum": 0,
-              "type": "integer"
-            },
-            "state": {
-              "$ref": "#/schemas/event/$defs/PaneAgentResumeState"
-            }
-          },
-          "required": [
-            "agent",
-            "state",
-            "launches"
-          ],
-          "type": "object"
-        },
-        "PaneAgentResumeState": {
-          "oneOf": [
-            {
-              "enum": [
-                "starting",
-                "unknown"
-              ],
-              "type": "string"
-            },
-            {
-              "const": "waiting",
-              "description": "The agent quit before its chat opened, and Herdr will run it again.",
-              "type": "string"
-            },
-            {
-              "const": "paused",
-              "description": "Someone used the pane's shell, so Herdr stopped trying. The chat is\nstill saved for the next server start.",
-              "type": "string"
-            }
-          ]
-        },
         "PaneInfo": {
           "properties": {
             "agent": {
@@ -807,17 +764,6 @@
                 "string",
                 "null"
               ]
-            },
-            "agent_resume": {
-              "anyOf": [
-                {
-                  "$ref": "#/schemas/event/$defs/PaneAgentResumeInfo"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "description": "Set while a restored agent has not opened its chat yet."
             },
             "agent_session": {
               "anyOf": [
@@ -7956,49 +7902,6 @@
           ],
           "type": "string"
         },
-        "PaneAgentResumeInfo": {
-          "properties": {
-            "agent": {
-              "type": "string"
-            },
-            "launches": {
-              "description": "How many times Herdr has run the resume command.",
-              "format": "uint32",
-              "minimum": 0,
-              "type": "integer"
-            },
-            "state": {
-              "$ref": "#/schemas/success_response/$defs/PaneAgentResumeState"
-            }
-          },
-          "required": [
-            "agent",
-            "state",
-            "launches"
-          ],
-          "type": "object"
-        },
-        "PaneAgentResumeState": {
-          "oneOf": [
-            {
-              "enum": [
-                "starting",
-                "unknown"
-              ],
-              "type": "string"
-            },
-            {
-              "const": "waiting",
-              "description": "The agent quit before its chat opened, and Herdr will run it again.",
-              "type": "string"
-            },
-            {
-              "const": "paused",
-              "description": "Someone used the pane's shell, so Herdr stopped trying. The chat is\nstill saved for the next server start.",
-              "type": "string"
-            }
-          ]
-        },
         "PaneDirection": {
           "enum": [
             "left",
@@ -8087,17 +7990,6 @@
                 "string",
                 "null"
               ]
-            },
-            "agent_resume": {
-              "anyOf": [
-                {
-                  "$ref": "#/schemas/success_response/$defs/PaneAgentResumeInfo"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "description": "Set while a restored agent has not opened its chat yet."
             },
             "agent_session": {
               "anyOf": [

@@ -363,7 +363,6 @@ impl App {
                 .foreground_cwd_for_pane(pane_id, &self.terminal_runtimes)
                 .map(|cwd| cwd.display().to_string()),
             restore_error: terminal.restore_error.clone(),
-            agent_resume: terminal.resume_attempt.as_ref().map(agent_resume_info),
             label: terminal.manual_label.clone(),
             agent: terminal.effective_agent_label().map(str::to_string),
             title: presentation.title,
@@ -424,23 +423,6 @@ impl App {
                     is_linked_worktree: space.is_linked_worktree,
                 }),
         }
-    }
-}
-
-fn agent_resume_info(
-    attempt: &crate::terminal::ResumeAttempt,
-) -> crate::api::schema::PaneAgentResumeInfo {
-    use crate::api::schema::PaneAgentResumeState;
-    use crate::terminal::ResumePhase;
-
-    crate::api::schema::PaneAgentResumeInfo {
-        agent: attempt.plan.agent.clone(),
-        state: match attempt.phase {
-            ResumePhase::Launched { .. } | ResumePhase::Opened => PaneAgentResumeState::Starting,
-            ResumePhase::Waiting { .. } => PaneAgentResumeState::Waiting,
-            ResumePhase::Paused => PaneAgentResumeState::Paused,
-        },
-        launches: attempt.launches,
     }
 }
 

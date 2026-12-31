@@ -2,8 +2,6 @@ use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 
-use crate::detect::Agent;
-
 const MAX_SESSION_ID_LEN: usize = 512;
 const MAX_SESSION_PATH_LEN: usize = 4096;
 const MAX_RESUME_ARGS: usize = 64;
@@ -40,73 +38,18 @@ pub struct ReportedAgentResume {
 impl ReportedAgentResume {
     /// The same command can name different sessions in different directories,
     /// for example `agent --continue`, so the directory is part of its identity.
-    /// The reporter is not: it does not change which chat the agent opens.
     pub fn plan(&self, cwd: &Path) -> AgentResumePlan {
-        // Every way to ask for the latest chat opens the same one.
-        let chat = if self.continues_latest() {
-            "latest".to_string()
-        } else {
-            format!("argv\u{0}{}", self.argv.join("\u{0}"))
-        };
         AgentResumePlan {
             agent: self.agent.clone(),
             argv: self.argv.clone(),
-            dedupe_key: format!("{}\u{0}{}\u{0}{chat}", self.agent, cwd.display(),),
+            dedupe_key: format!(
+                "{}\u{0}{}\u{0}{}\u{0}argv\u{0}{}",
+                self.source,
+                self.agent,
+                cwd.display(),
+                self.argv.join("\u{0}")
+            ),
         }
-    }
-
-    /// Whether both commands open the same chat when run in one directory.
-    pub fn same_request(&self, other: &Self) -> bool {
-        self.agent == other.agent
-            && (self.argv == other.argv || self.continues_latest() && other.continues_latest())
-    }
-
-    /// Whether the command asks for the latest chat in its directory, which can
-    /// be one that another pane has open. Only the agent's own flags count: in
-    /// `sh -c "..."` the flag belongs to the shell.
-    pub fn continues_latest(&self) -> bool {
-        let Some((program, args)) = self.argv.split_first() else {
-            return false;
-        };
-        let label = crate::detect::parse_agent_label;
-        let agent = label(&self.agent);
-        if *program != self.agent && (agent.is_none() || label(program) != agent) {
-            return false;
-        }
-        // Text after the flag is a prompt, except that Hermes takes a chat title
-        // there. For an agent Herdr does not know, it could be either.
-        let may_name_chat = matches!(agent, None | Some(Agent::Hermes));
-        let continues = |flag: usize| {
-            !may_name_chat || args.get(flag + 1).is_none_or(|arg| arg.starts_with('-'))
-        };
-        args.iter()
-            .take_while(|arg| *arg != "--")
-            .enumerate()
-            .any(|(index, arg)| match (arg.as_str(), agent) {
-                ("--last", _) | ("-C", Some(Agent::Kimi)) => true,
-                // Codex sets a configuration value and Kimi runs a prompt.
-                ("-c", Some(Agent::Codex | Agent::Kimi)) => false,
-                ("-c" | "--continue", _) => continues(index),
-                _ => false,
-            })
-    }
-
-    /// Whether the command names this chat of the same agent, wherever it runs.
-    pub fn opens(&self, agent: &str, chat: &AgentSessionRef) -> bool {
-        self.agent == agent && self.names(chat)
-    }
-
-    /// Whether the command names this chat. One that does not, for example
-    /// `agent --continue`, can open any chat of the agent in its directory. Its
-    /// other arguments are a prompt or options, even if one contains an ID.
-    pub fn names(&self, chat: &AgentSessionRef) -> bool {
-        !self.continues_latest()
-            && self.argv.iter().skip(1).any(|arg| {
-                *arg == chat.value
-                    || arg
-                        .split_once('=')
-                        .is_some_and(|(_, value)| value == chat.value)
-            })
     }
 }
 
@@ -437,35 +380,6 @@ mod tests {
 
     fn argv(parts: &[&str]) -> Vec<String> {
         parts.iter().map(|part| part.to_string()).collect()
-    }
-
-    #[test]
-    fn latest_chat_flags_follow_each_agent() {
-        for (agent, command, latest) in [
-            ("claude", "claude --continue", true),
-            ("claude", "claude -c summarize", true),
-            ("claude", "claude --model m --continue summarize", true),
-            ("claude", "claude -- --continue", false),
-            ("claude", "claude --resume a", false),
-            ("cursor", "cursor-agent --continue", true),
-            ("codex", "codex resume --last summarize", true),
-            ("codex", "codex -c model=m", false),
-            ("kimi", "kimi -C", true),
-            ("kimi", "kimi -c summarize", false),
-            ("hermes", "hermes -c", true),
-            ("hermes", "hermes -c title", false),
-            ("custom", "custom --continue", true),
-            ("custom", "custom --continue name", false),
-            ("claude", "sh -c claude", false),
-            ("claude", "open-chat --continue", false),
-        ] {
-            let resume = ReportedAgentResume {
-                source: "test".into(),
-                agent: agent.into(),
-                argv: command.split(' ').map(str::to_string).collect(),
-            };
-            assert_eq!(resume.continues_latest(), latest, "{command}");
-        }
     }
 
     #[test]
