@@ -57,15 +57,37 @@ impl ReportedAgentResume {
         }
     }
 
+    /// Whether both commands open the same chat when run in one directory.
+    pub fn same_request(&self, other: &Self) -> bool {
+        self.source == other.source
+            && self.agent == other.agent
+            && (self.argv == other.argv || self.continues_latest() && other.continues_latest())
+    }
+
     /// Whether the command asks for the latest chat in its directory, which can
-    /// be one that another pane has open.
+    /// be one that another pane has open. Only the agent's own flags count: in
+    /// `sh -c "..."` the flag belongs to the shell.
     pub fn continues_latest(&self) -> bool {
-        self.argv.iter().skip(1).any(|arg| match arg.as_str() {
-            "--continue" | "--last" => true,
-            // For Codex this sets a configuration value.
-            "-c" => self.agent != "codex",
-            _ => false,
-        })
+        let Some((program, args)) = self.argv.split_first() else {
+            return false;
+        };
+        let label = crate::detect::parse_agent_label;
+        let runs_agent = *program == self.agent
+            || label(program).is_some_and(|agent| label(&self.agent) == Some(agent));
+        // With a value, the flag can name a chat instead.
+        let has_value = |flag: usize| args.get(flag + 1).is_some_and(|arg| !arg.starts_with('-'));
+        runs_agent
+            && args
+                .iter()
+                .take_while(|arg| *arg != "--")
+                .enumerate()
+                .any(|(index, arg)| match arg.as_str() {
+                    "--last" => true,
+                    "--continue" => !has_value(index),
+                    // For Codex this sets a configuration value.
+                    "-c" => self.agent != "codex" && !has_value(index),
+                    _ => false,
+                })
     }
 
     /// Whether the command names this chat of the same agent, wherever it runs.

@@ -1557,6 +1557,22 @@ mod tests {
             launches(&[(None, resume_last), (a, last)]),
             [None, by_id("a")]
         );
+        // A flag of a wrapper, or one with a value, does not ask for the latest chat.
+        for commands in [
+            ["sh -c codex-chat-a", "sh -c codex-chat-b"],
+            ["open-chat-a --continue", "open-chat-b --continue"],
+            ["codex --continue chat-a", "codex --continue chat-b"],
+            ["codex -c model=a", "codex -c model=b"],
+            ["codex -- --last", "codex a -- --last"],
+        ] {
+            let [first, second] = commands.map(Some);
+            for (first, second) in [(first, second), (second, first)] {
+                assert_eq!(
+                    launches(&[(None, first), (None, second)]),
+                    [used(first), used(second)]
+                );
+            }
+        }
         // The latest chat may be one that another pane has, with or without its ID.
         assert_eq!(launches(&[(None, last)]), [used(last)]);
         assert_eq!(launches(&[(a, None), (None, last)]), [by_id("a"), None]);

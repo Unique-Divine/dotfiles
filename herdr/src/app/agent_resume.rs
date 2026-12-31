@@ -524,10 +524,7 @@ impl App {
                     .reported_resume()
                     .zip(claim.reported_resume)
                     .is_some_and(|(resume, claimed)| {
-                        let key = |resume: &crate::agent_resume::ReportedAgentResume| {
-                            resume.plan(claim.cwd).dedupe_key
-                        };
-                        key(resume) == key(claimed) && directory() == *claim.cwd
+                        resume.same_request(claimed) && directory() == *claim.cwd
                     })
             };
             let same_chat = match (terminal.current_session(), claim.session) {
