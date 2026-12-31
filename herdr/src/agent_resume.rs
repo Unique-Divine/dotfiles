@@ -2,6 +2,8 @@ use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 
+use crate::detect::Agent;
+
 const MAX_SESSION_ID_LEN: usize = 512;
 const MAX_SESSION_PATH_LEN: usize = 4096;
 const MAX_RESUME_ARGS: usize = 64;
@@ -72,22 +74,26 @@ impl ReportedAgentResume {
             return false;
         };
         let label = crate::detect::parse_agent_label;
-        let runs_agent = *program == self.agent
-            || label(program).is_some_and(|agent| label(&self.agent) == Some(agent));
-        // With a value, the flag can name a chat instead.
-        let has_value = |flag: usize| args.get(flag + 1).is_some_and(|arg| !arg.starts_with('-'));
-        runs_agent
-            && args
-                .iter()
-                .take_while(|arg| *arg != "--")
-                .enumerate()
-                .any(|(index, arg)| match arg.as_str() {
-                    "--last" => true,
-                    "--continue" => !has_value(index),
-                    // For Codex this sets a configuration value.
-                    "-c" => self.agent != "codex" && !has_value(index),
-                    _ => false,
-                })
+        let agent = label(&self.agent);
+        if *program != self.agent && (agent.is_none() || label(program) != agent) {
+            return false;
+        }
+        // Text after the flag is a prompt, except that Hermes takes a chat title
+        // there. For an agent Herdr does not know, it could be either.
+        let may_name_chat = matches!(agent, None | Some(Agent::Hermes));
+        let continues = |flag: usize| {
+            !may_name_chat || args.get(flag + 1).is_none_or(|arg| arg.starts_with('-'))
+        };
+        args.iter()
+            .take_while(|arg| *arg != "--")
+            .enumerate()
+            .any(|(index, arg)| match (arg.as_str(), agent) {
+                ("--last", _) | ("-C", Some(Agent::Kimi)) => true,
+                // Codex sets a configuration value and Kimi runs a prompt.
+                ("-c", Some(Agent::Codex | Agent::Kimi)) => false,
+                ("-c" | "--continue", _) => continues(index),
+                _ => false,
+            })
     }
 
     /// Whether the command names this chat of the same agent, wherever it runs.
@@ -434,6 +440,35 @@ mod tests {
 
     fn argv(parts: &[&str]) -> Vec<String> {
         parts.iter().map(|part| part.to_string()).collect()
+    }
+
+    #[test]
+    fn latest_chat_flags_follow_each_agent() {
+        for (agent, command, latest) in [
+            ("claude", "claude --continue", true),
+            ("claude", "claude -c summarize", true),
+            ("claude", "claude --model m --continue summarize", true),
+            ("claude", "claude -- --continue", false),
+            ("claude", "claude --resume a", false),
+            ("cursor", "cursor-agent --continue", true),
+            ("codex", "codex resume --last summarize", true),
+            ("codex", "codex -c model=m", false),
+            ("kimi", "kimi -C", true),
+            ("kimi", "kimi -c summarize", false),
+            ("hermes", "hermes -c", true),
+            ("hermes", "hermes -c title", false),
+            ("custom", "custom --continue", true),
+            ("custom", "custom --continue name", false),
+            ("claude", "sh -c claude", false),
+            ("claude", "open-chat --continue", false),
+        ] {
+            let resume = ReportedAgentResume {
+                source: "test".into(),
+                agent: agent.into(),
+                argv: command.split(' ').map(str::to_string).collect(),
+            };
+            assert_eq!(resume.continues_latest(), latest, "{command}");
+        }
     }
 
     #[test]

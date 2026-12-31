@@ -2137,6 +2137,10 @@ mod tests {
         );
         // Another spelling of the same request has the chat open.
         assert_eq!(retry(false, &["pi", "-c"], true), (None, None, false));
+        assert_eq!(
+            retry(false, &["pi", "-c", "summarize"], true),
+            (None, None, false)
+        );
         assert_eq!(retry(false, &["pi", "-c"], false), (by_command, None, true));
     }
 

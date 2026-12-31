@@ -1493,18 +1493,19 @@ mod tests {
 
     #[test]
     fn a_command_that_could_open_another_chat_is_not_used() {
-        let launches = |panes: &[(Option<&str>, Option<&str>)]| {
+        let launches_of = |agent: &str, panes: &[(Option<&str>, Option<&str>)]| {
+            let source = format!("herdr:{agent}");
             let panes: Vec<_> = panes
                 .iter()
                 .map(|(chat, command)| {
                     serde_json::from_value(serde_json::json!({
                         "cwd": "/project",
                         "agent_session": chat.map(|id| serde_json::json!({
-                            "source": "herdr:codex", "agent": "codex", "kind": "id", "value": id,
+                            "source": source, "agent": agent, "kind": "id", "value": id,
                         })),
                         "agent_resume": command.map(|command| serde_json::json!({
-                            "source": "herdr:codex",
-                            "agent": "codex",
+                            "source": source,
+                            "agent": agent,
                             "argv": command.split(' ').collect::<Vec<_>>(),
                         })),
                     }))
@@ -1513,6 +1514,7 @@ mod tests {
                 .collect();
             restored_commands(&panes)
         };
+        let launches = |panes: &[_]| launches_of("codex", panes);
         let by_id = |id: &str| Some(format!("codex --no-daemon resume {id}"));
         let last = Some("codex resume --last");
         let (a, b) = (Some("a"), Some("b"));
@@ -1557,11 +1559,25 @@ mod tests {
             launches(&[(None, resume_last), (a, last)]),
             [None, by_id("a")]
         );
-        // A flag of a wrapper, or one with a value, does not ask for the latest chat.
+        // A prompt does not change which chat that is, and a lone command keeps it.
+        let resumed = Some("claude --resume a".to_string());
+        for flag in ["--continue", "-c"] {
+            let command = format!("claude {flag} summarize");
+            let prompt = Some(command.as_str());
+            assert_eq!(launches_of("claude", &[(None, prompt)]), [used(prompt)]);
+            assert_eq!(
+                launches_of("claude", &[(a, None), (None, prompt)]),
+                [resumed.clone(), None]
+            );
+            assert_eq!(
+                launches_of("claude", &[(None, prompt), (a, None)]),
+                [None, resumed.clone()]
+            );
+        }
+        // The flag of a wrapper, or a flag that means something else, is no such request.
         for commands in [
             ["sh -c codex-chat-a", "sh -c codex-chat-b"],
             ["open-chat-a --continue", "open-chat-b --continue"],
-            ["codex --continue chat-a", "codex --continue chat-b"],
             ["codex -c model=a", "codex -c model=b"],
             ["codex -- --last", "codex a -- --last"],
         ] {
