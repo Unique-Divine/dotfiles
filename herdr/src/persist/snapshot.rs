@@ -371,28 +371,42 @@ fn capture_tab(
                 _ => (agent_name, managed_agent_kind),
             };
         let launch_argv = terminal.and_then(|terminal| terminal.launch_argv.clone());
-        let agent_session = terminal.and_then(|terminal| {
-            if let Some(authority) = terminal.hook_authority.as_ref() {
-                if let Some(session_ref) = authority.session_ref.as_ref() {
-                    return Some(PaneAgentSessionSnapshot {
-                        source: authority.source.clone(),
-                        agent: authority.agent_label.clone(),
-                        kind: session_ref.kind,
-                        value: session_ref.value.clone(),
-                    });
-                }
-            }
-            terminal
-                .persisted_agent_session
-                .as_ref()
-                .or_else(|| resume_attempt?.session.as_ref())
-                .map(|session| PaneAgentSessionSnapshot {
-                    source: session.source.clone(),
-                    agent: session.agent.clone(),
-                    kind: session.session_ref.kind,
-                    value: session.session_ref.value.clone(),
+        // While `agent start` opens a chat that another pane is still waiting
+        // for, the waiting pane saves it. That start may fail.
+        let chat_saved_elsewhere = terminal.is_some_and(|terminal| {
+            terminal.managed_agent_launch_unconfirmed()
+                && terminals.values().any(|other| {
+                    other.id != terminal.id
+                        && other
+                            .unopened_resume()
+                            .and_then(|attempt| attempt.session.as_ref())
+                            .is_some_and(|session| terminal.holds_session(session))
                 })
         });
+        let agent_session = terminal
+            .filter(|_| !chat_saved_elsewhere)
+            .and_then(|terminal| {
+                if let Some(authority) = terminal.hook_authority.as_ref() {
+                    if let Some(session_ref) = authority.session_ref.as_ref() {
+                        return Some(PaneAgentSessionSnapshot {
+                            source: authority.source.clone(),
+                            agent: authority.agent_label.clone(),
+                            kind: session_ref.kind,
+                            value: session_ref.value.clone(),
+                        });
+                    }
+                }
+                terminal
+                    .persisted_agent_session
+                    .as_ref()
+                    .or_else(|| resume_attempt?.session.as_ref())
+                    .map(|session| PaneAgentSessionSnapshot {
+                        source: session.source.clone(),
+                        agent: session.agent.clone(),
+                        kind: session.session_ref.kind,
+                        value: session.session_ref.value.clone(),
+                    })
+            });
         let agent_resume = terminal
             .and_then(|terminal| terminal.reported_resume())
             .or_else(|| resume_attempt?.reported_resume.as_ref())
