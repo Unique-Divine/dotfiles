@@ -6316,6 +6316,55 @@ async fn headless_scheduled_tasks_start_pending_agent_resume_without_foreground_
 }
 
 #[test]
+fn attaching_while_another_pane_starts_the_chat_asks_to_retry() {
+    with_terminal_session_test_server(|server, terminal_id, target, _| {
+        let chat = crate::agent_resume::PersistedAgentSession {
+            source: "herdr:codex".into(),
+            agent: "codex".into(),
+            session_ref: crate::agent_resume::AgentSessionRef::id("chat").unwrap(),
+        };
+        // This pane is running `agent start` for the chat.
+        let terminal = server.app.state.terminals.get_mut(&terminal_id).unwrap();
+        terminal.begin_managed_agent(
+            "other".into(),
+            crate::detect::Agent::Codex,
+            Instant::now(),
+            Duration::ZERO,
+            Duration::from_secs(30),
+        );
+        terminal.set_managed_agent_launch_session(chat.clone());
+        // The restored pane has not launched it yet.
+        let mut workspace = crate::workspace::Workspace::test_new("restored");
+        workspace.id = "restored".into();
+        let pending_id = workspace
+            .terminal_id(workspace.tabs[0].root_pane)
+            .unwrap()
+            .clone();
+        server.app.state.workspaces.push(workspace);
+        server.app.state.ensure_test_terminals();
+        let pending = server.app.state.terminals.get_mut(&pending_id).unwrap();
+        pending.pending_agent_resume_plan =
+            crate::agent_resume::plan(&chat.source, &chat.agent, &chat.session_ref);
+        pending.set_persisted_agent_session(chat);
+
+        let control_rx = connect_pending_terminal_client_with_control_rx(server, 7);
+        assert_ne!(pending_id.to_string(), target);
+        assert!(
+            !server.handle_server_event(ServerEvent::ClientControlTerminal {
+                client_id: 7,
+                target: pending_id.to_string(),
+                takeover: false,
+            })
+        );
+        assert!(!server.clients.contains_key(&7));
+        assert!(server.terminal_attach_owners.is_empty());
+        assert!(server.app.terminal_runtimes.get(&pending_id).is_none());
+        let reason = read_server_shutdown_reason(control_rx.recv().expect("shutdown message"));
+        assert!(reason.unwrap().ends_with("; retry"));
+    });
+}
+
+#[test]
 fn terminal_attach_resize_uses_known_cell_geometry_without_pixel_mouse() {
     with_terminal_session_test_server(|server, _other_terminal_id, terminal_id, _pane_id| {
         let mut client = ClientConnection::new(

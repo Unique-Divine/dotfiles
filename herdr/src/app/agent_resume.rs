@@ -205,6 +205,19 @@ impl App {
         pane_infos
     }
 
+    /// Whether a restored terminal cannot launch yet, because another pane is
+    /// still starting its chat.
+    pub(crate) fn first_launch_must_wait(
+        &mut self,
+        terminal_id: &crate::terminal::TerminalId,
+    ) -> bool {
+        if self.terminal_runtimes.get(terminal_id).is_some() {
+            return false;
+        }
+        self.release_chats_open_elsewhere(Instant::now());
+        self.chat_is_starting_elsewhere(terminal_id)
+    }
+
     pub(crate) fn start_pending_agent_resume_for_terminal(
         &mut self,
         terminal_id: &crate::terminal::TerminalId,
@@ -216,8 +229,7 @@ impl App {
             return false;
         }
         let now = Instant::now();
-        self.release_chats_open_elsewhere(now);
-        if self.chat_is_starting_elsewhere(terminal_id) {
+        if self.first_launch_must_wait(terminal_id) {
             return false;
         }
         let Some((pane_id, cwd, plan)) = self.state.workspaces.iter().find_map(|ws| {
@@ -445,16 +457,10 @@ impl App {
             .collect();
         let mut released = false;
         for (id, holders) in held {
-            for other in &holders.same_command {
-                if let Some(terminal) = self.state.terminals.get_mut(other) {
-                    terminal.drop_shared_command();
-                    released = true;
-                }
-            }
             let Some(terminal) = self.state.terminals.get_mut(&id) else {
                 continue;
             };
-            if !holders.same_command.is_empty() {
+            if holders.ambiguous_command {
                 released |= terminal.resume_by_id();
             }
             if terminal.pending_agent_resume_plan.is_some() {
@@ -506,16 +512,16 @@ impl App {
             if other == id || self.terminal_runtimes.get(other).is_none() {
                 continue;
             }
-            // The directory needs a system call, so compare the command first.
+            // This needs a system call, so compare everything else first.
+            let directory = || {
+                self.terminal_runtimes
+                    .get(other)
+                    .and_then(|runtime| runtime.cwd_for_persistence())
+                    .unwrap_or_else(|| terminal.cwd.clone())
+            };
             let same_command = || {
                 terminal.reported_resume().is_some_and(|resume| {
-                    Some(resume) == claim.reported_resume
-                        && self
-                            .terminal_runtimes
-                            .get(other)
-                            .and_then(|runtime| runtime.cwd_for_persistence())
-                            .unwrap_or_else(|| terminal.cwd.clone())
-                            == *claim.cwd
+                    Some(resume) == claim.reported_resume && directory() == *claim.cwd
                 })
             };
             let same_chat = match (terminal.current_session(), claim.session) {
@@ -524,9 +530,8 @@ impl App {
                 _ => same_command(),
             };
             if !same_chat {
-                if same_command() {
-                    holders.same_command.push(other.clone());
-                }
+                holders.ambiguous_command = holders.ambiguous_command
+                    || claim.command_can_open_chat_of(terminal) && directory() == *claim.cwd;
             } else if terminal.chat_is_provisional() {
                 holders.starting = true;
             } else {
@@ -632,14 +637,26 @@ impl<'a> ChatClaim<'a> {
             cwd: &attempt.cwd,
         })
     }
+
+    /// Whether the command does not name its own chat while the other terminal
+    /// has a different chat of the same agent.
+    fn command_can_open_chat_of(&self, other: &crate::terminal::TerminalState) -> bool {
+        let (Some(session), Some(resume)) = (self.session, self.reported_resume) else {
+            return false;
+        };
+        !resume.names(&session.session_ref)
+            && other
+                .current_session()
+                .is_some_and(|(source, agent, _)| source == resume.source && agent == resume.agent)
+    }
 }
 
 #[derive(Default, PartialEq, Eq)]
 struct ChatHolders {
     open: bool,
     starting: bool,
-    /// Panes where another chat runs under the same command.
-    same_command: Vec<crate::terminal::TerminalId>,
+    /// The command could open another pane's chat instead.
+    ambiguous_command: bool,
 }
 
 enum ResumeStep {
@@ -1872,7 +1889,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_live_command_collision_leaves_both_chats_with_their_ids() {
+    async fn repeated_reports_of_a_shared_command_do_not_bring_it_back() {
         let mut fixture = resume_fixture(2);
         fixture.launch_with_command(0);
         let cwd = fixture.terminal(0).cwd.clone();
@@ -1881,13 +1898,62 @@ mod tests {
         other.cwd = cwd;
         other.restore_reported_resume(last_command());
         fixture.advance(5);
-        for (pane, chat) in [(0, "chat-0"), (1, "chat-1")] {
-            let saved = fixture.saved_pane(pane);
-            assert_eq!(saved.agent_session.unwrap().value, chat);
-            assert!(saved.agent_resume.is_none());
-        }
-        // The other chat is open, so it is not launched again.
-        assert_eq!(fixture.phase(1), None);
+        fixture.quit(0, 10);
+        fixture.advance(15);
+        fixture.detect(0, crate::detect::Agent::Codex, false, 16);
+        fixture.report_chat(0, "chat-0", 1, Some("resume"));
+        fixture.advance(17);
+        // The other chat reports the shared command once more.
+        fixture.detect(1, crate::detect::Agent::Codex, false, 18);
+        fixture.report_chat(1, "chat-1", 2, Some("resume"));
+        fixture.terminal(1).record_reported_resume(
+            "herdr:codex",
+            "codex",
+            Some(2),
+            last_command().argv,
+        );
+        let saved = [fixture.saved_pane(0), fixture.saved_pane(1)];
+        assert_eq!(
+            crate::persist::restored_commands(&saved),
+            [0, 1].map(|chat| Some(format!("codex --no-daemon resume chat-{chat}")))
+        );
+    }
+
+    #[test]
+    fn a_state_report_without_an_id_does_not_free_the_command() {
+        use crate::agent_resume::AgentSessionRef;
+        use crate::detect::{Agent, AgentState};
+
+        let mut terminal = crate::terminal::TerminalState::new(
+            crate::terminal::TerminalId::alloc(),
+            "/project".into(),
+        );
+        let report =
+            |terminal: &mut crate::terminal::TerminalState, chat: &str, seq, start: &str| {
+                terminal.set_agent_session_ref_for_session_start(
+                    "herdr:pi".into(),
+                    "pi".into(),
+                    AgentSessionRef::id(chat),
+                    Some(seq),
+                    Some(start.into()),
+                );
+            };
+        terminal.set_detected_state(Some(Agent::Pi), AgentState::Idle);
+        report(&mut terminal, "chat-a", 1, "resume");
+        let argv = vec!["pi".into(), "--session".into(), "chat-a".into()];
+        assert!(terminal.record_reported_resume("herdr:pi", "pi", Some(1), argv));
+        terminal.set_hook_authority(
+            "herdr:pi".into(),
+            "pi".into(),
+            AgentState::Working,
+            None,
+            Some(2),
+        );
+        assert!(terminal.current_session().is_none());
+        assert!(terminal.reported_resume().is_some());
+        report(&mut terminal, "chat-b", 3, "startup");
+        assert_eq!(terminal.current_session().unwrap().2.value, "chat-b");
+        assert!(terminal.reported_resume().is_none());
     }
 
     #[tokio::test]

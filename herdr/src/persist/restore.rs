@@ -26,14 +26,14 @@ use super::{
 struct AgentRestoreState<'a> {
     enabled: bool,
     resumed_sessions: &'a mut HashSet<String>,
-    shared_commands: &'a HashSet<String>,
+    ambiguous_commands: &'a HashSet<String>,
 }
 
 struct PaneRestoreStartup<'a> {
     restore_plan: Option<crate::agent_resume::AgentResumePlan>,
     initial_history_ansi: Option<&'a str>,
     duplicate_agent_session: bool,
-    /// Another pane has the same command, so this one resumes its own chat ID.
+    /// The command could open another pane's chat, so this one resumes by its ID.
     reported_command_taken: bool,
     reserved_agent_sessions: Vec<String>,
 }
@@ -42,7 +42,7 @@ struct RestoreRuntimeContext<'a> {
     scrollback_limit_bytes: usize,
     shell_config: crate::pane::PaneShellConfig<'a>,
     resume_agents_on_restore: bool,
-    shared_commands: &'a HashSet<String>,
+    ambiguous_commands: &'a HashSet<String>,
     events: mpsc::Sender<AppEvent>,
     render_notify: Arc<Notify>,
     render_dirty: Arc<RenderSignal>,
@@ -284,7 +284,7 @@ fn restore_with_imports_and_failures(
     let mut terminals = HashMap::new();
     let mut terminal_runtimes = HashMap::new();
     let mut resumed_agent_sessions = HashSet::new();
-    let shared_commands = shared_resume_commands(
+    let ambiguous_commands = ambiguous_resume_commands(
         snapshot
             .workspaces
             .iter()
@@ -297,7 +297,7 @@ fn restore_with_imports_and_failures(
             scrollback_limit_bytes,
             shell_config,
             resume_agents_on_restore,
-            shared_commands: &shared_commands,
+            ambiguous_commands: &ambiguous_commands,
             events: events.clone(),
             render_notify: render_notify.clone(),
             render_dirty: render_dirty.clone(),
@@ -558,7 +558,7 @@ fn restore_tab(
             let mut agent_restore = AgentRestoreState {
                 enabled: runtime_context.resume_agents_on_restore,
                 resumed_sessions: resumed_agent_sessions,
-                shared_commands: runtime_context.shared_commands,
+                ambiguous_commands: runtime_context.ambiguous_commands,
             };
             pane_restore_startup(
                 saved_agent_session,
@@ -823,33 +823,86 @@ fn restore_tab(
     )
 }
 
-/// Finds the commands that were saved for more than one chat, for example
-/// `codex resume --last`. Such a command can only open one of them.
-fn shared_resume_commands<'a>(
+/// Finds the commands that could open another pane's chat. A command such as
+/// `codex resume --last` does not name its chat, so it is only safe while no
+/// other chat of that agent is saved in the same directory.
+fn ambiguous_resume_commands<'a>(
     panes: impl Iterator<Item = &'a super::snapshot::PaneSnapshot>,
 ) -> HashSet<String> {
-    let mut chats = HashMap::<String, Option<String>>::new();
-    let mut shared = HashSet::new();
+    let mut chats = HashMap::<_, HashSet<Option<String>>>::new();
+    let mut commands_without_chat = HashSet::new();
+    let mut commands = Vec::new();
     for pane in panes {
-        let Some(resume) = saved_reported_resume(pane) else {
+        let session = pane.agent_session.as_ref().and_then(|session| {
+            Some((
+                persisted_agent_session_from_snapshot(session)?,
+                restore_plan_for_snapshot(session, true)?.dedupe_key,
+            ))
+        });
+        let resume = saved_reported_resume(pane).map(reported_resume_from_snapshot);
+        let Some((source, agent)) = session
+            .as_ref()
+            .map(|(session, _)| (session.source.clone(), session.agent.clone()))
+            .or_else(|| {
+                Some((
+                    resume.as_ref()?.source.clone(),
+                    resume.as_ref()?.agent.clone(),
+                ))
+            })
+        else {
             continue;
         };
-        let command = reported_resume_from_snapshot(resume)
-            .plan(&pane.cwd)
-            .dedupe_key;
-        let chat = pane
-            .agent_session
-            .as_ref()
-            .and_then(|session| restore_plan_for_snapshot(session, true))
-            .map(|plan| plan.dedupe_key);
-        if chats
-            .insert(command.clone(), chat.clone())
-            .is_some_and(|other| other != chat)
-        {
-            shared.insert(command);
+        let place = (source, agent, &pane.cwd);
+        chats
+            .entry(place.clone())
+            .or_default()
+            .insert(session.as_ref().map(|(_, key)| key.clone()));
+        let Some(resume) = resume else {
+            continue;
+        };
+        let command = resume.plan(&pane.cwd).dedupe_key;
+        match session {
+            Some((session, _)) => {
+                commands.push((place, command, resume.names(&session.session_ref)));
+            }
+            None => {
+                commands_without_chat.insert(command);
+            }
         }
     }
-    shared
+    commands
+        .into_iter()
+        .filter(|(place, command, names_chat)| {
+            !names_chat && chats[place].len() > 1 || commands_without_chat.contains(command)
+        })
+        .map(|(_, command, _)| command)
+        .collect()
+}
+
+/// The commands that a restart would run for these panes, in order.
+#[cfg(test)]
+pub(crate) fn restored_commands(panes: &[super::snapshot::PaneSnapshot]) -> Vec<Option<String>> {
+    let ambiguous = ambiguous_resume_commands(panes.iter());
+    let mut resumed = HashSet::new();
+    let mut agent_restore = AgentRestoreState {
+        enabled: true,
+        resumed_sessions: &mut resumed,
+        ambiguous_commands: &ambiguous,
+    };
+    panes
+        .iter()
+        .map(|pane| {
+            pane_restore_startup(
+                pane.agent_session.as_ref(),
+                saved_reported_resume(pane),
+                &pane.cwd,
+                None,
+                &mut agent_restore,
+            )
+            .restore_plan
+            .map(|plan| plan.argv.join(" "))
+        })
+        .collect()
 }
 
 fn pane_restore_startup<'a>(
@@ -874,7 +927,7 @@ fn pane_restore_startup<'a>(
     let has_native_agent_restore = reported.is_some() || native.is_some();
     let taken = |plan: &crate::agent_resume::AgentResumePlan| {
         agent_restore.resumed_sessions.contains(&plan.dedupe_key)
-            || agent_restore.shared_commands.contains(&plan.dedupe_key)
+            || agent_restore.ambiguous_commands.contains(&plan.dedupe_key)
     };
     let reported_command_taken = reported.as_ref().is_some_and(taken);
     let native_key = native.as_ref().map(|plan| plan.dedupe_key.clone());
@@ -1280,7 +1333,7 @@ mod tests {
         let mut agent_restore = AgentRestoreState {
             enabled: true,
             resumed_sessions: &mut resumed,
-            shared_commands: &HashSet::new(),
+            ambiguous_commands: &HashSet::new(),
         };
 
         let startup = pane_restore_startup(
@@ -1312,7 +1365,7 @@ mod tests {
         let mut agent_restore = AgentRestoreState {
             enabled: true,
             resumed_sessions: &mut resumed,
-            shared_commands: &HashSet::new(),
+            ambiguous_commands: &HashSet::new(),
         };
 
         let first = pane_restore_startup(
@@ -1363,7 +1416,7 @@ mod tests {
         let mut agent_restore = AgentRestoreState {
             enabled: true,
             resumed_sessions: &mut resumed,
-            shared_commands: &HashSet::new(),
+            ambiguous_commands: &HashSet::new(),
         };
 
         let project_a = std::path::Path::new("/project-a");
@@ -1399,7 +1452,7 @@ mod tests {
         let mut disabled = AgentRestoreState {
             enabled: false,
             resumed_sessions: &mut resumed,
-            shared_commands: &HashSet::new(),
+            ambiguous_commands: &HashSet::new(),
         };
         let startup = pane_restore_startup(
             None,
@@ -1413,56 +1466,49 @@ mod tests {
     }
 
     #[test]
-    fn chats_saved_with_the_same_command_all_resume_by_id() {
-        let pane = |chat: Option<&str>| -> super::super::snapshot::PaneSnapshot {
-            serde_json::from_value(serde_json::json!({
-                "cwd": "/project",
-                "agent_session": chat.map(|id| serde_json::json!({
-                    "source": "herdr:codex", "agent": "codex", "kind": "id", "value": id,
-                })),
-                "agent_resume": {
-                    "source": "herdr:codex",
-                    "agent": "codex",
-                    "argv": ["codex", "resume", "--last"],
-                },
-            }))
-            .unwrap()
-        };
-        let launches = |chats: &[Option<&str>]| -> Vec<Option<String>> {
-            let panes: Vec<_> = chats.iter().map(|chat| pane(*chat)).collect();
-            let shared = shared_resume_commands(panes.iter());
-            let mut resumed = HashSet::new();
-            let mut agent_restore = AgentRestoreState {
-                enabled: true,
-                resumed_sessions: &mut resumed,
-                shared_commands: &shared,
-            };
-            panes
+    fn a_command_that_could_open_another_chat_is_not_used() {
+        let launches = |panes: &[(Option<&str>, Option<&str>)]| {
+            let panes: Vec<_> = panes
                 .iter()
-                .map(|pane| {
-                    pane_restore_startup(
-                        pane.agent_session.as_ref(),
-                        pane.agent_resume.as_ref(),
-                        &pane.cwd,
-                        None,
-                        &mut agent_restore,
-                    )
-                    .restore_plan
-                    .map(|plan| plan.argv.join(" "))
+                .map(|(chat, command)| {
+                    serde_json::from_value(serde_json::json!({
+                        "cwd": "/project",
+                        "agent_session": chat.map(|id| serde_json::json!({
+                            "source": "herdr:codex", "agent": "codex", "kind": "id", "value": id,
+                        })),
+                        "agent_resume": command.map(|command| serde_json::json!({
+                            "source": "herdr:codex",
+                            "agent": "codex",
+                            "argv": command.split(' ').collect::<Vec<_>>(),
+                        })),
+                    }))
+                    .unwrap()
                 })
-                .collect()
+                .collect();
+            restored_commands(&panes)
         };
         let by_id = |id: &str| Some(format!("codex --no-daemon resume {id}"));
-        let last = Some("codex resume --last".to_string());
+        let last = Some("codex resume --last");
+        let (a, b) = (Some("a"), Some("b"));
+        let used = |command: Option<&str>| command.map(str::to_string);
 
-        assert_eq!(launches(&[Some("a")])[0], last);
-        assert_eq!(launches(&[Some("a"), Some("b")]), [by_id("a"), by_id("b")]);
-        assert_eq!(launches(&[Some("b"), Some("a")]), [by_id("b"), by_id("a")]);
+        // Alone in its directory, the command is safe.
+        assert_eq!(launches(&[(a, last)])[0], used(last));
+        assert_eq!(launches(&[(a, last), (b, last)]), [by_id("a"), by_id("b")]);
+        assert_eq!(launches(&[(b, last), (a, last)]), [by_id("b"), by_id("a")]);
+        // The other chat need not have a command itself.
+        assert_eq!(launches(&[(a, None), (b, last)]), [by_id("a"), by_id("b")]);
+        // A command that names its chat is always safe.
+        let named = Some("codex resume b --model=m");
+        assert_eq!(
+            launches(&[(a, last), (b, named)]),
+            [by_id("a"), used(named)]
+        );
         // The same chat twice still opens once.
-        assert_eq!(launches(&[Some("a"), Some("a")]), [last, None]);
+        assert_eq!(launches(&[(a, last), (a, last)]), [used(last), None]);
         // A pane without an ID cannot tell which chat the command would open.
-        assert_eq!(launches(&[None, Some("a")]), [None, by_id("a")]);
-        assert_eq!(launches(&[Some("a"), None]), [by_id("a"), None]);
+        assert_eq!(launches(&[(None, last), (a, last)]), [None, by_id("a")]);
+        assert_eq!(launches(&[(a, last), (None, last)]), [by_id("a"), None]);
     }
 
     #[test]
@@ -1481,7 +1527,7 @@ mod tests {
         let mut agent_restore = AgentRestoreState {
             enabled: false,
             resumed_sessions: &mut resumed,
-            shared_commands: &HashSet::new(),
+            ambiguous_commands: &HashSet::new(),
         };
 
         let startup = pane_restore_startup(

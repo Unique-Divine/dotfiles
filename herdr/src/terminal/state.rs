@@ -139,6 +139,9 @@ pub struct TerminalState {
     pub persisted_agent_session: Option<crate::agent_resume::PersistedAgentSession>,
     reported_resume: Option<crate::agent_resume::ReportedAgentResume>,
     reported_resume_revision: u64,
+    /// The chat that the reported command belongs to. It outlives a state report
+    /// that carries no chat ID.
+    reported_resume_chat: Option<crate::agent_resume::AgentSessionRef>,
     pub terminal_title: Option<String>,
     pub manual_label: Option<String>,
     pub agent_name: Option<String>,
@@ -180,6 +183,7 @@ impl TerminalState {
             persisted_agent_session: None,
             reported_resume: None,
             reported_resume_revision: 0,
+            reported_resume_chat: None,
             terminal_title: None,
             manual_label: None,
             agent_name: None,
@@ -815,7 +819,7 @@ impl TerminalState {
             reported_at: now,
             session_ref,
         });
-        self.drop_command_of_replaced_chat(&previous_session);
+        self.drop_command_of_replaced_chat();
         let current_session = self.current_session_identity_for_persistence();
         let effective_state_change = self.recompute_effective_state(
             previous_agent_label,
@@ -1246,13 +1250,12 @@ impl TerminalState {
             self.forget_stale_full_lifecycle_hook_session(&source, &agent_label, &session_ref);
             self.reconcile_agent_name_owner(&agent_label, Some(&session_ref));
             self.resume_owner_reported(&agent_label);
-            let previous_session = self.current_session_identity_for_persistence();
             self.persisted_agent_session = Some(crate::agent_resume::PersistedAgentSession {
                 source: source.clone(),
                 agent: agent_label,
                 session_ref,
             });
-            self.drop_command_of_replaced_chat(&previous_session);
+            self.drop_command_of_replaced_chat();
             if let Some(pending) = pending {
                 self.hook_report_sequences.insert(source, pending.seq);
                 self.hook_authority = Some(pending.authority);
@@ -1707,7 +1710,7 @@ impl TerminalState {
         };
         self.resume_owner_reported(&persisted_session.agent);
         self.persisted_agent_session = Some(persisted_session);
-        self.drop_command_of_replaced_chat(&previous_session);
+        self.drop_command_of_replaced_chat();
         let current_session = self.current_session_identity_for_persistence();
         if previous_session.is_some() && previous_session != current_session {
             // Rebinding can expose a cached Working screen; only a fresh report ends acquisition.
@@ -2095,18 +2098,18 @@ impl TerminalState {
 
     /// A reported command belongs to the chat it was reported with. A new chat
     /// reports its own command after its ID, or resumes by that ID.
-    fn drop_command_of_replaced_chat(
-        &mut self,
-        previous: &Option<(
-            String,
-            String,
-            crate::agent_resume::AgentSessionRefKind,
-            String,
-        )>,
-    ) {
-        let current = self.current_session_identity_for_persistence();
-        if previous.is_some() && current.is_some() && *previous != current {
+    fn drop_command_of_replaced_chat(&mut self) {
+        let Some(current) = self.current_session().map(|(_, _, chat)| chat.clone()) else {
+            return;
+        };
+        if self
+            .reported_resume_chat
+            .as_ref()
+            .is_some_and(|chat| *chat != current)
+        {
             self.set_reported_resume(None);
+        } else if self.reported_resume.is_some() {
+            self.reported_resume_chat = Some(current);
         }
     }
 
@@ -2135,17 +2138,6 @@ impl TerminalState {
         self.unopened_resume()?.session.as_ref()
     }
 
-    /// Drops a command that also opens another chat, if this one can resume by
-    /// its ID.
-    pub(crate) fn drop_shared_command(&mut self) {
-        let has_native_plan = self.current_session().is_some_and(|(source, agent, chat)| {
-            crate::agent_resume::plan(source, agent, chat).is_some()
-        });
-        if has_native_plan {
-            self.set_reported_resume(None);
-        }
-    }
-
     pub(crate) fn holds_session(
         &self,
         session: &crate::agent_resume::PersistedAgentSession,
@@ -2170,8 +2162,7 @@ impl TerminalState {
         self.managed_agent_launch_session = session;
     }
 
-    /// Another chat runs under the same command, such as `codex resume --last`,
-    /// so resume this one by its ID. Returns whether anything changed.
+    /// The command can also open another pane's chat, so resume this one by its ID. Returns whether anything changed.
     pub(crate) fn resume_by_id(&mut self) -> bool {
         let attempt = self.resume_attempt.as_mut();
         let session = attempt.as_ref().map_or_else(
@@ -2275,6 +2266,11 @@ impl TerminalState {
     }
 
     fn set_reported_resume(&mut self, resume: Option<crate::agent_resume::ReportedAgentResume>) {
+        self.reported_resume_chat = resume.as_ref().and_then(|_| {
+            self.current_session()
+                .map(|(_, _, chat)| chat.clone())
+                .or_else(|| self.reported_resume_chat.clone())
+        });
         if self.reported_resume != resume {
             self.reported_resume = resume;
             self.reported_resume_revision += 1;

@@ -51,6 +51,17 @@ impl ReportedAgentResume {
             ),
         }
     }
+
+    /// Whether the command names this chat. One that does not, for example
+    /// `agent --continue`, can open any chat of the agent in its directory.
+    pub fn names(&self, chat: &AgentSessionRef) -> bool {
+        self.argv.iter().skip(1).any(|arg| {
+            *arg == chat.value
+                || arg
+                    .split_once('=')
+                    .is_some_and(|(_, value)| value == chat.value)
+        })
+    }
 }
 
 /// Restore types the command into the pane's shell, so the executable must be a
