@@ -365,7 +365,10 @@ impl App {
             }
         };
         let open_elsewhere = holder.is_some_and(|(_, holder)| !holder.chat_is_requested());
-        let starting_in = holder.map(|(other, _)| other.clone());
+        let starting_in = holder.map(|(other, _)| other.clone()).or_else(|| {
+            let other = attempt.starting_in.clone()?;
+            self.start_may_still_run(&other).then_some(other)
+        });
         let name = attempt.managed_agent.as_ref().map(|(name, _)| name);
         let name_available = !self.state.terminals.iter().any(|(other, terminal)| {
             other != id && name.is_some() && terminal.agent_name.as_ref() == name
@@ -382,9 +385,7 @@ impl App {
         let Some(attempt) = terminal.resume_attempt.as_mut() else {
             return false;
         };
-        if starting_in.is_some() {
-            attempt.starting_in = starting_in.clone();
-        }
+        attempt.starting_in = starting_in;
         let shell_is_free = || super::agents::available_shell_name(runtime).is_some();
         let typed = attempt.writes != runtime.input_writes();
         match attempt.phase {
@@ -396,13 +397,7 @@ impl App {
             }
             ResumePhase::Waiting { retry_at } if now >= retry_at => {
                 let session = &attempt.session;
-                let still_starting = starting_in.is_some()
-                    || attempt
-                        .starting_in
-                        .as_ref()
-                        .and_then(|other| self.terminal_runtimes.get(other))
-                        .is_some_and(|other| super::agents::available_shell_name(other).is_none());
-                let sent = !still_starting
+                let sent = attempt.starting_in.is_none()
                     && shell_is_free()
                     && crate::agent_resume::plan(
                         &session.source,
@@ -423,6 +418,21 @@ impl App {
             _ => return false,
         }
         true
+    }
+
+    /// Whether an `agent start` whose claim timed out may still open its chat:
+    /// its shell is busy, and the pane has not moved on to another chat.
+    fn start_may_still_run(&self, id: &crate::terminal::TerminalId) -> bool {
+        let shell_is_busy = || {
+            self.terminal_runtimes
+                .get(id)
+                .is_some_and(|runtime| super::agents::available_shell_name(runtime).is_none())
+        };
+        self.state.terminals.get(id).is_some_and(|terminal| {
+            terminal
+                .current_session_identity_for_persistence()
+                .is_none()
+        }) && shell_is_busy()
     }
 }
 
@@ -1391,7 +1401,7 @@ mod tests {
         let session = fixture.session(0);
         let other = fixture.ids[1].clone();
         let busy = busy_runtime(&fixture.app);
-        let shell = fixture.app.terminal_runtimes.insert(other.clone(), busy);
+        fixture.app.terminal_runtimes.insert(other.clone(), busy);
         fixture.terminal(1).resume_attempt = None;
         fixture
             .terminal(1)
@@ -1403,11 +1413,45 @@ mod tests {
         fixture.advance(15);
         assert_eq!(fixture.typed(0), None);
 
-        // The start failed, so the retry goes ahead.
-        let runtimes = &mut fixture.app.terminal_runtimes;
-        runtimes.insert(other, shell.unwrap()).unwrap().shutdown();
+        // The pane moves on to another chat, so the retry goes ahead.
+        let mut moved_on = session;
+        moved_on.session_ref = crate::agent_resume::AgentSessionRef::id("chat-y").unwrap();
+        fixture.terminal(1).set_persisted_agent_session(moved_on);
         fixture.advance(20);
         assert!(fixture.typed(0).is_some());
+        fixture
+            .app
+            .terminal_runtimes
+            .remove(&other)
+            .unwrap()
+            .shutdown();
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_failed_start_does_not_hold_a_retry_when_its_shell_is_used_again() {
+        let mut fixture = resume_fixture(2);
+        fixture.quit(0, 10);
+        let session = fixture.session(0);
+        fixture.terminal(1).resume_attempt = None;
+        fixture
+            .terminal(1)
+            .set_managed_agent_launch_session(session);
+        fixture.advance(11);
+        // The start fails, which leaves a free shell. Then a job runs in it.
+        fixture.terminal(1).clear_agent_name();
+        fixture.advance(12);
+        let other = fixture.ids[1].clone();
+        let busy = busy_runtime(&fixture.app);
+        fixture.app.terminal_runtimes.insert(other.clone(), busy);
+        fixture.advance(15);
+        assert!(fixture.typed(0).is_some());
+        fixture
+            .app
+            .terminal_runtimes
+            .remove(&other)
+            .unwrap()
+            .shutdown();
     }
 
     #[cfg(unix)]
