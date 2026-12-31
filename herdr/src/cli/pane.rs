@@ -450,7 +450,11 @@ fn pane_rename(args: &[String]) -> std::io::Result<i32> {
 
 fn pane_read(args: &[String]) -> std::io::Result<i32> {
     let json = args.iter().any(|arg| arg == "--json");
-    let args: Vec<String> = args.iter().filter(|arg| *arg != "--json").cloned().collect();
+    let args: Vec<String> = args
+        .iter()
+        .filter(|arg| *arg != "--json")
+        .cloned()
+        .collect();
     let params = match parse_pane_read_args(&args) {
         Ok(params) => params,
         Err(message) => {
