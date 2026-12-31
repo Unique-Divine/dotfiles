@@ -1964,6 +1964,20 @@ mod tests {
             restarted(&[second, first]),
             ["pi --session chat-b", "pi --session chat-a"]
         );
+
+        // Reporting the same command again changes nothing. A different one may
+        // open another chat, so it is not saved with this ID.
+        for (argv, chat) in [(["pi", "--continue"], Some("chat-a")), (["pi", "-r"], None)] {
+            fixture.terminal(0).record_reported_resume(
+                "herdr:pi",
+                "pi",
+                None,
+                argv.map(String::from).into(),
+            );
+            let saved = fixture.saved_pane(0);
+            assert_eq!(saved.agent_session.map(|chat| chat.value).as_deref(), chat);
+            assert_eq!(saved.agent_resume.unwrap().argv, argv);
+        }
     }
 
     #[test]

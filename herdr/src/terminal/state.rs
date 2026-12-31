@@ -2279,10 +2279,11 @@ impl TerminalState {
     }
 
     fn set_reported_resume(&mut self, resume: Option<crate::agent_resume::ReportedAgentResume>) {
+        let unchanged = self.reported_resume == resume;
         self.reported_resume_chat = resume.as_ref().and_then(|_| {
             self.current_session()
                 .map(|(_, _, chat)| chat.clone())
-                .or_else(|| self.reported_resume_chat.clone())
+                .or_else(|| self.reported_resume_chat.clone().filter(|_| unchanged))
         });
         if self.reported_resume != resume {
             self.reported_resume = resume;
