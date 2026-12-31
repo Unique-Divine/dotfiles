@@ -38,7 +38,6 @@ test("sync uses checkout paths from a shell without zshenv", async () => {
     for (const file of [
       "bin/pbcopy",
       "bin/pbpaste",
-      "bin/ud-screenshot-window",
       "justfile",
       "linux/ghostty/config.ghostty",
       "linux/omarchy/shell.json",
@@ -190,9 +189,6 @@ esac
       await writeFile(tmuxOverride, "stock\n")
       await writeFile(release, "ID=omarchy\n")
       const omarchySync = sync()
-      expect(await readlink(join(bin, "ud-screenshot-window"))).toBe(
-        join(dotfiles, "bin/ud-screenshot-window"),
-      )
       expect(omarchySync).toContain(
         "Omarchy clock linked. Sync again from the desktop to activate it.",
       )

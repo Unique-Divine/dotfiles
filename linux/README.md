@@ -156,18 +156,9 @@ end
 
 ### Omarchy Screenshot Shortcut
 
-Tap **Ctrl+Home** to copy the visible area of the focused window and save
-a PNG in the configured screenshot directory. Overlapping windows appear
-in the shot. The [window helper](../bin/ud-screenshot-window) uses
-`grim` and `wl-copy`. It opens the picker if no window has focus.
-
-Hold **Ctrl+Home** for 250 ms to open Omasnap. Release the keys, then
-click a window or drag a region. Tap the shortcut again to dismiss it.
-Adjust `hold_ms` in the [screenshot binding](omarchy/hypr/screenshot.lua)
-to change the delay. **Super+Ctrl+Alt+C** still opens the picker directly.
-
-The binding unbinds plain **Print**. Add this block once to
-`~/.config/hypr/bindings.lua` to load it when `/w` is mounted.
+The [screenshot binding](omarchy/hypr/screenshot.lua) moves Omarchy's
+interactive screenshot picker from **Print** to **Ctrl+Home**. Add this
+block once to `~/.config/hypr/bindings.lua` to load it when `/w` is mounted.
 
 ```lua
 local screenshot_bindings = os.getenv("HOME") .. "/boku/dotfiles/linux/omarchy/hypr/screenshot.lua"
