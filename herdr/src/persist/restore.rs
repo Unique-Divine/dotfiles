@@ -1543,6 +1543,20 @@ mod tests {
             launches(&[(b, None), (None, names_a)]),
             [by_id("b"), used(names_a)]
         );
+        // Two ways to ask for the latest chat open the same one.
+        let resume_last = Some("codex --no-daemon resume --last");
+        assert_eq!(
+            launches(&[(None, last), (None, resume_last)]),
+            [used(last), None]
+        );
+        assert_eq!(
+            launches(&[(None, resume_last), (None, last)]),
+            [used(resume_last), None]
+        );
+        assert_eq!(
+            launches(&[(None, resume_last), (a, last)]),
+            [None, by_id("a")]
+        );
         // The latest chat may be one that another pane has, with or without its ID.
         assert_eq!(launches(&[(None, last)]), [used(last)]);
         assert_eq!(launches(&[(a, None), (None, last)]), [by_id("a"), None]);

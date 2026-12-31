@@ -39,15 +39,20 @@ impl ReportedAgentResume {
     /// The same command can name different sessions in different directories,
     /// for example `agent --continue`, so the directory is part of its identity.
     pub fn plan(&self, cwd: &Path) -> AgentResumePlan {
+        // Every way to ask for the latest chat opens the same one.
+        let chat = if self.continues_latest() {
+            "latest".to_string()
+        } else {
+            format!("argv\u{0}{}", self.argv.join("\u{0}"))
+        };
         AgentResumePlan {
             agent: self.agent.clone(),
             argv: self.argv.clone(),
             dedupe_key: format!(
-                "{}\u{0}{}\u{0}{}\u{0}argv\u{0}{}",
+                "{}\u{0}{}\u{0}{}\u{0}{chat}",
                 self.source,
                 self.agent,
                 cwd.display(),
-                self.argv.join("\u{0}")
             ),
         }
     }
