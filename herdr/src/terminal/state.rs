@@ -2021,6 +2021,19 @@ impl TerminalState {
         self.reported_resume.as_ref()
     }
 
+    /// The chat that the reported command belongs to, even after a state report
+    /// that carried no ID.
+    pub(crate) fn reported_resume_chat(
+        &self,
+    ) -> Option<crate::agent_resume::PersistedAgentSession> {
+        let resume = self.reported_resume.as_ref()?;
+        Some(crate::agent_resume::PersistedAgentSession {
+            source: resume.source.clone(),
+            agent: resume.agent.clone(),
+            session_ref: self.reported_resume_chat.clone()?,
+        })
+    }
+
     /// Changes whenever the stored resume command changes, so callers can
     /// persist removals as well as new commands.
     pub fn reported_resume_revision(&self) -> u64 {

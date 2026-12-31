@@ -397,13 +397,15 @@ fn capture_tab(
                 }
                 terminal
                     .persisted_agent_session
-                    .as_ref()
-                    .or_else(|| resume_attempt?.session.as_ref())
+                    .clone()
+                    .or_else(|| resume_attempt?.session.clone())
+                    // A command must not be saved without the chat it opens.
+                    .or_else(|| terminal.reported_resume_chat())
                     .map(|session| PaneAgentSessionSnapshot {
-                        source: session.source.clone(),
-                        agent: session.agent.clone(),
+                        source: session.source,
+                        agent: session.agent,
                         kind: session.session_ref.kind,
-                        value: session.session_ref.value.clone(),
+                        value: session.session_ref.value,
                     })
             });
         let agent_resume = terminal

@@ -1919,6 +1919,53 @@ mod tests {
         );
     }
 
+    #[tokio::test]
+    async fn a_command_is_saved_with_its_chat_after_a_state_report_without_an_id() {
+        let mut fixture = resume_fixture(2);
+        for (pane, chat) in [(0, "chat-a"), (1, "chat-b")] {
+            let terminal = fixture.terminal(pane);
+            terminal.resume_attempt = None;
+            terminal.cwd = "/project".into();
+            terminal.set_persisted_agent_session(crate::agent_resume::PersistedAgentSession {
+                source: "herdr:pi".into(),
+                agent: "pi".into(),
+                session_ref: crate::agent_resume::AgentSessionRef::id(chat).unwrap(),
+            });
+        }
+        let terminal = fixture.terminal(0);
+        terminal.restore_reported_resume(crate::agent_resume::ReportedAgentResume {
+            source: "herdr:pi".into(),
+            agent: "pi".into(),
+            argv: vec!["pi".into(), "--continue".into()],
+        });
+        terminal.set_detected_state(
+            Some(crate::detect::Agent::Pi),
+            crate::detect::AgentState::Idle,
+        );
+        terminal.set_hook_authority(
+            "herdr:pi".into(),
+            "pi".into(),
+            crate::detect::AgentState::Working,
+            None,
+            Some(2),
+        );
+        assert!(terminal.current_session().is_none());
+
+        let restarted = |panes: &[crate::persist::PaneSnapshot]| {
+            crate::persist::restored_commands(panes)
+                .into_iter()
+                .map(Option::unwrap)
+                .collect::<Vec<_>>()
+        };
+        let (first, second) = (fixture.saved_pane(0), fixture.saved_pane(1));
+        assert_eq!(first.agent_session.as_ref().unwrap().value, "chat-a");
+        assert_eq!(restarted(std::slice::from_ref(&first)), ["pi --continue"]);
+        assert_eq!(
+            restarted(&[second, first]),
+            ["pi --session chat-b", "pi --session chat-a"]
+        );
+    }
+
     #[test]
     fn a_state_report_without_an_id_does_not_free_the_command() {
         use crate::agent_resume::AgentSessionRef;
