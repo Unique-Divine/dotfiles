@@ -358,19 +358,18 @@ impl App {
         let holder = match attempt.phase {
             ResumePhase::Launched { opened_at } if now < opened_at => return false,
             ResumePhase::Launched { .. } => None,
-            ResumePhase::Waiting { .. } | ResumePhase::Paused => self
-                .state
-                .terminals
-                .iter()
-                .find(|(other, terminal)| *other != id && terminal.holds_session(&attempt.session))
-                .map(|(_, terminal)| terminal),
+            ResumePhase::Waiting { .. } | ResumePhase::Paused => {
+                self.state.terminals.iter().find(|(other, terminal)| {
+                    *other != id && terminal.holds_session(&attempt.session)
+                })
+            }
         };
-        let open_elsewhere = holder.is_some_and(|holder| !holder.chat_is_requested());
-        let name_available = attempt
-            .managed_agent
-            .as_ref()
-            .is_none_or(|(name, _)| self.agent_name_conflicts(name, &id.to_string()).is_empty());
-        let wait_for_holder = holder.is_some();
+        let open_elsewhere = holder.is_some_and(|(_, holder)| !holder.chat_is_requested());
+        let starting_in = holder.map(|(other, _)| other.clone());
+        let name = attempt.managed_agent.as_ref().map(|(name, _)| name);
+        let name_available = !self.state.terminals.iter().any(|(other, terminal)| {
+            other != id && name.is_some() && terminal.agent_name.as_ref() == name
+        });
 
         let Some(terminal) = self.state.terminals.get_mut(id) else {
             return false;
@@ -383,6 +382,9 @@ impl App {
         let Some(attempt) = terminal.resume_attempt.as_mut() else {
             return false;
         };
+        if starting_in.is_some() {
+            attempt.starting_in = starting_in.clone();
+        }
         let shell_is_free = || super::agents::available_shell_name(runtime).is_some();
         let typed = attempt.writes != runtime.input_writes();
         match attempt.phase {
@@ -394,7 +396,13 @@ impl App {
             }
             ResumePhase::Waiting { retry_at } if now >= retry_at => {
                 let session = &attempt.session;
-                let sent = !wait_for_holder
+                let still_starting = starting_in.is_some()
+                    || attempt
+                        .starting_in
+                        .as_ref()
+                        .and_then(|other| self.terminal_runtimes.get(other))
+                        .is_some_and(|other| super::agents::available_shell_name(other).is_none());
+                let sent = !still_starting
                     && shell_is_free()
                     && crate::agent_resume::plan(
                         &session.source,
@@ -1354,29 +1362,60 @@ mod tests {
         assert_eq!(fixture.saved(0).0.as_deref(), Some("chat-0"));
     }
 
+    /// A pane whose shell is running something else.
+    #[cfg(unix)]
+    fn busy_runtime(app: &App) -> crate::terminal::TerminalRuntime {
+        crate::terminal::TerminalRuntime::spawn_argv_command(
+            app.state.workspaces[0].tabs[0].root_pane,
+            24,
+            80,
+            std::env::temp_dir(),
+            &["sleep".into(), "30".into()],
+            &crate::pane::PaneLaunchEnv::default(),
+            crate::pane::AgentDetection::Enabled,
+            0,
+            Default::default(),
+            None,
+            app.event_tx.clone(),
+            app.render_notify.clone(),
+            app.render_dirty.clone(),
+        )
+        .unwrap()
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_retry_waits_for_a_slow_start_that_outlives_its_timeout() {
+        let mut fixture = resume_fixture(2);
+        fixture.quit(0, 10);
+        let session = fixture.session(0);
+        let other = fixture.ids[1].clone();
+        let busy = busy_runtime(&fixture.app);
+        let shell = fixture.app.terminal_runtimes.insert(other.clone(), busy);
+        fixture.terminal(1).resume_attempt = None;
+        fixture
+            .terminal(1)
+            .set_managed_agent_launch_session(session.clone());
+        fixture.advance(11);
+        // The timeout clears the name and the requested chat.
+        fixture.terminal(1).clear_agent_name();
+        assert!(!fixture.terminal(1).holds_session(&session));
+        fixture.advance(15);
+        assert_eq!(fixture.typed(0), None);
+
+        // The start failed, so the retry goes ahead.
+        let runtimes = &mut fixture.app.terminal_runtimes;
+        runtimes.insert(other, shell.unwrap()).unwrap().shutdown();
+        fixture.advance(20);
+        assert!(fixture.typed(0).is_some());
+    }
+
     #[cfg(unix)]
     #[tokio::test]
     async fn a_shell_job_after_an_unseen_failure_keeps_the_chat() {
         for typed in [true, false] {
             let mut fixture = resume_fixture(1);
-            let (events, _events) = tokio::sync::mpsc::channel(4);
-            // The pane's process is busy, and no agent was detected.
-            let runtime = crate::terminal::TerminalRuntime::spawn_argv_command(
-                fixture.app.state.workspaces[0].tabs[0].root_pane,
-                24,
-                80,
-                std::env::temp_dir(),
-                &["sleep".into(), "30".into()],
-                &crate::pane::PaneLaunchEnv::default(),
-                crate::pane::AgentDetection::Enabled,
-                0,
-                Default::default(),
-                None,
-                events,
-                fixture.app.render_notify.clone(),
-                fixture.app.render_dirty.clone(),
-            )
-            .unwrap();
+            let runtime = busy_runtime(&fixture.app);
             if typed {
                 runtime.try_send_bytes(Bytes::from_static(b"x")).unwrap();
             }

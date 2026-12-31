@@ -419,7 +419,7 @@ impl App {
         })
     }
 
-    pub(super) fn agent_name_conflicts(
+    fn agent_name_conflicts(
         &self,
         name: &str,
         except_terminal_id: &str,

@@ -24,6 +24,9 @@ pub struct ResumeAttempt {
     /// means that someone typed, and the shell may hold their unfinished line.
     pub writes: u64,
     pub launches: u32,
+    /// The pane where `agent start` was opening this chat. Its claim can time
+    /// out while the agent is still starting.
+    pub starting_in: Option<super::TerminalId>,
     pub phase: ResumePhase,
 }
 
@@ -41,6 +44,7 @@ impl ResumeAttempt {
     pub fn launched(&mut self, now: Instant, writes: u64) {
         self.launches = self.launches.saturating_add(1);
         self.writes = writes;
+        self.starting_in = None;
         self.phase = ResumePhase::Launched {
             opened_at: now + OPENED_AFTER,
         };

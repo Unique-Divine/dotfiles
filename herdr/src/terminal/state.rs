@@ -2032,6 +2032,7 @@ impl TerminalState {
             cwd: self.cwd.clone(),
             writes,
             launches: 0,
+            starting_in: None,
             phase: super::ResumePhase::Paused,
         };
         attempt.launched(now, writes);
