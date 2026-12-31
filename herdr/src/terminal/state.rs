@@ -430,6 +430,15 @@ impl TerminalState {
         self.detected_agent = agent;
         if let Some(agent) = agent {
             self.reconcile_resume_attempt(agent, process_exited, now);
+            let other_agent = self
+                .managed_agent_launch_session
+                .as_ref()
+                .is_some_and(|session| {
+                    crate::detect::parse_agent_label(&session.agent) != Some(agent)
+                });
+            if process_exited || other_agent {
+                self.forget_requested_chat();
+            }
         }
         if process_exited || agent != Some(Agent::Codex) || fallback_state == AgentState::Blocked {
             self.codex_prompt_ready = false;
@@ -562,7 +571,6 @@ impl TerminalState {
                     })
             {
                 self.persisted_agent_session = None;
-                self.managed_agent_launch_session = None;
             }
             if !newer_custom_authority
                 && agent.is_some()
@@ -2118,6 +2126,26 @@ impl TerminalState {
         })
     }
 
+    /// The chat that a restored pane still has to open, whether or not it has
+    /// launched yet.
+    pub(crate) fn unopened_chat(&self) -> Option<&crate::agent_resume::PersistedAgentSession> {
+        if self.pending_agent_resume_plan.is_some() {
+            return self.persisted_agent_session.as_ref();
+        }
+        self.unopened_resume()?.session.as_ref()
+    }
+
+    /// Drops a command that also opens another chat, if this one can resume by
+    /// its ID.
+    pub(crate) fn drop_shared_command(&mut self) {
+        let has_native_plan = self.current_session().is_some_and(|(source, agent, chat)| {
+            crate::agent_resume::plan(source, agent, chat).is_some()
+        });
+        if has_native_plan {
+            self.set_reported_resume(None);
+        }
+    }
+
     pub(crate) fn holds_session(
         &self,
         session: &crate::agent_resume::PersistedAgentSession,
@@ -2190,7 +2218,7 @@ impl TerminalState {
     /// Whether this terminal's chat ID is only the one that `agent start` was
     /// asked for. The agent has not opened the chat yet and may still quit.
     pub(crate) fn chat_is_provisional(&self) -> bool {
-        self.managed_agent_launch_unconfirmed() || self.unopened_resume().is_some()
+        self.requested_chat().is_some() || self.unopened_resume().is_some()
     }
 
     /// Applies an explicit rename, so that a later retry keeps the new name.
@@ -2377,6 +2405,7 @@ impl TerminalState {
         timeout: Duration,
     ) {
         self.codex_prompt_ready = false;
+        self.forget_requested_chat();
         self.set_agent_name(name);
         self.agent_process_acquisition_pending = true;
         self.agent_name_owner = Some(AgentNameOwner {
@@ -2490,7 +2519,10 @@ impl TerminalState {
                 if known_agent == Some(managed.kind) {
                     self.clear_agent_name_of_running_agent();
                 } else {
+                    // A slow launcher may still bring the agent up.
+                    let requested = self.managed_agent_launch_session.clone();
                     self.clear_agent_name();
+                    self.managed_agent_launch_session = requested;
                 }
                 return true;
             }
@@ -2549,17 +2581,31 @@ impl TerminalState {
 
     pub fn clear_agent_name(&mut self) {
         self.codex_prompt_ready = false;
-        if self
-            .managed_agent_launch_session
-            .take()
-            .as_ref()
-            .is_some_and(|session| self.persisted_agent_session.as_ref() == Some(session))
-        {
-            self.persisted_agent_session = None;
-        }
+        self.forget_requested_chat();
         self.agent_name = None;
         self.agent_name_owner = None;
         self.managed_agent = None;
+    }
+
+    /// Forgets the chat that `agent start` was asked for but never opened.
+    pub(crate) fn forget_requested_chat(&mut self) {
+        let requested = self.managed_agent_launch_session.take();
+        if requested.is_some() && self.persisted_agent_session == requested {
+            self.persisted_agent_session = None;
+        }
+    }
+
+    /// The chat that `agent start` was asked for and has not opened yet.
+    pub(crate) fn requested_chat(&self) -> Option<&crate::agent_resume::PersistedAgentSession> {
+        self.managed_agent_launch_session.as_ref()
+    }
+
+    /// Whether a start timed out before its agent was seen. Only the shell can
+    /// tell whether the command is still running.
+    pub(crate) fn start_timed_out_unseen(&self) -> bool {
+        self.managed_agent_launch_session.is_some()
+            && self.managed_agent.is_none()
+            && self.detected_agent.is_none()
     }
 
     pub fn clear_agent_runtime_identity_after_respawn(&mut self) {

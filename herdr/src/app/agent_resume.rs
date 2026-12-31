@@ -424,6 +424,16 @@ impl App {
     /// Leaves each chat to the pane that has it open. While another pane is
     /// only starting the chat, a launch waits to see whether that succeeds.
     fn release_chats_open_elsewhere(&mut self, now: Instant) -> bool {
+        for (id, terminal) in &mut self.state.terminals {
+            let shell_is_free = || {
+                self.terminal_runtimes
+                    .get(id)
+                    .is_none_or(|runtime| super::agents::available_shell_name(runtime).is_some())
+            };
+            if terminal.start_timed_out_unseen() && shell_is_free() {
+                terminal.forget_requested_chat();
+            }
+        }
         let held: Vec<_> = self
             .state
             .terminals
@@ -435,10 +445,16 @@ impl App {
             .collect();
         let mut released = false;
         for (id, holders) in held {
+            for other in &holders.same_command {
+                if let Some(terminal) = self.state.terminals.get_mut(other) {
+                    terminal.drop_shared_command();
+                    released = true;
+                }
+            }
             let Some(terminal) = self.state.terminals.get_mut(&id) else {
                 continue;
             };
-            if holders.same_command {
+            if !holders.same_command.is_empty() {
                 released |= terminal.resume_by_id();
             }
             if terminal.pending_agent_resume_plan.is_some() {
@@ -485,9 +501,9 @@ impl App {
     fn chat_holders(&self, id: &crate::terminal::TerminalId, claim: &ChatClaim) -> ChatHolders {
         let mut holders = ChatHolders::default();
         for (other, terminal) in &self.state.terminals {
-            // A restored pane that has not launched yet holds nothing. Restore
-            // already gave each chat to one pane.
-            if other == id || terminal.pending_agent_resume_plan.is_some() {
+            // A restored pane without a process holds nothing: it has not
+            // launched yet or its directory is unavailable.
+            if other == id || self.terminal_runtimes.get(other).is_none() {
                 continue;
             }
             // The directory needs a system call, so compare the command first.
@@ -504,10 +520,13 @@ impl App {
             };
             let same_chat = match (terminal.current_session(), claim.session) {
                 (Some(_), Some(session)) => terminal.holds_session(session),
+                (None, Some(session)) if terminal.requested_chat() == Some(session) => true,
                 _ => same_command(),
             };
             if !same_chat {
-                holders.same_command |= same_command();
+                if same_command() {
+                    holders.same_command.push(other.clone());
+                }
             } else if terminal.chat_is_provisional() {
                 holders.starting = true;
             } else {
@@ -619,8 +638,8 @@ impl<'a> ChatClaim<'a> {
 struct ChatHolders {
     open: bool,
     starting: bool,
-    /// Another chat runs under the same command.
-    same_command: bool,
+    /// Panes where another chat runs under the same command.
+    same_command: Vec<crate::terminal::TerminalId>,
 }
 
 enum ResumeStep {
@@ -1850,6 +1869,121 @@ mod tests {
             fixture.typed(0).as_deref(),
             Some("codex --no-daemon resume chat-0\r")
         );
+    }
+
+    #[tokio::test]
+    async fn a_live_command_collision_leaves_both_chats_with_their_ids() {
+        let mut fixture = resume_fixture(2);
+        fixture.launch_with_command(0);
+        let cwd = fixture.terminal(0).cwd.clone();
+        let other = fixture.terminal(1);
+        other.resume_attempt = None;
+        other.cwd = cwd;
+        other.restore_reported_resume(last_command());
+        fixture.advance(5);
+        for (pane, chat) in [(0, "chat-0"), (1, "chat-1")] {
+            let saved = fixture.saved_pane(pane);
+            assert_eq!(saved.agent_session.unwrap().value, chat);
+            assert!(saved.agent_resume.is_none());
+        }
+        // The other chat is open, so it is not launched again.
+        assert_eq!(fixture.phase(1), None);
+    }
+
+    #[tokio::test]
+    async fn a_pending_chat_keeps_its_pane_while_another_pane_starts_it() {
+        let mut fixture = resume_fixture(2);
+        let session = fixture.unlaunch(1);
+        let other = fixture.terminal(0);
+        other.resume_attempt = None;
+        other.set_managed_agent_launch_session(session);
+        assert_eq!(fixture.saved(0).0, None);
+        assert_eq!(fixture.saved(1).0.as_deref(), Some("chat-1"));
+    }
+
+    #[tokio::test]
+    async fn an_unavailable_pane_does_not_hold_the_chat_it_saved() {
+        let mut fixture = resume_fixture(2);
+        let session = fixture.unlaunch(0);
+        let id = fixture.ids[1].clone();
+        fixture.app.terminal_runtimes.remove(&id);
+        let other = fixture.terminal(1);
+        other.resume_attempt = None;
+        other.set_persisted_agent_session(session);
+        other.restore_error = Some("Saved directory is unavailable.".into());
+        let now = fixture.at(1);
+        assert!(fixture.app.start_pending_agent_resumes(now, true));
+        assert!(matches!(
+            fixture.phase(0),
+            Some(ResumePhase::Launched { .. })
+        ));
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_retry_waits_for_a_slow_launcher_that_outlives_its_timeout() {
+        let mut fixture = resume_fixture(2);
+        // A real shell, because only its foreground job shows the launcher.
+        let session = fixture.unlaunch(1);
+        let id = fixture.ids[1].clone();
+        fixture.terminal(1).persisted_agent_session = None;
+        fixture
+            .terminal(1)
+            .pending_agent_resume_plan
+            .as_mut()
+            .unwrap()
+            .argv
+            .clear();
+        assert!(fixture
+            .app
+            .start_pending_agent_resume_for_terminal(&id, 24, 80, true));
+        let shell_is_free = |fixture: &ResumeFixture| {
+            super::super::agents::available_shell_name(
+                fixture.app.terminal_runtimes.get(&id).unwrap(),
+            )
+            .is_some()
+        };
+        async fn wait_until(mut done: impl FnMut() -> bool) {
+            for _ in 0..200 {
+                if done() {
+                    return;
+                }
+                tokio::time::sleep(Duration::from_millis(50)).await;
+            }
+            panic!("the shell did not change state");
+        }
+        wait_until(|| shell_is_free(&fixture)).await;
+        let runtime = fixture.app.terminal_runtimes.get(&id).unwrap();
+        runtime
+            .try_send_bytes(Bytes::from_static(b"sleep 60\r"))
+            .unwrap();
+        wait_until(|| !shell_is_free(&fixture)).await;
+
+        let start = fixture.start;
+        let session = crate::agent_resume::PersistedAgentSession {
+            session_ref: crate::agent_resume::AgentSessionRef::id("chat-0").unwrap(),
+            ..session
+        };
+        let other = fixture.terminal(1);
+        other.begin_managed_agent(
+            "slow".into(),
+            crate::detect::Agent::Codex,
+            start,
+            Duration::ZERO,
+            Duration::from_secs(3),
+        );
+        other.set_managed_agent_launch_session(session);
+        assert!(other.reconcile_managed_agent_at(start + Duration::from_secs(3), false));
+        assert_eq!(other.agent_name, None);
+
+        fixture.quit(0, 4);
+        fixture.advance(9);
+        assert_eq!(fixture.typed(0), None);
+        let runtime = fixture.app.terminal_runtimes.get(&id).unwrap();
+        runtime.try_send_bytes(Bytes::from_static(b"\x03")).unwrap();
+        wait_until(|| shell_is_free(&fixture)).await;
+        fixture.advance(14);
+        assert!(fixture.typed(0).is_some());
     }
 
     #[tokio::test]

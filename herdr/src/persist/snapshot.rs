@@ -378,8 +378,7 @@ fn capture_tab(
                 && terminals.values().any(|other| {
                     other.id != terminal.id
                         && other
-                            .unopened_resume()
-                            .and_then(|attempt| attempt.session.as_ref())
+                            .unopened_chat()
                             .is_some_and(|session| terminal.holds_session(session))
                 })
         });
