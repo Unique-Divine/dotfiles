@@ -1511,6 +1511,9 @@ pub struct PaneRuntime {
     content_seq: Arc<AtomicU64>,
     content_write_lock: Arc<Mutex<()>>,
     detection_content_seq: Arc<AtomicU64>,
+    /// Counts writes from people and API clients, but not focus events or the
+    /// terminal's own replies.
+    input_writes: AtomicU64,
     full_lifecycle_authority_active: Arc<AtomicBool>,
     self_reported_agent_active: Arc<AtomicBool>,
     detect_reset_notify: Arc<Notify>,
@@ -2672,6 +2675,7 @@ impl PaneRuntime {
             content_seq,
             content_write_lock,
             detection_content_seq,
+            input_writes: AtomicU64::new(0),
             full_lifecycle_authority_active,
             self_reported_agent_active,
             detect_reset_notify,
@@ -3286,6 +3290,7 @@ impl PaneRuntime {
             content_seq,
             content_write_lock,
             detection_content_seq,
+            input_writes: AtomicU64::new(0),
             full_lifecycle_authority_active,
             self_reported_agent_active,
             detect_reset_notify,
@@ -3672,7 +3677,17 @@ impl PaneRuntime {
     }
 
     pub fn try_send_bytes(&self, bytes: Bytes) -> Result<(), mpsc::error::TrySendError<Bytes>> {
-        self.io.try_send_bytes(bytes)
+        self.io.try_send_bytes(bytes)?;
+        self.count_input_write();
+        Ok(())
+    }
+
+    fn count_input_write(&self) {
+        self.input_writes.fetch_add(1, Ordering::Relaxed);
+    }
+
+    pub(crate) fn input_writes(&self) -> u64 {
+        self.input_writes.load(Ordering::Relaxed)
     }
 
     #[cfg(target_os = "linux")]
@@ -3711,12 +3726,23 @@ impl PaneRuntime {
         }
         let bytes = encode_composer()?;
         let content_seq = Arc::clone(&self.content_seq);
-        actor.write_guarded_input(bytes, write_seq, move |pty| {
+        let written = actor.write_guarded_input(bytes, write_seq, move |pty| {
             crate::platform::foreground_job(child_pid).as_ref() == Some(&foreground)
                 && content_seq.load(Ordering::Acquire) == revision
                 && crate::platform::foreground_process_group_id_for_tty_fd(pty)
                     == Some(foreground.process_group_id)
-        })
+        });
+        // Both of these errors mean that no byte reached the pane.
+        let refused = written.as_ref().is_err_and(|err| {
+            matches!(
+                err.kind(),
+                ErrorKind::PermissionDenied | ErrorKind::WouldBlock
+            )
+        });
+        if !refused {
+            self.count_input_write();
+        }
+        written
     }
 
     /// Preflight a complete API command without changing input queue semantics.
@@ -3741,8 +3767,11 @@ impl PaneRuntime {
         delay: std::time::Duration,
         deadline: Option<std::time::Instant>,
     ) -> std::io::Result<std::sync::mpsc::Receiver<std::io::Result<()>>> {
-        self.io
-            .queue_user_input_submission(text, enter, delay, deadline)
+        let submission = self
+            .io
+            .queue_user_input_submission(text, enter, delay, deadline)?;
+        self.count_input_write();
+        Ok(submission)
     }
 
     pub fn try_send_paste(&self, text: String) -> Result<(), mpsc::error::TrySendError<Bytes>> {
@@ -3768,7 +3797,7 @@ impl PaneRuntime {
         let Ok(bytes) = crate::ghostty::encode_focus(event) else {
             return false;
         };
-        if let Err(err) = self.try_send_bytes(Bytes::from(bytes)) {
+        if let Err(err) = self.io.try_send_bytes(Bytes::from(bytes)) {
             warn!(err = %err, ?event, "failed to forward pane focus event");
         }
         true
@@ -4124,6 +4153,7 @@ impl PaneRuntime {
                 content_seq: Arc::new(AtomicU64::new(0)),
                 content_write_lock: Arc::new(Mutex::new(())),
                 detection_content_seq: Arc::new(AtomicU64::new(0)),
+                input_writes: AtomicU64::new(0),
                 full_lifecycle_authority_active: Arc::new(AtomicBool::new(false)),
                 self_reported_agent_active: Arc::new(AtomicBool::new(false)),
                 detect_reset_notify: Arc::new(Notify::new()),
@@ -5477,6 +5507,7 @@ mod tests {
             content_seq: Arc::new(AtomicU64::new(0)),
             content_write_lock: Arc::new(Mutex::new(())),
             detection_content_seq: Arc::new(AtomicU64::new(0)),
+            input_writes: AtomicU64::new(0),
             full_lifecycle_authority_active: Arc::new(AtomicBool::new(false)),
             detect_reset_notify: Arc::new(Notify::new()),
             pending_release: Arc::new(Mutex::new(None)),
@@ -5517,6 +5548,7 @@ mod tests {
             content_seq: Arc::new(AtomicU64::new(0)),
             content_write_lock: Arc::new(Mutex::new(())),
             detection_content_seq: Arc::new(AtomicU64::new(0)),
+            input_writes: AtomicU64::new(0),
             full_lifecycle_authority_active: Arc::new(AtomicBool::new(false)),
             detect_reset_notify: Arc::new(Notify::new()),
             pending_release: Arc::new(Mutex::new(None)),

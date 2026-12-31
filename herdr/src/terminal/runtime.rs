@@ -474,6 +474,10 @@ impl TerminalRuntime {
         self.0.encode_terminal_key(key)
     }
 
+    pub(crate) fn input_writes(&self) -> u64 {
+        self.0.input_writes()
+    }
+
     pub fn try_send_bytes(&self, bytes: Bytes) -> Result<(), mpsc::error::TrySendError<Bytes>> {
         self.0.try_send_bytes(bytes)
     }

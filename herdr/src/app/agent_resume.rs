@@ -1,9 +1,13 @@
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use bytes::Bytes;
 use ratatui::layout::Rect;
 
 use super::App;
+use crate::terminal::ResumePhase;
+
+/// Wait before looking again when a pane cannot take a retry that is due.
+const RECHECK: Duration = Duration::from_secs(5);
 
 struct PendingAgentResumeCandidate {
     pane_id: crate::layout::PaneId,
@@ -238,7 +242,7 @@ impl App {
             return false;
         }
 
-        let Some(resume_command) = shell_command_from_argv(&plan.argv) else {
+        let Some(input) = resume_input(&plan) else {
             tracing::warn!(
                 pane = pane_id.raw(),
                 terminal = %terminal_id,
@@ -295,9 +299,7 @@ impl App {
             }
         };
 
-        let mut input = resume_command;
-        input.push('\r');
-        if let Err(err) = runtime.try_send_bytes(Bytes::from(input)) {
+        if let Err(err) = runtime.try_send_bytes(input) {
             tracing::warn!(
                 pane = pane_id.raw(),
                 terminal = %terminal_id,
@@ -309,13 +311,135 @@ impl App {
             return false;
         }
 
+        let writes = runtime.input_writes();
         self.terminal_runtimes.insert(terminal_id.clone(), runtime);
         if let Some(terminal) = self.state.terminals.get_mut(&terminal_id) {
-            terminal.pending_agent_resume_plan = None;
+            terminal.begin_resume_attempt(Instant::now(), writes);
             terminal.respawn_shell_on_exit = false;
         }
         true
     }
+
+    pub(crate) fn next_resume_attempt_deadline(&self) -> Option<Instant> {
+        self.state
+            .terminals
+            .values()
+            .filter_map(|terminal| terminal.resume_attempt.as_ref()?.deadline())
+            .min()
+    }
+
+    /// Follows restored chats until their agents stay up, and resumes those
+    /// whose agent quit first.
+    pub(crate) fn advance_resume_attempts(&mut self, now: Instant) -> bool {
+        let followed: Vec<_> = self
+            .state
+            .terminals
+            .iter()
+            .filter(|(_, terminal)| terminal.resume_attempt.is_some())
+            .map(|(id, _)| id.clone())
+            .collect();
+        let mut changed = false;
+        for id in followed {
+            changed |= self.advance_resume_attempt(&id, now);
+        }
+        if changed {
+            self.schedule_session_save();
+        }
+        changed
+    }
+
+    fn advance_resume_attempt(&mut self, id: &crate::terminal::TerminalId, now: Instant) -> bool {
+        let Some(terminal) = self.state.terminals.get(id) else {
+            return false;
+        };
+        let Some(attempt) = terminal.resume_attempt.as_ref() else {
+            return false;
+        };
+        let holder = match attempt.phase {
+            ResumePhase::Launched { opened_at } if now < opened_at => return false,
+            ResumePhase::Launched { .. } => None,
+            ResumePhase::Waiting { .. } | ResumePhase::Paused => {
+                self.state.terminals.iter().find(|(other, terminal)| {
+                    *other != id && terminal.holds_session(&attempt.session)
+                })
+            }
+        };
+        let open_elsewhere = holder.is_some_and(|(_, holder)| !holder.chat_is_requested());
+        let starting_in = holder.map(|(other, _)| other.clone()).or_else(|| {
+            let other = attempt.starting_in.clone()?;
+            self.start_may_still_run(&other).then_some(other)
+        });
+        let name = attempt.managed_agent.as_ref().map(|(name, _)| name);
+        let name_available = !self.state.terminals.iter().any(|(other, terminal)| {
+            other != id && name.is_some() && terminal.agent_name.as_ref() == name
+        });
+
+        let Some(terminal) = self.state.terminals.get_mut(id) else {
+            return false;
+        };
+        let Some(runtime) = self.terminal_runtimes.get(id).filter(|_| !open_elsewhere) else {
+            tracing::info!(terminal = %id, open_elsewhere, "stopped resuming the agent");
+            terminal.resume_attempt = None;
+            return true;
+        };
+        let Some(attempt) = terminal.resume_attempt.as_mut() else {
+            return false;
+        };
+        attempt.starting_in = starting_in;
+        let shell_is_free = || super::agents::available_shell_name(runtime).is_some();
+        let typed = attempt.writes != runtime.input_writes();
+        match attempt.phase {
+            ResumePhase::Launched { .. } if shell_is_free() => terminal.resume_quit_unseen(now),
+            ResumePhase::Launched { .. } if !typed => terminal.resume_attempt = None,
+            ResumePhase::Launched { .. } | ResumePhase::Waiting { .. } if typed => {
+                tracing::info!(terminal = %id, "stopped resuming the agent because its pane is in use");
+                attempt.phase = ResumePhase::Paused;
+            }
+            ResumePhase::Waiting { retry_at } if now >= retry_at => {
+                let session = &attempt.session;
+                let sent = attempt.starting_in.is_none()
+                    && shell_is_free()
+                    && crate::agent_resume::plan(
+                        &session.source,
+                        &session.agent,
+                        &session.session_ref,
+                    )
+                    .and_then(|plan| resume_input(&plan))
+                    .is_some_and(|input| runtime.try_send_bytes(input).is_ok());
+                if !sent {
+                    attempt.phase = ResumePhase::Waiting {
+                        retry_at: now + RECHECK,
+                    };
+                    return false;
+                }
+                tracing::info!(terminal = %id, launches = attempt.launches + 1, "resuming the agent again");
+                terminal.resume_relaunched(now, runtime.input_writes(), name_available);
+            }
+            _ => return false,
+        }
+        true
+    }
+
+    /// Whether an `agent start` whose claim timed out may still open its chat:
+    /// its shell is busy, and the pane has not moved on to another chat.
+    fn start_may_still_run(&self, id: &crate::terminal::TerminalId) -> bool {
+        let shell_is_busy = || {
+            self.terminal_runtimes
+                .get(id)
+                .is_some_and(|runtime| super::agents::available_shell_name(runtime).is_none())
+        };
+        self.state.terminals.get(id).is_some_and(|terminal| {
+            terminal
+                .current_session_identity_for_persistence()
+                .is_none()
+        }) && shell_is_busy()
+    }
+}
+
+fn resume_input(plan: &crate::agent_resume::AgentResumePlan) -> Option<Bytes> {
+    let mut command = shell_command_from_argv(&plan.argv)?;
+    command.push('\r');
+    Some(Bytes::from(command))
 }
 
 fn derived_pending_agent_resume_pane_infos(
@@ -384,7 +508,6 @@ fn shell_quote(value: &str) -> String {
 mod tests {
     use super::*;
 
-    #[cfg(unix)]
     fn test_app() -> App {
         let (_api_tx, api_rx) = tokio::sync::mpsc::unbounded_channel();
         App::new(
@@ -966,5 +1089,507 @@ mod tests {
             Some("claude --resume 'session with '\\'' quote'")
         );
         assert_eq!(shell_command_from_argv(&[]), None);
+    }
+
+    struct ResumeFixture {
+        app: App,
+        ids: Vec<crate::terminal::TerminalId>,
+        inputs: Vec<tokio::sync::mpsc::Receiver<Bytes>>,
+        start: Instant,
+    }
+
+    /// Panes whose resume command has just been typed. A runtime without a
+    /// child process counts as a free shell.
+    fn resume_fixture(panes: usize) -> ResumeFixture {
+        let mut app = test_app();
+        app.state.workspaces = (0..panes)
+            .map(|_| crate::workspace::Workspace::test_new("resume"))
+            .collect();
+        app.state.ensure_test_terminals();
+        let start = Instant::now();
+        let mut ids = Vec::new();
+        let mut inputs = Vec::new();
+        for index in 0..panes {
+            let workspace = &app.state.workspaces[index];
+            let id = workspace
+                .terminal_id(workspace.tabs[0].root_pane)
+                .unwrap()
+                .clone();
+            let (runtime, input) = crate::terminal::TerminalRuntime::test_with_channel(80, 24);
+            app.terminal_runtimes.insert(id.clone(), runtime);
+            let terminal = app.state.terminals.get_mut(&id).unwrap();
+            let chat = format!("chat-{index}");
+            let session_ref = crate::agent_resume::AgentSessionRef::id(chat.as_str()).unwrap();
+            terminal.pending_agent_resume_plan =
+                crate::agent_resume::plan("herdr:codex", "codex", &session_ref);
+            terminal.set_persisted_agent_session(crate::agent_resume::PersistedAgentSession {
+                source: "herdr:codex".into(),
+                agent: "codex".into(),
+                session_ref,
+            });
+            terminal.restore_managed_agent(format!("agent-{index}"), crate::detect::Agent::Codex);
+            terminal.begin_resume_attempt(start, 0);
+            ids.push(id);
+            inputs.push(input);
+        }
+        ResumeFixture {
+            app,
+            ids,
+            inputs,
+            start,
+        }
+    }
+
+    impl ResumeFixture {
+        fn session(&mut self, pane: usize) -> crate::agent_resume::PersistedAgentSession {
+            let attempt = self.terminal(pane).resume_attempt.as_ref();
+            attempt.unwrap().session.clone()
+        }
+
+        fn at(&self, seconds: u64) -> Instant {
+            self.start + Duration::from_secs(seconds)
+        }
+
+        fn detect(&mut self, pane: usize, agent: crate::detect::Agent, exited: bool, at: u64) {
+            let now = self.at(at);
+            self.app
+                .state
+                .terminals
+                .get_mut(&self.ids[pane])
+                .unwrap()
+                .set_detected_state_with_screen_signals_at(
+                    Some(agent),
+                    crate::detect::AgentState::Idle,
+                    false,
+                    false,
+                    false,
+                    exited,
+                    now,
+                );
+        }
+
+        fn quit(&mut self, pane: usize, at: u64) {
+            self.detect(pane, crate::detect::Agent::Codex, false, at);
+            self.detect(pane, crate::detect::Agent::Codex, true, at);
+        }
+
+        fn advance(&mut self, at: u64) {
+            let now = self.at(at);
+            self.app.advance_resume_attempts(now);
+        }
+
+        fn phase(&self, pane: usize) -> Option<ResumePhase> {
+            let terminal = &self.app.state.terminals[&self.ids[pane]];
+            Some(terminal.resume_attempt.as_ref()?.phase)
+        }
+
+        fn typed(&mut self, pane: usize) -> Option<String> {
+            let bytes = self.inputs[pane].try_recv().ok()?;
+            Some(String::from_utf8(bytes.to_vec()).unwrap())
+        }
+
+        fn terminal(&mut self, pane: usize) -> &mut crate::terminal::TerminalState {
+            self.app.state.terminals.get_mut(&self.ids[pane]).unwrap()
+        }
+
+        fn type_text(&mut self, pane: usize, text: &'static str) {
+            self.app
+                .terminal_runtimes
+                .get(&self.ids[pane])
+                .unwrap()
+                .try_send_bytes(Bytes::from_static(text.as_bytes()))
+                .unwrap();
+            assert_eq!(self.typed(pane).as_deref(), Some(text));
+        }
+
+        fn report_chat(&mut self, pane: usize, chat: &str, seq: u64, start: Option<&str>) {
+            self.terminal(pane).set_agent_session_ref_for_session_start(
+                "herdr:codex".into(),
+                "codex".into(),
+                crate::agent_resume::AgentSessionRef::id(chat),
+                Some(seq),
+                start.map(str::to_string),
+            );
+        }
+
+        fn saved_pane(&self, pane: usize) -> crate::persist::PaneSnapshot {
+            let mut snapshot = crate::persist::capture(
+                &self.app.state.workspaces,
+                &self.app.state.terminals,
+                &self.app.terminal_runtimes,
+                None,
+                0,
+            );
+            let tab = snapshot.workspaces.remove(pane).tabs.remove(0);
+            tab.panes.into_values().next().unwrap()
+        }
+
+        fn saved(&self, pane: usize) -> (Option<String>, Option<String>) {
+            let saved = self.saved_pane(pane);
+            (
+                saved.agent_session.as_ref().map(|s| s.value.clone()),
+                saved.agent_name.clone(),
+            )
+        }
+    }
+
+    #[tokio::test]
+    async fn agent_that_quits_early_stays_saved_and_is_resumed_again() {
+        let mut fixture = resume_fixture(1);
+        let identity = (Some("chat-0".into()), Some("agent-0".into()));
+        fixture.quit(0, 14);
+        let terminal = &fixture.app.state.terminals[&fixture.ids[0]];
+        assert!(terminal.persisted_agent_session.is_none());
+        assert_eq!(fixture.saved(0), identity);
+
+        fixture.advance(14);
+        fixture.advance(18);
+        assert_eq!(fixture.typed(0), None);
+        fixture.advance(19);
+        assert_eq!(
+            fixture.typed(0).as_deref(),
+            Some("codex --no-daemon resume chat-0\r")
+        );
+        assert_eq!(fixture.saved(0), identity);
+
+        // The second failure waits twice as long.
+        fixture.quit(0, 30);
+        fixture.advance(30);
+        fixture.advance(39);
+        assert_eq!(fixture.typed(0), None);
+        fixture.advance(40);
+        assert!(fixture.typed(0).is_some());
+    }
+
+    #[tokio::test]
+    async fn agent_that_was_never_detected_is_resumed_again() {
+        let mut fixture = resume_fixture(1);
+        fixture.advance(59);
+        assert!(matches!(
+            fixture.phase(0),
+            Some(ResumePhase::Launched { .. })
+        ));
+        fixture.advance(60);
+        // The shell left behind claims nothing, but the chat stays saved.
+        let session = fixture.session(0);
+        assert!(!fixture.terminal(0).holds_session(&session));
+        assert_eq!(fixture.saved(0).0.as_deref(), Some("chat-0"));
+        fixture.advance(64);
+        assert_eq!(fixture.typed(0), None);
+        fixture.advance(65);
+        assert!(fixture.typed(0).is_some());
+    }
+
+    #[tokio::test]
+    async fn a_retry_uses_the_chat_id_and_not_the_reported_command() {
+        let mut fixture = resume_fixture(1);
+        let start = fixture.start;
+        let terminal = fixture.terminal(0);
+        let last = crate::agent_resume::ReportedAgentResume {
+            source: "herdr:codex".into(),
+            agent: "codex".into(),
+            argv: vec!["codex".into(), "resume".into(), "--last".into()],
+        };
+        terminal.restore_reported_resume(last.clone());
+        terminal.begin_resume_attempt(start, 0);
+        fixture.quit(0, 10);
+        assert!(fixture.saved_pane(0).agent_resume.is_none());
+        fixture.advance(15);
+        assert_eq!(
+            fixture.typed(0).as_deref(),
+            Some("codex --no-daemon resume chat-0\r")
+        );
+
+        // Without a chat ID there is nothing to follow.
+        let mut fixture = resume_fixture(1);
+        let terminal = fixture.terminal(0);
+        terminal.resume_attempt = None;
+        terminal.persisted_agent_session = None;
+        terminal.pending_agent_resume_plan = Some(last.plan(&terminal.cwd));
+        terminal.restore_reported_resume(last);
+        terminal.begin_resume_attempt(start, 0);
+        assert!(terminal.pending_agent_resume_plan.is_none());
+        assert_eq!(fixture.phase(0), None);
+    }
+
+    #[tokio::test]
+    async fn quitting_an_opened_chat_forgets_it() {
+        // A chat that the agent reported is open, however recent.
+        let mut reported = resume_fixture(1);
+        reported.detect(0, crate::detect::Agent::Codex, false, 1);
+        reported.report_chat(0, "chat-0", 1, None);
+        reported.detect(0, crate::detect::Agent::Codex, true, 2);
+        assert_eq!(reported.phase(0), None);
+        assert_eq!(reported.saved(0).0, None);
+    }
+
+    #[tokio::test]
+    async fn using_the_shell_stops_retries_but_keeps_the_chat() {
+        let mut fixture = resume_fixture(1);
+        fixture.quit(0, 10);
+        fixture.advance(10);
+        fixture.type_text(0, "l");
+        fixture.advance(15);
+        fixture.advance(1000);
+        assert_eq!(fixture.phase(0), Some(ResumePhase::Paused));
+        assert_eq!(fixture.typed(0), None);
+        assert_eq!(fixture.saved(0).0.as_deref(), Some("chat-0"));
+
+        // Another agent takes over the pane.
+        fixture.detect(0, crate::detect::Agent::Claude, false, 1001);
+        assert_eq!(fixture.phase(0), None);
+        assert_eq!(fixture.saved(0).0, None);
+    }
+
+    #[tokio::test]
+    async fn running_the_same_agent_by_hand_keeps_the_chat_until_it_reports() {
+        let mut fixture = resume_fixture(1);
+        fixture.quit(0, 10);
+        fixture.advance(10);
+        // Something like `codex login`, which opens no chat.
+        fixture.quit(0, 12);
+        fixture.advance(1000);
+        assert_eq!(fixture.phase(0), Some(ResumePhase::Paused));
+        assert_eq!(fixture.typed(0), None);
+        assert_eq!(fixture.saved(0).0.as_deref(), Some("chat-0"));
+
+        // A new chat replaces the saved one.
+        fixture.detect(0, crate::detect::Agent::Codex, false, 1001);
+        fixture.report_chat(0, "new-chat", 1, Some("startup"));
+        assert_eq!(fixture.phase(0), None);
+        assert_eq!(fixture.saved(0).0.as_deref(), Some("new-chat"));
+    }
+
+    #[tokio::test]
+    async fn text_typed_before_the_exit_is_noticed_is_not_submitted() {
+        let mut fixture = resume_fixture(1);
+        fixture.detect(0, crate::detect::Agent::Codex, false, 1);
+        fixture.type_text(0, "echo > proof ");
+        fixture.detect(0, crate::detect::Agent::Codex, true, 2);
+        fixture.advance(1000);
+        assert_eq!(fixture.phase(0), Some(ResumePhase::Paused));
+        assert_eq!(fixture.typed(0), None);
+        assert_eq!(fixture.saved(0).0.as_deref(), Some("chat-0"));
+    }
+
+    /// A pane whose shell is running something else.
+    #[cfg(unix)]
+    fn busy_runtime(app: &App) -> crate::terminal::TerminalRuntime {
+        crate::terminal::TerminalRuntime::spawn_argv_command(
+            app.state.workspaces[0].tabs[0].root_pane,
+            24,
+            80,
+            std::env::temp_dir(),
+            &["sleep".into(), "30".into()],
+            &crate::pane::PaneLaunchEnv::default(),
+            crate::pane::AgentDetection::Enabled,
+            0,
+            Default::default(),
+            None,
+            app.event_tx.clone(),
+            app.render_notify.clone(),
+            app.render_dirty.clone(),
+        )
+        .unwrap()
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_retry_waits_for_a_slow_start_that_outlives_its_timeout() {
+        let mut fixture = resume_fixture(2);
+        fixture.quit(0, 10);
+        let session = fixture.session(0);
+        let other = fixture.ids[1].clone();
+        let busy = busy_runtime(&fixture.app);
+        fixture.app.terminal_runtimes.insert(other.clone(), busy);
+        fixture.terminal(1).resume_attempt = None;
+        fixture
+            .terminal(1)
+            .set_managed_agent_launch_session(session.clone());
+        fixture.advance(11);
+        // The timeout clears the name and the requested chat.
+        fixture.terminal(1).clear_agent_name();
+        assert!(!fixture.terminal(1).holds_session(&session));
+        fixture.advance(15);
+        assert_eq!(fixture.typed(0), None);
+
+        // The pane moves on to another chat, so the retry goes ahead.
+        let mut moved_on = session;
+        moved_on.session_ref = crate::agent_resume::AgentSessionRef::id("chat-y").unwrap();
+        fixture.terminal(1).set_persisted_agent_session(moved_on);
+        fixture.advance(20);
+        assert!(fixture.typed(0).is_some());
+        fixture
+            .app
+            .terminal_runtimes
+            .remove(&other)
+            .unwrap()
+            .shutdown();
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_failed_start_does_not_hold_a_retry_when_its_shell_is_used_again() {
+        let mut fixture = resume_fixture(2);
+        fixture.quit(0, 10);
+        let session = fixture.session(0);
+        fixture.terminal(1).resume_attempt = None;
+        fixture
+            .terminal(1)
+            .set_managed_agent_launch_session(session);
+        fixture.advance(11);
+        // The start fails, which leaves a free shell. Then a job runs in it.
+        fixture.terminal(1).clear_agent_name();
+        fixture.advance(12);
+        let other = fixture.ids[1].clone();
+        let busy = busy_runtime(&fixture.app);
+        fixture.app.terminal_runtimes.insert(other.clone(), busy);
+        fixture.advance(15);
+        assert!(fixture.typed(0).is_some());
+        fixture
+            .app
+            .terminal_runtimes
+            .remove(&other)
+            .unwrap()
+            .shutdown();
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_shell_job_after_an_unseen_failure_keeps_the_chat() {
+        for typed in [true, false] {
+            let mut fixture = resume_fixture(1);
+            let runtime = busy_runtime(&fixture.app);
+            if typed {
+                runtime.try_send_bytes(Bytes::from_static(b"x")).unwrap();
+            }
+            let id = fixture.ids[0].clone();
+            fixture.app.terminal_runtimes.insert(id.clone(), runtime);
+            fixture.advance(60);
+            assert_eq!(fixture.phase(0), typed.then_some(ResumePhase::Paused));
+            fixture
+                .app
+                .terminal_runtimes
+                .remove(&id)
+                .unwrap()
+                .shutdown();
+        }
+    }
+
+    #[tokio::test]
+    async fn only_an_accepted_report_opens_the_chat() {
+        let mut fixture = resume_fixture(1);
+        fixture.detect(0, crate::detect::Agent::Codex, false, 1);
+        fixture.report_chat(0, "other-chat", 1, None);
+        fixture.detect(0, crate::detect::Agent::Codex, true, 2);
+        assert_eq!(fixture.saved(0).0.as_deref(), Some("chat-0"));
+        assert!(matches!(
+            fixture.phase(0),
+            Some(ResumePhase::Waiting { .. })
+        ));
+    }
+
+    #[tokio::test]
+    async fn a_waiting_chat_is_saved_with_its_own_directory() {
+        let mut fixture = resume_fixture(1);
+        let home = fixture.terminal(0).cwd.clone();
+        fixture.quit(0, 10);
+        fixture.terminal(0).cwd = "/somewhere/else".into();
+        assert_eq!(fixture.saved_pane(0).cwd, home);
+
+        fixture.terminal(0).resume_attempt = None;
+        assert_eq!(
+            fixture.saved_pane(0).cwd,
+            std::path::PathBuf::from("/somewhere/else")
+        );
+    }
+
+    #[tokio::test]
+    async fn a_chat_open_in_another_pane_belongs_to_that_pane() {
+        let mut fixture = resume_fixture(2);
+        fixture.quit(0, 10);
+        let session = fixture.session(0);
+        fixture.terminal(1).resume_attempt = None;
+        fixture.terminal(1).set_persisted_agent_session(session);
+        // Restore gives a chat to the first pane that saved it, so the pane
+        // that lost the chat must not save it, even before its retry is due.
+        fixture.advance(11);
+        assert_eq!(fixture.saved(0).0, None);
+        assert_eq!(fixture.saved(1).0.as_deref(), Some("chat-0"));
+        // It stays given up after the other pane quits.
+        fixture.quit(1, 12);
+        fixture.advance(15);
+        assert_eq!(fixture.phase(0), None);
+        assert_eq!(fixture.typed(0), None);
+    }
+
+    #[tokio::test]
+    async fn a_chat_that_another_pane_fails_to_open_stays_with_the_first() {
+        let mut fixture = resume_fixture(2);
+        fixture.quit(0, 10);
+        let session = fixture.session(0);
+        // `agent start` records the requested chat before the agent opens it.
+        let other = fixture.terminal(1);
+        other.resume_attempt = None;
+        other.set_managed_agent_launch_session(session);
+        fixture.advance(15);
+        assert_eq!(fixture.typed(0), None);
+        fixture.quit(1, 16);
+        fixture.terminal(1).clear_agent_name();
+        assert_eq!(fixture.saved(0).0.as_deref(), Some("chat-0"));
+        fixture.advance(20);
+        assert!(fixture.typed(0).is_some());
+    }
+
+    #[tokio::test]
+    async fn a_full_input_queue_does_not_stop_retries() {
+        let mut fixture = resume_fixture(1);
+        let (runtime, mut input) =
+            crate::terminal::TerminalRuntime::test_with_channel_capacity(80, 24, 1);
+        // Fill the queue without counting it as someone's typing.
+        runtime.try_send_bytes(Bytes::from_static(b"x")).unwrap();
+        fixture.terminal(0).resume_attempt.as_mut().unwrap().writes = runtime.input_writes();
+        fixture
+            .app
+            .terminal_runtimes
+            .insert(fixture.ids[0].clone(), runtime);
+        fixture.quit(0, 10);
+        fixture.advance(15);
+        assert_eq!(&input.try_recv().unwrap()[..], b"x");
+        fixture.advance(20);
+        assert!(input.try_recv().is_ok());
+        assert!(matches!(
+            fixture.phase(0),
+            Some(ResumePhase::Launched { .. })
+        ));
+    }
+
+    #[tokio::test]
+    async fn renaming_a_starting_agent_survives_its_exit() {
+        let mut fixture = resume_fixture(1);
+        fixture.detect(0, crate::detect::Agent::Codex, false, 1);
+        fixture.terminal(0).set_agent_name("renamed".into());
+        fixture.detect(0, crate::detect::Agent::Codex, true, 2);
+        assert_eq!(fixture.saved(0).1.as_deref(), Some("renamed"));
+        fixture.advance(7);
+        assert_eq!(fixture.terminal(0).agent_name.as_deref(), Some("renamed"));
+    }
+
+    #[tokio::test]
+    async fn another_agent_known_only_by_its_reports_takes_the_pane() {
+        let mut fixture = resume_fixture(1);
+        fixture.quit(0, 10);
+        fixture
+            .terminal(0)
+            .set_hook_authority(
+                "custom:my-agent".into(),
+                "my-agent".into(),
+                crate::detect::AgentState::Idle,
+                None,
+                Some(1),
+            )
+            .unwrap();
+        assert_eq!(fixture.phase(0), None);
+        assert_eq!(fixture.saved(0).0, None);
     }
 }

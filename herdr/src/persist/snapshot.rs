@@ -332,9 +332,12 @@ fn capture_tab(
     for id in tab.panes.keys() {
         let terminal_id = tab.terminal_id(*id);
         let terminal = terminal_id.and_then(|id| terminals.get(id));
-        let cwd = terminal_id
-            .and_then(|id| terminal_runtimes.get(id))
-            .and_then(|runtime| runtime.cwd_for_persistence())
+        // A failed resume clears the live identity, but its chat must survive
+        // another restart in the directory where it belongs.
+        let unopened = terminal.and_then(|terminal| terminal.unopened_resume());
+        let cwd = unopened
+            .map(|attempt| attempt.cwd.clone())
+            .or_else(|| terminal_runtimes.get(terminal_id?)?.cwd_for_persistence())
             .or_else(|| terminal.map(|terminal| terminal.cwd.clone()))
             .unwrap_or_else(|| std::env::current_dir().unwrap_or_else(|_| "/".into()));
         let label = terminal.and_then(|terminal| terminal.manual_label.clone());
@@ -349,6 +352,22 @@ fn capture_tab(
                 )
             })
             .unwrap_or_default();
+        let (agent_name, managed_agent_kind) =
+            match unopened.and_then(|attempt| attempt.managed_agent.as_ref()) {
+                // Another agent may have taken the name while this one waits.
+                Some((name, kind))
+                    if agent_name.is_none()
+                        && !terminals
+                            .values()
+                            .any(|other| other.agent_name.as_ref() == Some(name)) =>
+                {
+                    (
+                        Some(name.clone()),
+                        Some(crate::detect::agent_label(*kind).to_string()),
+                    )
+                }
+                _ => (agent_name, managed_agent_kind),
+            };
         let launch_argv = terminal.and_then(|terminal| terminal.launch_argv.clone());
         let agent_session = terminal.and_then(|terminal| {
             if let Some(authority) = terminal.hook_authority.as_ref() {
@@ -364,6 +383,7 @@ fn capture_tab(
             terminal
                 .persisted_agent_session
                 .as_ref()
+                .or_else(|| Some(&unopened?.session))
                 .map(|session| PaneAgentSessionSnapshot {
                     source: session.source.clone(),
                     agent: session.agent.clone(),
