@@ -34,9 +34,10 @@ The pre-sync tree came from Dotfiles commit
   wrapper covers manual launches inside Herdr. The shared daemon can
   otherwise report another pane's session.
 - A restored agent that quits within 60 seconds, before it reports its chat,
-  is resumed again in the same shell. `src/terminal/resume_attempt.rs` holds
-  the chat's identity and retry timing until the chat opens, and session saves
-  use it when the live identity is gone.
+  is resumed by its chat ID in the same shell. `src/terminal/resume_attempt.rs`
+  holds the chat's identity and retry timing until the agent stays up, and
+  session saves use it when the live identity is gone. A pane without a chat ID
+  gets its command once, as upstream does.
 - On Linux, guarded Codex prompts check the terminal, chat and composer.
   Guarded keys also require the revision returned by a read. Both paths
   recheck for intervening activity at the PTY writer.

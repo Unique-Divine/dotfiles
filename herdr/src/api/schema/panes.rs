@@ -458,9 +458,6 @@ pub struct PaneInfo {
     pub foreground_cwd: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub restore_error: Option<String>,
-    /// Set while a restored agent has not opened its chat yet.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub agent_resume: Option<PaneAgentResumeInfo>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub label: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -484,27 +481,6 @@ pub struct PaneInfo {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub scroll: Option<PaneScrollInfo>,
     pub revision: u64,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
-pub struct PaneAgentResumeInfo {
-    pub agent: String,
-    pub state: PaneAgentResumeState,
-    /// How many times Herdr has run the resume command.
-    pub launches: u32,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
-#[serde(rename_all = "snake_case")]
-pub enum PaneAgentResumeState {
-    Starting,
-    /// The agent quit before its chat opened, and Herdr will run it again.
-    Waiting,
-    /// Someone used the pane's shell, so Herdr stopped trying. The chat is
-    /// still saved for the next server start.
-    Paused,
-    #[serde(other)]
-    Unknown,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]

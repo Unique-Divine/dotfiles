@@ -32,9 +32,7 @@ struct PaneRestoreStartup<'a> {
     restore_plan: Option<crate::agent_resume::AgentResumePlan>,
     initial_history_ansi: Option<&'a str>,
     duplicate_agent_session: bool,
-    /// Another pane runs the same command, so this one resumes its own chat ID.
-    reported_command_taken: bool,
-    reserved_agent_sessions: Vec<String>,
+    reserved_agent_session: Option<String>,
 }
 
 struct RestoreRuntimeContext<'a> {
@@ -558,7 +556,7 @@ fn restore_tab(
             )
         };
         let restored_agent_resume = saved_agent_resume
-            .filter(|_| !startup.duplicate_agent_session && !startup.reported_command_taken)
+            .filter(|_| !startup.duplicate_agent_session)
             .map(reported_resume_from_snapshot);
         let restored_agent_session =
             restored_terminal_agent_session(saved_agent_session, startup.duplicate_agent_session);
@@ -733,7 +731,7 @@ fn restore_tab(
                 terminals.push(terminal);
             }
             Err(e) => {
-                for key in &startup.reserved_agent_sessions {
+                if let Some(key) = startup.reserved_agent_session.as_deref() {
                     resumed_agent_sessions.remove(key);
                 }
                 if was_imported {
@@ -823,38 +821,34 @@ fn pane_restore_startup<'a>(
     // resumable agent session and resume is enabled, do not replay saved pane
     // presentation history into that terminal, even when this pane is a
     // duplicate suppressed by session de-duplication.
-    let (reported, native) = if agent_restore.enabled {
-        (
-            reported_resume.map(|resume| reported_resume_from_snapshot(resume).plan(cwd)),
-            session.and_then(|session| restore_plan_for_snapshot(session, true)),
-        )
-    } else {
-        (None, None)
-    };
-    let has_native_agent_restore = reported.is_some() || native.is_some();
-    let taken = |plan: &crate::agent_resume::AgentResumePlan| {
-        agent_restore.resumed_sessions.contains(&plan.dedupe_key)
-    };
-    let reported_command_taken = reported.as_ref().is_some_and(taken);
-    let native_key = native.as_ref().map(|plan| plan.dedupe_key.clone());
-    let restore_plan = if native.as_ref().is_some_and(taken) {
+    let restore_plan = if !agent_restore.enabled {
         None
+    } else if let Some(resume) = reported_resume {
+        Some(reported_resume_from_snapshot(resume).plan(cwd))
     } else {
-        reported.filter(|_| !reported_command_taken).or(native)
+        session.and_then(|session| restore_plan_for_snapshot(session, true))
     };
-    let duplicate_agent_session = has_native_agent_restore && restore_plan.is_none();
+    let has_native_agent_restore = restore_plan.is_some();
     // Reserve before spawning so later panes in the same restore pass cannot
     // launch the same native agent session. The caller rolls this reservation
-    // back if runtime spawn fails before any agent process is started. A pane
-    // with both a command and a chat ID reserves both.
-    let mut reserved_agent_sessions = Vec::new();
-    if let Some(plan) = &restore_plan {
-        for key in native_key.into_iter().chain([plan.dedupe_key.clone()]) {
-            if agent_restore.resumed_sessions.insert(key.clone()) {
-                reserved_agent_sessions.push(key);
-            }
+    // back if runtime spawn fails before any agent process is started.
+    let mut reserved_agent_session = None;
+    let duplicate_agent_session = restore_plan.as_ref().is_some_and(|plan| {
+        if agent_restore
+            .resumed_sessions
+            .insert(plan.dedupe_key.clone())
+        {
+            reserved_agent_session = Some(plan.dedupe_key.clone());
+            false
+        } else {
+            true
         }
-    }
+    });
+    let restore_plan = if duplicate_agent_session {
+        None
+    } else {
+        restore_plan
+    };
 
     PaneRestoreStartup {
         restore_plan,
@@ -864,8 +858,7 @@ fn pane_restore_startup<'a>(
             history.map(|history| history.ansi.as_str())
         },
         duplicate_agent_session,
-        reported_command_taken,
-        reserved_agent_sessions,
+        reserved_agent_session,
     }
 }
 
@@ -1365,45 +1358,6 @@ mod tests {
         );
         assert!(startup.restore_plan.is_none());
         assert_eq!(startup.initial_history_ansi, Some("RESTORED_HISTORY\r\n"));
-    }
-
-    #[test]
-    fn pane_restore_startup_identifies_chats_by_id_before_command() {
-        let session = |id: &str| super::super::snapshot::PaneAgentSessionSnapshot {
-            source: "herdr:codex".into(),
-            agent: "codex".into(),
-            kind: crate::agent_resume::AgentSessionRefKind::Id,
-            value: id.into(),
-        };
-        let last = super::super::snapshot::PaneAgentResumeSnapshot {
-            source: "herdr:codex".into(),
-            agent: "codex".into(),
-            argv: vec!["codex".into(), "resume".into(), "--last".into()],
-        };
-        let cwd = std::path::Path::new("/project");
-        let mut resumed = HashSet::new();
-        let mut agent_restore = AgentRestoreState {
-            enabled: true,
-            resumed_sessions: &mut resumed,
-        };
-        let mut start = |id: &str, command| {
-            pane_restore_startup(Some(&session(id)), command, cwd, None, &mut agent_restore)
-        };
-
-        assert_eq!(
-            start("a", Some(&last)).restore_plan.unwrap().argv,
-            last.argv
-        );
-        // The same chat without the command is still a duplicate.
-        assert!(start("a", None).duplicate_agent_session);
-        // Another chat with the same command resumes by its own ID.
-        let other = start("b", Some(&last));
-        assert!(other.reported_command_taken);
-        assert!(!other.duplicate_agent_session);
-        assert_eq!(
-            other.restore_plan.unwrap().argv,
-            ["codex", "--no-daemon", "resume", "b"]
-        );
     }
 
     #[test]
