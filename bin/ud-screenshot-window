@@ -1,0 +1,68 @@
+#!/usr/bin/env python3
+"""Save and copy the visible area of the focused Hyprland window."""
+
+import json
+import os
+import re
+import subprocess as sp
+from datetime import datetime
+from pathlib import Path
+
+
+def query(name):
+  return json.loads(sp.check_output(["hyprctl", "-j", name]))
+
+
+def save(image, app):
+  directory = Path(os.getenv("OMASNAP_SCREENSHOT_DIR")
+                   or os.getenv("OMARCHY_SCREENSHOT_DIR")
+                   or Path.home() / "Pictures/Screenshots").expanduser()
+  directory.mkdir(parents=True, exist_ok=True)
+  slug = re.sub("[^a-z0-9]+", "-", app.lower().split(".")[-1]).strip("-")
+  stem = datetime.now().strftime("screenshot-%Y-%m-%d_%H-%M-%S")
+  if slug:
+    stem += "-" + slug
+  path = directory / (stem + ".png")
+  number = 1
+  while True:
+    try:
+      with path.open("xb") as output:
+        output.write(image)
+      return path
+    except FileExistsError:
+      number += 1
+      path = directory / f"{stem}-{number}.png"
+
+
+def main():
+  window = query("activewindow")
+  # Reopening Omasnap dismisses its picker without capturing the overlay.
+  if not window or any(
+    layer["namespace"] == "omasnap"
+    for monitor in query("layers").values()
+    for layers in monitor["levels"].values()
+    for layer in layers
+  ):
+    os.execlp("omarchy", "omarchy", "screenshot")
+
+  x, y = window["at"]
+  width, height = window["size"]
+  image = sp.check_output([
+    "grim", "-l", "1", "-g", f"{x},{y} {width}x{height}", "-"
+  ])
+  path = save(image, window["class"])
+  copied = sp.run(["wl-copy", "--type", "image/png"], input=image).returncode == 0
+  title = "Screenshot saved and copied" if copied else "Saved, clipboard failed"
+  sp.run([
+    "omarchy-notification-send", "--image", path, title, path.name,
+    "--action", "Open", "xdg-open", "--action", "Edit", "omasnap", "--file",
+    "--with", path
+  ])
+
+
+if __name__ == "__main__":
+  try:
+    main()
+  except (OSError, sp.CalledProcessError, ValueError, KeyError) as error:
+    sp.run(["omarchy-notification-send", "Screenshot failed", str(error)])
+    raise
