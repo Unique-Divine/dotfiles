@@ -289,7 +289,9 @@ fn restore_with_imports_and_failures(
             .workspaces
             .iter()
             .flat_map(|workspace| &workspace.tabs)
-            .flat_map(|tab| tab.panes.values()),
+            .flat_map(|tab| tab.panes.values())
+            // A pane without its directory launches nothing.
+            .filter(|pane| pane.cwd.is_dir()),
     );
     let mut failed_imports = 0;
     for (idx, ws_snap) in snapshot.workspaces.iter().enumerate() {
@@ -830,7 +832,8 @@ fn ambiguous_resume_commands<'a>(
     panes: impl Iterator<Item = &'a super::snapshot::PaneSnapshot>,
 ) -> HashSet<String> {
     let mut chats = HashMap::<_, HashSet<Option<String>>>::new();
-    let mut commands_without_chat = HashSet::new();
+    let mut commands_without_chat = HashMap::new();
+    let mut known_chats = Vec::new();
     let mut commands = Vec::new();
     for pane in panes {
         let session = pane.agent_session.as_ref().and_then(|session| {
@@ -857,6 +860,9 @@ fn ambiguous_resume_commands<'a>(
             .entry(place.clone())
             .or_default()
             .insert(session.as_ref().map(|(_, key)| key.clone()));
+        if let Some((session, _)) = &session {
+            known_chats.push(session.clone());
+        }
         let Some(resume) = resume else {
             continue;
         };
@@ -866,17 +872,29 @@ fn ambiguous_resume_commands<'a>(
                 commands.push((place, command, resume.names(&session.session_ref)));
             }
             None => {
-                commands_without_chat.insert(command);
+                commands_without_chat.insert(command, resume);
             }
         }
     }
-    commands
+    let mut ambiguous: HashSet<_> = commands
         .into_iter()
         .filter(|(place, command, names_chat)| {
-            !names_chat && chats[place].len() > 1 || commands_without_chat.contains(command)
+            !names_chat && chats[place].len() > 1 || commands_without_chat.contains_key(command)
         })
         .map(|(_, command, _)| command)
-        .collect()
+        .collect();
+    // A command without its own ID leaves a chat to the pane that knows it.
+    ambiguous.extend(
+        commands_without_chat
+            .into_iter()
+            .filter(|(_, resume)| {
+                known_chats
+                    .iter()
+                    .any(|chat| resume.opens(&chat.source, &chat.agent, &chat.session_ref))
+            })
+            .map(|(command, _)| command),
+    );
+    ambiguous
 }
 
 /// The commands that a restart would run for these panes, in order.
@@ -1509,6 +1527,14 @@ mod tests {
         // A pane without an ID cannot tell which chat the command would open.
         assert_eq!(launches(&[(None, last), (a, last)]), [None, by_id("a")]);
         assert_eq!(launches(&[(a, last), (None, last)]), [by_id("a"), None]);
+        // Its command may also name a chat that another pane knows by ID.
+        let names_a = Some("codex resume a");
+        assert_eq!(launches(&[(a, None), (None, names_a)]), [by_id("a"), None]);
+        assert_eq!(launches(&[(None, names_a), (a, None)]), [None, by_id("a")]);
+        assert_eq!(
+            launches(&[(b, None), (None, names_a)]),
+            [by_id("b"), used(names_a)]
+        );
     }
 
     #[test]

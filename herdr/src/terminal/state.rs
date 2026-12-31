@@ -2115,11 +2115,15 @@ impl TerminalState {
         let Some(current) = self.current_session().map(|(_, _, chat)| chat.clone()) else {
             return;
         };
-        if self
-            .reported_resume_chat
-            .as_ref()
-            .is_some_and(|chat| *chat != current)
-        {
+        // A command without a known chat may have opened an earlier one.
+        let keep = match &self.reported_resume_chat {
+            Some(chat) => *chat == current,
+            None => self
+                .reported_resume
+                .as_ref()
+                .is_some_and(|resume| resume.names(&current)),
+        };
+        if !keep {
             self.set_reported_resume(None);
         } else if self.reported_resume.is_some() {
             self.reported_resume_chat = Some(current);

@@ -52,6 +52,11 @@ impl ReportedAgentResume {
         }
     }
 
+    /// Whether the command names this chat of the same agent, wherever it runs.
+    pub fn opens(&self, source: &str, agent: &str, chat: &AgentSessionRef) -> bool {
+        self.source == source && self.agent == agent && self.names(chat)
+    }
+
     /// Whether the command names this chat. One that does not, for example
     /// `agent --continue`, can open any chat of the agent in its directory.
     pub fn names(&self, chat: &AgentSessionRef) -> bool {

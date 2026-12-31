@@ -527,7 +527,19 @@ impl App {
             let same_chat = match (terminal.current_session(), claim.session) {
                 (Some(_), Some(session)) => terminal.holds_session(session),
                 (None, Some(session)) if terminal.requested_chat() == Some(session) => true,
-                _ => same_command(),
+                // Only one side knows its chat, but the other's command may name it.
+                (None, Some(session)) => {
+                    terminal.reported_resume().is_some_and(|resume| {
+                        resume.opens(&session.source, &session.agent, &session.session_ref)
+                    }) || same_command()
+                }
+                (Some((source, agent, chat)), None) => {
+                    claim
+                        .reported_resume
+                        .is_some_and(|resume| resume.opens(source, agent, chat))
+                        || same_command()
+                }
+                (None, None) => same_command(),
             };
             if !same_chat {
                 holders.ambiguous_command = holders.ambiguous_command
@@ -1980,6 +1992,41 @@ mod tests {
         }
     }
 
+    #[tokio::test]
+    async fn a_retry_without_an_id_yields_to_the_pane_that_opened_the_chat() {
+        let mut fixture = resume_fixture(2);
+        let named = crate::agent_resume::ReportedAgentResume {
+            argv: vec!["codex".into(), "resume".into(), "chat-1".into()],
+            ..last_command()
+        };
+        let start = fixture.start;
+        let terminal = fixture.terminal(0);
+        terminal.persisted_agent_session = None;
+        terminal.restore_reported_resume(named.clone());
+        terminal.pending_agent_resume_plan = Some(named.plan(&terminal.cwd));
+        terminal.begin_resume_attempt(start, 0);
+        fixture.quit(0, 2);
+        fixture.report_chat(1, "chat-1", 1, Some("resume"));
+        fixture.advance(3);
+        fixture.advance(1000);
+        assert_eq!(fixture.typed(0), None);
+        assert_eq!(fixture.phase(0), None);
+        assert!(fixture.saved_pane(0).agent_resume.is_none());
+
+        // The other way around, the open pane is known only by its command.
+        let mut fixture = resume_fixture(2);
+        fixture.quit(0, 2);
+        let other = fixture.terminal(1);
+        other.resume_attempt = None;
+        other.persisted_agent_session = None;
+        other.restore_reported_resume(crate::agent_resume::ReportedAgentResume {
+            argv: vec!["codex".into(), "resume".into(), "chat-0".into()],
+            ..last_command()
+        });
+        fixture.advance(1000);
+        assert_eq!(fixture.typed(0), None);
+    }
+
     #[test]
     fn a_state_report_without_an_id_does_not_free_the_command() {
         use crate::agent_resume::AgentSessionRef;
@@ -2015,6 +2062,23 @@ mod tests {
         report(&mut terminal, "chat-b", 3, "startup");
         assert_eq!(terminal.current_session().unwrap().2.value, "chat-b");
         assert!(terminal.reported_resume().is_none());
+
+        // A new command without an ID does not pass to the next chat either,
+        // unless it names that chat.
+        for (next, kept, seq) in [("chat-d", false, 4), ("chat-c", true, 6)] {
+            terminal.set_hook_authority(
+                "herdr:pi".into(),
+                "pi".into(),
+                AgentState::Working,
+                None,
+                Some(seq),
+            );
+            let argv = vec!["pi".into(), "--session".into(), "chat-c".into()];
+            assert!(terminal.record_reported_resume("herdr:pi", "pi", Some(seq), argv));
+            report(&mut terminal, next, seq + 1, "new");
+            assert_eq!(terminal.current_session().unwrap().2.value, next);
+            assert_eq!(terminal.reported_resume().is_some(), kept);
+        }
     }
 
     #[tokio::test]
