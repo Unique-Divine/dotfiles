@@ -118,6 +118,16 @@ function M.focus_tab(tab)
   end
 end
 
+--- Line to print before tuicr starts, or '' when it draws at once. `tuicr pr`
+--- shows nothing until its gh calls finish.
+function M.loading_line(args)
+  if args[1] ~= 'pr' then
+    return ''
+  end
+  return ('tuicr %s: loading from GitHub through gh. The screen stays empty until every call returns.')
+    :format(table.concat(args, ' '))
+end
+
 --- Run tuicr in a new terminal tab, with a shell underneath. Quitting tuicr
 --- leaves the shell, and exiting the shell closes the tab.
 function M.open(args, cwd)
@@ -128,8 +138,8 @@ function M.open(args, cwd)
   local origin = vim.api.nvim_get_current_tabpage()
   vim.cmd('tabnew')
   local buf = vim.api.nvim_get_current_buf()
-  local script = 'tuicr "$@"; exec "${SHELL:-sh}"'
-  vim.fn.jobstart({ 'sh', '-c', script, 'tuicr', unpack(args) }, {
+  local script = '[ -z "$1" ] || printf "%s\\n" "$1"; shift; tuicr "$@"; exec "${SHELL:-sh}"'
+  vim.fn.jobstart({ 'sh', '-c', script, 'tuicr', M.loading_line(args), unpack(args) }, {
     term = true,
     cwd = cwd,
     on_exit = function()

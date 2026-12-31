@@ -89,6 +89,34 @@ end
 check('pr url and repo', parse({ 'pr', 'o/r#1', '--repo', 'o/r' }, nowhere),
   'use --repo with a PR number, or alone to list PRs')
 
+-- A pull request prints a line before tuicr starts, because tuicr draws nothing
+-- until its gh calls finish. The stand-in tuicr below only echoes its arguments.
+check('no loading line for a file', tuicr.loading_line({ '--file', 'a.md' }), '')
+local bin = tmp .. '/bin'
+vim.fn.mkdir(bin)
+vim.fn.writefile({ '#!/bin/sh', 'echo "ran: $*"' }, bin .. '/tuicr')
+vim.fn.setfperm(bin .. '/tuicr', 'rwxr-xr-x')
+local old_path, old_shell = vim.env.PATH, vim.env.SHELL
+vim.env.PATH = bin .. ':' .. old_path
+vim.env.SHELL = 'cat'
+vim.o.columns = 200 -- wide enough that the line does not wrap
+local function terminal_text(args)
+  tuicr.open(args, tmp)
+  local buf = vim.api.nvim_get_current_buf()
+  local text
+  vim.wait(5000, function()
+    text = table.concat(vim.api.nvim_buf_get_lines(buf, 0, -1, false), ' ')
+    return text:find('ran: ', 1, true) ~= nil
+  end)
+  vim.api.nvim_buf_delete(buf, { force = true })
+  return (text:gsub('%s+', ' '))
+end
+local pr_text = terminal_text({ 'pr', 'o/r#12' })
+check('loading line shown first', pr_text:match('^(tuicr pr o/r#12: loading from GitHub through gh)') ~= nil, true)
+check('pr runs after loading line', pr_text:match('every call returns%. ran: pr o/r#12') ~= nil, true)
+check('file opens with no loading line', vim.trim(terminal_text({ '--file', 'a.md' })), 'ran: --file a.md')
+vim.env.PATH, vim.env.SHELL = old_path, old_shell
+
 check('complete words', vim.list_slice(tuicr.complete('p', 'Tuicr p'), 1, 1), { 'pr' })
 check('complete repo', tuicr.complete('--', 'Tuicr pr --'), { '--repo' })
 check('complete path', tuicr.complete(sub .. '/my', 'Tuicr ' .. sub .. '/my'), { vim.fn.fnameescape(sub .. '/my docs/') })
