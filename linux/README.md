@@ -157,8 +157,21 @@ end
 ### Omarchy Screenshot Shortcut
 
 The [screenshot binding](omarchy/hypr/screenshot.lua) moves Omarchy's
-interactive screenshot picker from **Print** to **Ctrl+Home**. Add this
-block once to `~/.config/hypr/bindings.lua` to load it when `/w` is mounted.
+interactive screenshot picker from **Print** to **Ctrl+Home**. Click a
+window to capture it or drag a region. With the local build, hold **Space**
+while dragging to move the rectangle. Release **Space** to keep resizing.
+Release the mouse to capture. Space outside a drag still shows recents.
+
+Run `python3 linux/omarchy/omasnap/build.py` from dotfiles to build and
+test [Omasnap v1.27.0](https://github.com/omacom/omasnap/tree/v1.27.0)
+with the [selection patch](omarchy/omasnap/move-region.patch). This needs
+Git, CMake, a C++ compiler and Omasnap's build dependencies. Only
+**Ctrl+Home** prefers `~/.local/lib/ud-omasnap/omasnap`. Move that binary
+aside to use the packaged version. Omarchy updates leave the local version
+alone, so review the patch and bump the pinned revision for new releases.
+
+Add this block once to `~/.config/hypr/bindings.lua` to load it when
+`/w` is mounted.
 
 ```lua
 local screenshot_bindings = os.getenv("HOME") .. "/boku/dotfiles/linux/omarchy/hypr/screenshot.lua"
