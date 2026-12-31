@@ -562,6 +562,7 @@ impl TerminalState {
                     })
             {
                 self.persisted_agent_session = None;
+                self.managed_agent_launch_session = None;
             }
             if !newer_custom_authority
                 && agent.is_some()
@@ -806,6 +807,7 @@ impl TerminalState {
             reported_at: now,
             session_ref,
         });
+        self.drop_command_of_replaced_chat(&previous_session);
         let current_session = self.current_session_identity_for_persistence();
         let effective_state_change = self.recompute_effective_state(
             previous_agent_label,
@@ -1236,11 +1238,13 @@ impl TerminalState {
             self.forget_stale_full_lifecycle_hook_session(&source, &agent_label, &session_ref);
             self.reconcile_agent_name_owner(&agent_label, Some(&session_ref));
             self.resume_owner_reported(&agent_label);
+            let previous_session = self.current_session_identity_for_persistence();
             self.persisted_agent_session = Some(crate::agent_resume::PersistedAgentSession {
                 source: source.clone(),
                 agent: agent_label,
                 session_ref,
             });
+            self.drop_command_of_replaced_chat(&previous_session);
             if let Some(pending) = pending {
                 self.hook_report_sequences.insert(source, pending.seq);
                 self.hook_authority = Some(pending.authority);
@@ -1693,11 +1697,9 @@ impl TerminalState {
             agent: agent_label,
             session_ref,
         };
-        if self.managed_agent_launch_session.as_ref() == Some(&persisted_session) {
-            self.managed_agent_launch_session = None;
-        }
         self.resume_owner_reported(&persisted_session.agent);
         self.persisted_agent_session = Some(persisted_session);
+        self.drop_command_of_replaced_chat(&previous_session);
         let current_session = self.current_session_identity_for_persistence();
         if previous_session.is_some() && previous_session != current_session {
             // Rebinding can expose a cached Working screen; only a fresh report ends acquisition.
@@ -2074,11 +2076,29 @@ impl TerminalState {
     /// Applies an accepted report. The resumed agent has opened its chat, or
     /// another agent now owns the pane.
     fn resume_owner_reported(&mut self, agent_label: &str) {
+        self.managed_agent_launch_session = None;
         match self.resume_attempt.as_mut() {
             Some(attempt) if attempt.plan.agent == agent_label => {
                 attempt.phase = super::ResumePhase::Opened;
             }
             _ => self.resume_attempt = None,
+        }
+    }
+
+    /// A reported command belongs to the chat it was reported with. A new chat
+    /// reports its own command after its ID, or resumes by that ID.
+    fn drop_command_of_replaced_chat(
+        &mut self,
+        previous: &Option<(
+            String,
+            String,
+            crate::agent_resume::AgentSessionRefKind,
+            String,
+        )>,
+    ) {
+        let current = self.current_session_identity_for_persistence();
+        if previous.is_some() && current.is_some() && *previous != current {
+            self.set_reported_resume(None);
         }
     }
 
@@ -2109,7 +2129,51 @@ impl TerminalState {
     }
 
     pub(crate) fn managed_agent_launch_unconfirmed(&self) -> bool {
-        self.managed_agent_launch_session.is_some()
+        self.managed_agent_launch_session
+            .as_ref()
+            .is_some_and(|session| self.holds_session(session))
+    }
+
+    /// Clears the name but remembers the chat that a running agent was asked to
+    /// open, so that no other pane opens it too.
+    fn clear_agent_name_of_running_agent(&mut self) {
+        let session = self.managed_agent_launch_session.take();
+        self.clear_agent_name();
+        self.managed_agent_launch_session = session;
+    }
+
+    /// Another chat runs under the same command, such as `codex resume --last`,
+    /// so resume this one by its ID. Returns whether anything changed.
+    pub(crate) fn resume_by_id(&mut self) -> bool {
+        let attempt = self.resume_attempt.as_mut();
+        let session = attempt.as_ref().map_or_else(
+            || self.persisted_agent_session.as_ref(),
+            |attempt| attempt.session.as_ref(),
+        );
+        let Some(plan) = session.and_then(|session| {
+            crate::agent_resume::plan(&session.source, &session.agent, &session.session_ref)
+        }) else {
+            return false;
+        };
+        if let Some(attempt) = attempt {
+            attempt.plan = plan;
+            attempt.reported_resume = None;
+        } else {
+            self.pending_agent_resume_plan = Some(plan);
+        }
+        self.set_reported_resume(None);
+        true
+    }
+
+    /// Gives up a first launch because another pane has opened the chat. The
+    /// empty plan still starts this pane's shell.
+    pub(crate) fn give_up_pending_resume(&mut self) {
+        if let Some(plan) = self.pending_agent_resume_plan.as_mut() {
+            plan.argv.clear();
+        }
+        self.persisted_agent_session = None;
+        self.set_reported_resume(None);
+        self.clear_agent_name();
     }
 
     /// Records that another pane has opened the chat of a resume that is still
@@ -2138,7 +2202,7 @@ impl TerminalState {
         }
         match name {
             Some(name) => self.set_agent_name(name),
-            None => self.clear_agent_name(),
+            None => self.clear_agent_name_of_running_agent(),
         }
     }
 
@@ -2423,7 +2487,11 @@ impl TerminalState {
                 return true;
             }
             if now >= deadline {
-                self.clear_agent_name();
+                if known_agent == Some(managed.kind) {
+                    self.clear_agent_name_of_running_agent();
+                } else {
+                    self.clear_agent_name();
+                }
                 return true;
             }
             if ready_after.is_none_or(|ready_after| now >= ready_after) {
@@ -2774,6 +2842,41 @@ mod tests {
         assert_eq!(timed_out.agent_name, None);
         assert_eq!(timed_out.managed_agent_kind(), None);
         assert!(timed_out.persisted_agent_session.is_none());
+    }
+
+    #[test]
+    fn a_running_agent_keeps_its_requested_chat_after_the_start_timeout() {
+        let now = Instant::now();
+        let mut terminal = test_terminal();
+        terminal.begin_managed_agent(
+            "reviewer".into(),
+            Agent::Codex,
+            now,
+            Duration::from_millis(10),
+            Duration::from_millis(20),
+        );
+        terminal.set_managed_agent_launch_session(crate::agent_resume::PersistedAgentSession {
+            source: "herdr:codex".into(),
+            agent: "codex".into(),
+            session_ref: crate::agent_resume::AgentSessionRef::id("codex-session").unwrap(),
+        });
+        terminal.set_detected_state(Some(Agent::Codex), AgentState::Unknown);
+        terminal.reconcile_managed_agent_at(now + Duration::from_millis(20), false);
+        assert_eq!(terminal.agent_name, None);
+        assert_eq!(terminal.managed_agent_kind(), None);
+        assert!(terminal.chat_is_provisional());
+
+        terminal.set_detected_state_with_screen_signals_at(
+            Some(Agent::Codex),
+            AgentState::Unknown,
+            false,
+            false,
+            false,
+            true,
+            now + Duration::from_secs(1),
+        );
+        assert!(!terminal.chat_is_provisional());
+        assert!(terminal.persisted_agent_session.is_none());
     }
 
     #[test]

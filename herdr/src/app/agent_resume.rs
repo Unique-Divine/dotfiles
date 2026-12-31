@@ -58,8 +58,12 @@ impl App {
         if self.next_agent_resume_at.is_some_and(|next| now < next) {
             return false;
         }
+        if self.has_pending_agent_resumes() {
+            self.release_chats_open_elsewhere(now);
+        }
         let pending = self.pending_agent_resume_candidates();
         let mut changed = false;
+        let mut deferred = false;
         for PendingAgentResumeCandidate {
             pane_id,
             terminal_id,
@@ -72,6 +76,10 @@ impl App {
             if self.terminal_runtimes.get(&terminal_id).is_some() {
                 continue;
             }
+            if self.chat_is_starting_elsewhere(&terminal_id) {
+                deferred = true;
+                continue;
+            }
             changed |= self.start_pending_agent_resume(
                 pane_id,
                 terminal_id,
@@ -81,12 +89,15 @@ impl App {
                 cols,
                 allow_empty_theme,
             );
-            if changed && !self.startup_per_agent_delay.is_zero() {
-                self.last_agent_resume_at = Some(now);
-                self.next_agent_resume_at = Some(now + self.startup_per_agent_delay);
+            if changed && self.space_next_launch(now) {
                 self.pending_agent_resume_deadline = self.next_agent_resume_at;
                 break;
             }
+        }
+        let theme_ready = allow_empty_theme || !self.state.host_terminal_theme.is_empty();
+        if deferred && theme_ready && self.next_agent_resume_at.is_none_or(|next| next <= now) {
+            self.next_agent_resume_at = Some(now + RECHECK);
+            self.pending_agent_resume_deadline = self.next_agent_resume_at;
         }
 
         if changed {
@@ -99,6 +110,19 @@ impl App {
             self.next_agent_resume_at = None;
         }
         changed
+    }
+
+    /// Records a launch, so that the next one keeps its distance. Returns false
+    /// when launches are not spaced.
+    fn space_next_launch(&mut self, now: Instant) -> bool {
+        if self.startup_per_agent_delay.is_zero() {
+            return false;
+        }
+        self.last_agent_resume_at = Some(now);
+        self.next_agent_resume_at = self
+            .has_pending_agent_resumes()
+            .then(|| now + self.startup_per_agent_delay);
+        true
     }
 
     fn pending_agent_resume_candidates(&self) -> Vec<PendingAgentResumeCandidate> {
@@ -191,6 +215,11 @@ impl App {
         if self.terminal_runtimes.get(terminal_id).is_some() {
             return false;
         }
+        let now = Instant::now();
+        self.release_chats_open_elsewhere(now);
+        if self.chat_is_starting_elsewhere(terminal_id) {
+            return false;
+        }
         let Some((pane_id, cwd, plan)) = self.state.workspaces.iter().find_map(|ws| {
             ws.tabs.iter().find_map(|tab| {
                 tab.layout.pane_ids().into_iter().find_map(|pane_id| {
@@ -220,6 +249,7 @@ impl App {
             allow_empty_theme,
         );
         if changed {
+            self.space_next_launch(now);
             self.schedule_session_save();
         }
         if !self.has_pending_agent_resumes() {
@@ -243,15 +273,9 @@ impl App {
             return false;
         }
 
-        let Some(input) = resume_input(&plan) else {
-            tracing::warn!(
-                pane = pane_id.raw(),
-                terminal = %terminal_id,
-                agent = %plan.agent,
-                "failed to start deferred agent resume with empty argv"
-            );
-            return false;
-        };
+        // Without a command, the chat is open in another pane and this one only
+        // gets its shell.
+        let input = resume_input(&plan);
         let Some(launch_env) = self
             .find_pane(pane_id)
             .and_then(|(ws_idx, _)| self.pane_launch_env(ws_idx, pane_id, Vec::new()))
@@ -300,7 +324,8 @@ impl App {
             }
         };
 
-        if let Err(err) = runtime.try_send_bytes(input) {
+        let resumes = input.is_some();
+        if let Some(Err(err)) = input.map(|input| runtime.try_send_bytes(input)) {
             tracing::warn!(
                 pane = pane_id.raw(),
                 terminal = %terminal_id,
@@ -315,7 +340,11 @@ impl App {
         let writes = runtime.input_writes();
         self.terminal_runtimes.insert(terminal_id.clone(), runtime);
         if let Some(terminal) = self.state.terminals.get_mut(&terminal_id) {
-            terminal.begin_resume_attempt(Instant::now(), writes);
+            if resumes {
+                terminal.begin_resume_attempt(Instant::now(), writes);
+            } else {
+                terminal.pending_agent_resume_plan = None;
+            }
             terminal.respawn_shell_on_exit = false;
         }
         true
@@ -360,25 +389,19 @@ impl App {
             .collect();
         due.sort_by_key(|(deadline, _)| *deadline);
         if due.is_empty() {
-            if released {
-                self.schedule_session_save();
-            }
             return released;
         }
 
-        let spaced = !self.startup_per_agent_delay.is_zero();
         let mut reconnected = false;
         for (_, terminal_id) in due {
             match self.advance_resume_attempt(&terminal_id, now) {
-                ResumeStep::Relaunched if spaced => {
-                    self.last_agent_resume_at = Some(now);
-                    if self.has_pending_agent_resumes() {
-                        self.next_agent_resume_at = Some(now + self.startup_per_agent_delay);
+                ResumeStep::Relaunched => {
+                    if self.space_next_launch(now) {
+                        break;
                     }
-                    break;
                 }
                 ResumeStep::Reconnected => reconnected = true,
-                ResumeStep::Relaunched | ResumeStep::Other => {}
+                ResumeStep::Other => {}
             }
         }
 
@@ -399,87 +422,99 @@ impl App {
     }
 
     /// Leaves each chat to the pane that has it open. While another pane is
-    /// only starting the chat, a retry waits to see whether that succeeds.
+    /// only starting the chat, a launch waits to see whether that succeeds.
     fn release_chats_open_elsewhere(&mut self, now: Instant) -> bool {
         let held: Vec<_> = self
             .state
             .terminals
             .iter()
             .filter_map(|(id, terminal)| {
-                let attempt = terminal
-                    .resume_attempt
-                    .as_ref()
-                    .filter(|attempt| attempt.phase != ResumePhase::Opened)?;
-                let mut holder = None;
-                for (other, terminal) in &self.state.terminals {
-                    if other == id {
-                        continue;
-                    }
-                    let found = self.chat_holder(other, terminal, attempt);
-                    holder = holder.max(found);
-                }
-                Some((id.clone(), holder?))
+                let holders = self.chat_holders(id, &ChatClaim::of(terminal)?);
+                (holders != ChatHolders::default()).then(|| (id.clone(), holders))
             })
             .collect();
         let mut released = false;
-        for (id, holder) in held {
-            let open = holder == ChatHolder::Open;
+        for (id, holders) in held {
             let Some(terminal) = self.state.terminals.get_mut(&id) else {
                 continue;
             };
+            if holders.same_command {
+                released |= terminal.resume_by_id();
+            }
+            if terminal.pending_agent_resume_plan.is_some() {
+                if holders.open {
+                    terminal.give_up_pending_resume();
+                    released = true;
+                }
+                continue;
+            }
             let Some(attempt) = terminal.resume_attempt.as_mut() else {
                 continue;
             };
             match &mut attempt.phase {
-                ResumePhase::Launched { .. } if open && !attempt.superseded => {
+                ResumePhase::Launched { .. } if holders.open && !attempt.superseded => {
                     terminal.supersede_resume();
                     released = true;
                 }
-                ResumePhase::Launched { .. } => {}
-                _ if holder == ChatHolder::SameCommand => attempt.resume_by_id(),
-                ResumePhase::Waiting { .. } | ResumePhase::Paused if open => {
+                ResumePhase::Waiting { .. } | ResumePhase::Paused if holders.open => {
                     terminal.resume_attempt = None;
                     released = true;
                     tracing::info!(terminal = %id, "stopped resuming the agent because its chat is open in another pane");
                 }
-                ResumePhase::Waiting { retry_at } if now >= *retry_at => {
+                ResumePhase::Waiting { retry_at } if holders.starting && now >= *retry_at => {
                     *retry_at = now + RECHECK;
                 }
                 _ => {}
             }
         }
+        if released {
+            self.schedule_session_save();
+        }
         released
     }
 
-    fn chat_holder(
-        &self,
-        id: &crate::terminal::TerminalId,
-        terminal: &crate::terminal::TerminalState,
-        attempt: &crate::terminal::ResumeAttempt,
-    ) -> Option<ChatHolder> {
-        // The directory needs a system call, so compare the command first.
-        let same_command = || {
-            terminal.reported_resume().is_some_and(|resume| {
-                Some(resume) == attempt.reported_resume.as_ref()
-                    && self
-                        .terminal_runtimes
-                        .get(id)
-                        .and_then(|runtime| runtime.cwd_for_persistence())
-                        .unwrap_or_else(|| terminal.cwd.clone())
-                        == attempt.cwd
-            })
-        };
-        let same_chat = match (terminal.current_session(), &attempt.session) {
-            (Some(_), Some(session)) => terminal.holds_session(session),
-            _ => same_command(),
-        };
-        if same_chat && terminal.chat_is_provisional() {
-            Some(ChatHolder::Starting)
-        } else if same_chat {
-            Some(ChatHolder::Open)
-        } else {
-            same_command().then_some(ChatHolder::SameCommand)
+    fn chat_is_starting_elsewhere(&self, id: &crate::terminal::TerminalId) -> bool {
+        self.state
+            .terminals
+            .get(id)
+            .and_then(ChatClaim::of)
+            .is_some_and(|claim| self.chat_holders(id, &claim).starting)
+    }
+
+    /// What the other panes have to do with a chat that is not open yet.
+    fn chat_holders(&self, id: &crate::terminal::TerminalId, claim: &ChatClaim) -> ChatHolders {
+        let mut holders = ChatHolders::default();
+        for (other, terminal) in &self.state.terminals {
+            // A restored pane that has not launched yet holds nothing. Restore
+            // already gave each chat to one pane.
+            if other == id || terminal.pending_agent_resume_plan.is_some() {
+                continue;
+            }
+            // The directory needs a system call, so compare the command first.
+            let same_command = || {
+                terminal.reported_resume().is_some_and(|resume| {
+                    Some(resume) == claim.reported_resume
+                        && self
+                            .terminal_runtimes
+                            .get(other)
+                            .and_then(|runtime| runtime.cwd_for_persistence())
+                            .unwrap_or_else(|| terminal.cwd.clone())
+                            == *claim.cwd
+                })
+            };
+            let same_chat = match (terminal.current_session(), claim.session) {
+                (Some(_), Some(session)) => terminal.holds_session(session),
+                _ => same_command(),
+            };
+            if !same_chat {
+                holders.same_command |= same_command();
+            } else if terminal.chat_is_provisional() {
+                holders.starting = true;
+            } else {
+                holders.open = true;
+            }
         }
+        holders
     }
 
     fn advance_resume_attempt(
@@ -555,14 +590,37 @@ impl App {
     }
 }
 
-/// What another pane has to do with the chat of a resume attempt, from the
-/// weakest claim to the strongest.
-#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-enum ChatHolder {
-    /// It runs the same command for another chat.
-    SameCommand,
-    Starting,
-    Open,
+/// The chat of a restored agent that has not opened it yet.
+struct ChatClaim<'a> {
+    session: Option<&'a crate::agent_resume::PersistedAgentSession>,
+    reported_resume: Option<&'a crate::agent_resume::ReportedAgentResume>,
+    cwd: &'a std::path::PathBuf,
+}
+
+impl<'a> ChatClaim<'a> {
+    fn of(terminal: &'a crate::terminal::TerminalState) -> Option<Self> {
+        if terminal.pending_agent_resume_plan.is_some() {
+            return Some(Self {
+                session: terminal.persisted_agent_session.as_ref(),
+                reported_resume: terminal.reported_resume(),
+                cwd: &terminal.cwd,
+            });
+        }
+        let attempt = terminal.resume_attempt.as_ref()?;
+        (attempt.phase != ResumePhase::Opened).then_some(Self {
+            session: attempt.session.as_ref(),
+            reported_resume: attempt.reported_resume.as_ref(),
+            cwd: &attempt.cwd,
+        })
+    }
+}
+
+#[derive(Default, PartialEq, Eq)]
+struct ChatHolders {
+    open: bool,
+    starting: bool,
+    /// Another chat runs under the same command.
+    same_command: bool,
 }
 
 enum ResumeStep {
@@ -1718,6 +1776,146 @@ mod tests {
             fixture.typed(0).as_deref(),
             Some("codex --no-daemon resume chat-0\r")
         );
+    }
+
+    fn last_command() -> crate::agent_resume::ReportedAgentResume {
+        crate::agent_resume::ReportedAgentResume {
+            source: "herdr:codex".into(),
+            agent: "codex".into(),
+            argv: vec!["codex".into(), "resume".into(), "--last".into()],
+        }
+    }
+
+    impl ResumeFixture {
+        /// Starts the pane's attempt over with a reported command.
+        fn launch_with_command(&mut self, pane: usize) {
+            let start = self.start;
+            let terminal = self.terminal(pane);
+            terminal.restore_reported_resume(last_command());
+            terminal.pending_agent_resume_plan = Some(last_command().plan(&terminal.cwd));
+            terminal.begin_resume_attempt(start, 0);
+        }
+
+        /// Returns the pane to the state before its first launch.
+        fn unlaunch(&mut self, pane: usize) -> crate::agent_resume::PersistedAgentSession {
+            self.app.state.view.terminal_area = Rect::new(0, 0, 100, 30);
+            self.app.state.default_shell = "/bin/sh".into();
+            self.app.terminal_runtimes.remove(&self.ids[pane]);
+            let terminal = self.terminal(pane);
+            terminal.cwd = std::env::temp_dir();
+            let attempt = terminal.resume_attempt.take().unwrap();
+            terminal.pending_agent_resume_plan = Some(attempt.plan);
+            attempt.session.unwrap()
+        }
+
+        fn has_shell(&self, pane: usize) -> bool {
+            self.app.terminal_runtimes.get(&self.ids[pane]).is_some()
+        }
+    }
+
+    #[tokio::test]
+    async fn a_different_chat_does_not_inherit_the_command() {
+        let mut fixture = resume_fixture(1);
+        fixture.launch_with_command(0);
+        fixture.quit(0, 10);
+        fixture.advance(15);
+        assert!(fixture.typed(0).is_some());
+        fixture.detect(0, crate::detect::Agent::Codex, false, 16);
+        fixture.report_chat(0, "chat-0", 1, Some("resume"));
+        assert!(fixture.saved_pane(0).agent_resume.is_some());
+        fixture.report_chat(0, "chat-b", 2, Some("startup"));
+        let saved = fixture.saved_pane(0);
+        assert_eq!(saved.agent_session.unwrap().value, "chat-b");
+        assert!(saved.agent_resume.is_none());
+    }
+
+    #[tokio::test]
+    async fn a_short_command_collision_during_launch_is_remembered() {
+        let mut fixture = resume_fixture(2);
+        fixture.launch_with_command(0);
+        let cwd = fixture.terminal(0).cwd.clone();
+        let other = fixture.terminal(1);
+        other.resume_attempt = None;
+        other.cwd = cwd;
+        other.restore_reported_resume(last_command());
+        fixture.advance(5);
+        fixture.quit(1, 6);
+
+        let saved = fixture.saved_pane(0);
+        assert_eq!(saved.agent_session.unwrap().value, "chat-0");
+        assert!(saved.agent_resume.is_none());
+        fixture.quit(0, 10);
+        fixture.advance(15);
+        assert_eq!(
+            fixture.typed(0).as_deref(),
+            Some("codex --no-daemon resume chat-0\r")
+        );
+    }
+
+    #[tokio::test]
+    async fn a_chat_opened_elsewhere_before_its_first_launch_is_not_launched() {
+        let mut fixture = resume_fixture(2);
+        let session = fixture.unlaunch(0);
+        fixture.terminal(1).resume_attempt = None;
+        fixture.terminal(1).set_persisted_agent_session(session);
+        fixture.advance(1);
+        // The other pane may quit again before this one's turn.
+        fixture.quit(1, 2);
+        assert_eq!(fixture.saved(0), (None, None));
+        let now = fixture.at(3);
+        assert!(fixture.app.start_pending_agent_resumes(now, true));
+        assert!(fixture.has_shell(0));
+        assert_eq!(fixture.phase(0), None);
+        assert!(!fixture.app.has_pending_agent_resumes());
+    }
+
+    #[tokio::test]
+    async fn a_first_launch_waits_for_another_pane_that_is_starting_the_chat() {
+        let mut fixture = resume_fixture(2);
+        let session = fixture.unlaunch(0);
+        let other = fixture.terminal(1);
+        other.resume_attempt = None;
+        other.set_managed_agent_launch_session(session);
+        let id = fixture.ids[0].clone();
+        assert!(!fixture
+            .app
+            .start_pending_agent_resume_for_terminal(&id, 24, 80, true));
+        let now = fixture.at(1);
+        assert!(!fixture.app.start_pending_agent_resumes(now, true));
+        fixture.app.sync_pending_agent_resume_deadline(now);
+        // The next look is later, not on every pass of the loop.
+        assert_eq!(
+            fixture.app.pending_agent_resume_deadline,
+            Some(now + RECHECK)
+        );
+
+        fixture.quit(1, 2);
+        let now = fixture.at(6);
+        assert!(fixture.app.start_pending_agent_resumes(now, true));
+        assert!(matches!(
+            fixture.phase(0),
+            Some(ResumePhase::Launched { .. })
+        ));
+    }
+
+    #[tokio::test]
+    async fn attaching_to_a_pending_terminal_takes_a_launch_slot() {
+        let mut fixture = resume_fixture(2);
+        fixture.app.startup_per_agent_delay = Duration::from_secs(9);
+        fixture.unlaunch(1);
+        fixture.quit(0, 2);
+        let id = fixture.ids[1].clone();
+        assert!(fixture
+            .app
+            .start_pending_agent_resume_for_terminal(&id, 24, 80, true));
+        let attached = fixture.app.last_agent_resume_at.unwrap();
+        let slot = attached + Duration::from_secs(9);
+        fixture
+            .app
+            .advance_resume_attempts(slot - Duration::from_millis(1));
+        assert_eq!(fixture.typed(0), None);
+        fixture.app.advance_resume_attempts(slot);
+        assert!(fixture.typed(0).is_some());
     }
 
     #[tokio::test]
