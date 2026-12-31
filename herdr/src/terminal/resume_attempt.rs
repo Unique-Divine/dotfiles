@@ -86,9 +86,16 @@ impl ResumeAttempt {
         }
     }
 
-    pub fn has_stayed_up(&self, now: Instant) -> bool {
-        matches!(self.phase, ResumePhase::Launched { at, .. }
-            if now.saturating_duration_since(at) >= OPENED_AFTER)
+    /// Decides what a busy shell means. Returns true once the agent has stayed
+    /// up. If it may be running the user's own job instead, the launch counts as
+    /// failed, but Herdr leaves the shell to them.
+    pub fn settle_busy_shell(&mut self, now: Instant, runs_agent: bool) -> bool {
+        let settled = matches!(self.phase, ResumePhase::Launched { at, .. }
+            if now.saturating_duration_since(at) >= OPENED_AFTER);
+        if settled && !runs_agent {
+            self.phase = ResumePhase::Paused;
+        }
+        settled && runs_agent
     }
 
     /// When this record next needs attention.

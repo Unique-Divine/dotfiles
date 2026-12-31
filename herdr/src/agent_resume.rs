@@ -40,6 +40,7 @@ pub struct ReportedAgentResume {
 impl ReportedAgentResume {
     /// The same command can name different sessions in different directories,
     /// for example `agent --continue`, so the directory is part of its identity.
+    /// The reporter is not: it does not change which chat the agent opens.
     pub fn plan(&self, cwd: &Path) -> AgentResumePlan {
         // Every way to ask for the latest chat opens the same one.
         let chat = if self.continues_latest() {
@@ -50,19 +51,13 @@ impl ReportedAgentResume {
         AgentResumePlan {
             agent: self.agent.clone(),
             argv: self.argv.clone(),
-            dedupe_key: format!(
-                "{}\u{0}{}\u{0}{}\u{0}{chat}",
-                self.source,
-                self.agent,
-                cwd.display(),
-            ),
+            dedupe_key: format!("{}\u{0}{}\u{0}{chat}", self.agent, cwd.display(),),
         }
     }
 
     /// Whether both commands open the same chat when run in one directory.
     pub fn same_request(&self, other: &Self) -> bool {
-        self.source == other.source
-            && self.agent == other.agent
+        self.agent == other.agent
             && (self.argv == other.argv || self.continues_latest() && other.continues_latest())
     }
 
@@ -97,19 +92,21 @@ impl ReportedAgentResume {
     }
 
     /// Whether the command names this chat of the same agent, wherever it runs.
-    pub fn opens(&self, source: &str, agent: &str, chat: &AgentSessionRef) -> bool {
-        self.source == source && self.agent == agent && self.names(chat)
+    pub fn opens(&self, agent: &str, chat: &AgentSessionRef) -> bool {
+        self.agent == agent && self.names(chat)
     }
 
     /// Whether the command names this chat. One that does not, for example
-    /// `agent --continue`, can open any chat of the agent in its directory.
+    /// `agent --continue`, can open any chat of the agent in its directory. Its
+    /// other arguments are a prompt or options, even if one contains an ID.
     pub fn names(&self, chat: &AgentSessionRef) -> bool {
-        self.argv.iter().skip(1).any(|arg| {
-            *arg == chat.value
-                || arg
-                    .split_once('=')
-                    .is_some_and(|(_, value)| value == chat.value)
-        })
+        !self.continues_latest()
+            && self.argv.iter().skip(1).any(|arg| {
+                *arg == chat.value
+                    || arg
+                        .split_once('=')
+                        .is_some_and(|(_, value)| value == chat.value)
+            })
     }
 }
 

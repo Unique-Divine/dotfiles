@@ -532,14 +532,15 @@ impl App {
                 (None, Some(session)) if terminal.requested_chat() == Some(session) => true,
                 // Only one side knows its chat, but the other's command may name it.
                 (None, Some(session)) => {
-                    terminal.reported_resume().is_some_and(|resume| {
-                        resume.opens(&session.source, &session.agent, &session.session_ref)
-                    }) || same_command()
+                    terminal
+                        .reported_resume()
+                        .is_some_and(|resume| resume.opens(&session.agent, &session.session_ref))
+                        || same_command()
                 }
-                (Some((source, agent, chat)), None) => {
+                (Some((_, agent, chat)), None) => {
                     claim
                         .reported_resume
-                        .is_some_and(|resume| resume.opens(source, agent, chat))
+                        .is_some_and(|resume| resume.opens(agent, chat))
                         || same_command()
                 }
                 (None, None) => same_command(),
@@ -598,7 +599,8 @@ impl App {
                     terminal.resume_quit_unseen(now);
                     false
                 } else {
-                    attempt.has_stayed_up(now)
+                    let agent_was_seen = terminal.detected_agent.is_some();
+                    attempt.settle_busy_shell(now, agent_was_seen || !typed_since_launch)
                 }
             }
             ResumePhase::Waiting { .. } if typed_since_launch => {
@@ -663,20 +665,18 @@ impl<'a> ChatClaim<'a> {
         let Some(resume) = self.reported_resume else {
             return false;
         };
-        let same_agent =
-            |source: &str, agent: &str| resume.source == source && resume.agent == agent;
         self.session.map_or_else(
             || resume.continues_latest(),
             |session| !resume.names(&session.session_ref),
         ) && (other
             .current_session()
-            .is_some_and(|(source, agent, _)| same_agent(source, agent))
+            .is_some_and(|(_, agent, _)| resume.agent == agent)
             || other
                 .requested_chat()
-                .is_some_and(|chat| same_agent(&chat.source, &chat.agent))
+                .is_some_and(|chat| resume.agent == chat.agent)
             || other
                 .reported_resume()
-                .is_some_and(|other| same_agent(&other.source, &other.agent)))
+                .is_some_and(|other| resume.agent == other.agent))
     }
 }
 
@@ -2103,7 +2103,11 @@ mod tests {
             } else {
                 cwd.join("other")
             };
-            terminal.restore_reported_resume(command(other));
+            // Another reporter does not make it another chat.
+            terminal.restore_reported_resume(crate::agent_resume::ReportedAgentResume {
+                source: "local-pi".into(),
+                ..command(other)
+            });
             fixture.advance(3);
             fixture.advance(1000);
             let saved = fixture.saved_pane(0);
@@ -2141,7 +2145,29 @@ mod tests {
             retry(false, &["pi", "-c", "summarize"], true),
             (None, None, false)
         );
+        assert_eq!(retry(false, &named, true), (None, None, false));
         assert_eq!(retry(false, &["pi", "-c"], false), (by_command, None, true));
+    }
+
+    #[tokio::test]
+    async fn a_shell_job_after_an_unseen_failure_does_not_open_the_chat() {
+        let mut fixture = resume_fixture(1);
+        let launched_in = fixture.terminal(0).cwd.clone();
+        // The shell is busy with a job that the user started elsewhere.
+        fixture.terminal(0).cwd = launched_in.join("other");
+        let (early, late) = (fixture.at(30), fixture.at(61));
+        let attempt = fixture.terminal(0).resume_attempt.as_mut().unwrap();
+        assert!(!attempt.settle_busy_shell(early, false));
+        assert!(matches!(attempt.phase, ResumePhase::Launched { .. }));
+        assert!(attempt.clone().settle_busy_shell(late, true));
+        assert!(!attempt.settle_busy_shell(late, false));
+        assert_eq!(attempt.phase, ResumePhase::Paused);
+
+        fixture.advance(1000);
+        assert_eq!(fixture.typed(0), None);
+        let saved = fixture.saved_pane(0);
+        assert_eq!(saved.agent_session.unwrap().value, "chat-0");
+        assert_eq!(saved.cwd, launched_in);
     }
 
     #[test]

@@ -845,19 +845,14 @@ fn ambiguous_resume_commands<'a>(
             ))
         });
         let resume = saved_reported_resume(pane).map(reported_resume_from_snapshot);
-        let Some((source, agent)) = session
+        let Some(agent) = session
             .as_ref()
-            .map(|(session, _)| (session.source.clone(), session.agent.clone()))
-            .or_else(|| {
-                Some((
-                    resume.as_ref()?.source.clone(),
-                    resume.as_ref()?.agent.clone(),
-                ))
-            })
+            .map(|(session, _)| session.agent.clone())
+            .or_else(|| Some(resume.as_ref()?.agent.clone()))
         else {
             continue;
         };
-        let place = (source, agent, &pane.cwd);
+        let place = (agent, &pane.cwd);
         chats
             .entry(place.clone())
             .or_default()
@@ -898,7 +893,7 @@ fn ambiguous_resume_commands<'a>(
                 latest_may_be_taken
                     || known_chats
                         .iter()
-                        .any(|chat| resume.opens(&chat.source, &chat.agent, &chat.session_ref))
+                        .any(|chat| resume.opens(&chat.agent, &chat.session_ref))
             })
             .map(|(command, _)| command),
     );
@@ -1504,7 +1499,8 @@ mod tests {
                             "source": source, "agent": agent, "kind": "id", "value": id,
                         })),
                         "agent_resume": command.map(|command| serde_json::json!({
-                            "source": source,
+                            // Another reporter does not make it another chat.
+                            "source": format!("local-{agent}"),
                             "agent": agent,
                             "argv": command.split(' ').collect::<Vec<_>>(),
                         })),
@@ -1572,6 +1568,14 @@ mod tests {
             assert_eq!(
                 launches_of("claude", &[(None, prompt), (a, None)]),
                 [None, resumed.clone()]
+            );
+            // Text in the prompt does not name a chat.
+            let command = format!("claude {flag} session=b");
+            let prompt = Some(command.as_str());
+            assert_eq!(launches_of("claude", &[(b, prompt)]), [used(prompt)]);
+            assert_eq!(
+                launches_of("claude", &[(a, None), (b, prompt)]),
+                [resumed.clone(), Some("claude --resume b".into())]
             );
         }
         // The flag of a wrapper, or a flag that means something else, is no such request.
