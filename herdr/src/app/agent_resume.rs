@@ -540,7 +540,7 @@ impl App {
                         || same_command()
                 }
                 (None, None) => same_command(),
-            };
+            } || claim.may_continue_chat_of(terminal) && directory() == *claim.cwd;
             if !same_chat {
                 holders.ambiguous_command = holders.ambiguous_command
                     || claim.command_can_open_chat_of(terminal) && directory() == *claim.cwd;
@@ -648,6 +648,26 @@ impl<'a> ChatClaim<'a> {
             reported_resume: attempt.reported_resume.as_ref(),
             cwd: &attempt.cwd,
         })
+    }
+
+    /// Whether this pane does not know its chat and asks for the latest one,
+    /// which may be the chat of the other terminal.
+    fn may_continue_chat_of(&self, other: &crate::terminal::TerminalState) -> bool {
+        let (None, Some(resume)) = (self.session, self.reported_resume) else {
+            return false;
+        };
+        let same_agent =
+            |source: &str, agent: &str| resume.source == source && resume.agent == agent;
+        resume.continues_latest()
+            && (other
+                .current_session()
+                .is_some_and(|(source, agent, _)| same_agent(source, agent))
+                || other
+                    .requested_chat()
+                    .is_some_and(|chat| same_agent(&chat.source, &chat.agent))
+                || other.reported_resume().is_some_and(|other| {
+                    same_agent(&other.source, &other.agent) && !other.continues_latest()
+                }))
     }
 
     /// Whether the command does not name its own chat while the other terminal
@@ -2025,6 +2045,32 @@ mod tests {
         });
         fixture.advance(1000);
         assert_eq!(fixture.typed(0), None);
+    }
+
+    #[tokio::test]
+    async fn a_retry_of_the_latest_chat_yields_to_a_chat_opened_in_the_same_directory() {
+        for (same_directory, retried) in [(true, false), (false, true)] {
+            let mut fixture = resume_fixture(2);
+            let start = fixture.start;
+            let terminal = fixture.terminal(0);
+            terminal.persisted_agent_session = None;
+            terminal.restore_reported_resume(last_command());
+            terminal.pending_agent_resume_plan = Some(last_command().plan(&terminal.cwd));
+            terminal.begin_resume_attempt(start, 0);
+            let cwd = terminal.cwd.clone();
+            fixture.quit(0, 2);
+            // The other chat opens while this one waits to try again.
+            fixture.terminal(1).cwd = if same_directory {
+                cwd
+            } else {
+                cwd.join("other")
+            };
+            fixture.report_chat(1, "chat-1", 1, Some("resume"));
+            fixture.advance(3);
+            fixture.advance(1000);
+            assert_eq!(fixture.typed(0).is_some(), retried);
+            assert_eq!(fixture.saved_pane(0).agent_resume.is_some(), retried);
+        }
     }
 
     #[test]

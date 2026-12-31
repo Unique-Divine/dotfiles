@@ -834,6 +834,8 @@ fn ambiguous_resume_commands<'a>(
     let mut chats = HashMap::<_, HashSet<Option<String>>>::new();
     let mut commands_without_chat = HashMap::new();
     let mut known_chats = Vec::new();
+    // Where a pane without an ID has a command for one particular chat.
+    let mut named_places = HashSet::new();
     let mut commands = Vec::new();
     for pane in panes {
         let session = pane.agent_session.as_ref().and_then(|session| {
@@ -872,7 +874,10 @@ fn ambiguous_resume_commands<'a>(
                 commands.push((place, command, resume.names(&session.session_ref)));
             }
             None => {
-                commands_without_chat.insert(command, resume);
+                if !resume.continues_latest() {
+                    named_places.insert(place.clone());
+                }
+                commands_without_chat.insert(command, (place, resume));
             }
         }
     }
@@ -887,10 +892,13 @@ fn ambiguous_resume_commands<'a>(
     ambiguous.extend(
         commands_without_chat
             .into_iter()
-            .filter(|(_, resume)| {
-                known_chats
-                    .iter()
-                    .any(|chat| resume.opens(&chat.source, &chat.agent, &chat.session_ref))
+            .filter(|(_, (place, resume))| {
+                let latest_may_be_taken = resume.continues_latest()
+                    && (named_places.contains(place) || chats[place].iter().any(Option::is_some));
+                latest_may_be_taken
+                    || known_chats
+                        .iter()
+                        .any(|chat| resume.opens(&chat.source, &chat.agent, &chat.session_ref))
             })
             .map(|(command, _)| command),
     );
@@ -1534,6 +1542,14 @@ mod tests {
         assert_eq!(
             launches(&[(b, None), (None, names_a)]),
             [by_id("b"), used(names_a)]
+        );
+        // The latest chat may be one that another pane has, with or without its ID.
+        assert_eq!(launches(&[(None, last)]), [used(last)]);
+        assert_eq!(launches(&[(a, None), (None, last)]), [by_id("a"), None]);
+        assert_eq!(launches(&[(None, last), (a, None)]), [None, by_id("a")]);
+        assert_eq!(
+            launches(&[(None, last), (None, names_a)]),
+            [None, used(names_a)]
         );
     }
 

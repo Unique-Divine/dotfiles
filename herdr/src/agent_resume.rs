@@ -52,6 +52,17 @@ impl ReportedAgentResume {
         }
     }
 
+    /// Whether the command asks for the latest chat in its directory, which can
+    /// be one that another pane has open.
+    pub fn continues_latest(&self) -> bool {
+        self.argv.iter().skip(1).any(|arg| match arg.as_str() {
+            "--continue" | "--last" => true,
+            // For Codex this sets a configuration value.
+            "-c" => self.agent != "codex",
+            _ => false,
+        })
+    }
+
     /// Whether the command names this chat of the same agent, wherever it runs.
     pub fn opens(&self, source: &str, agent: &str, chat: &AgentSessionRef) -> bool {
         self.source == source && self.agent == agent && self.names(chat)
