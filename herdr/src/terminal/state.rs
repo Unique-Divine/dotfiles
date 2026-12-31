@@ -1314,24 +1314,37 @@ impl TerminalState {
         crate::agent_resume::AgentSessionRefKind,
         String,
     )> {
-        if let Some(authority) = self.hook_authority.as_ref() {
-            if let Some(session_ref) = authority.session_ref.as_ref() {
-                return Some((
-                    authority.source.clone(),
-                    authority.agent_label.clone(),
-                    session_ref.kind,
-                    session_ref.value.clone(),
-                ));
-            }
-        }
-        self.persisted_agent_session.as_ref().map(|session| {
+        self.current_session().map(|(source, agent, session_ref)| {
             (
-                session.source.clone(),
-                session.agent.clone(),
-                session.session_ref.kind,
-                session.session_ref.value.clone(),
+                source.to_string(),
+                agent.to_string(),
+                session_ref.kind,
+                session_ref.value.clone(),
             )
         })
+    }
+
+    pub(crate) fn current_session(
+        &self,
+    ) -> Option<(&str, &str, &crate::agent_resume::AgentSessionRef)> {
+        self.hook_authority
+            .as_ref()
+            .and_then(|authority| {
+                Some((
+                    authority.source.as_str(),
+                    authority.agent_label.as_str(),
+                    authority.session_ref.as_ref()?,
+                ))
+            })
+            .or_else(|| {
+                self.persisted_agent_session.as_ref().map(|session| {
+                    (
+                        session.source.as_str(),
+                        session.agent.as_str(),
+                        &session.session_ref,
+                    )
+                })
+            })
     }
 
     fn current_session_owner_conflicts(&self, source: &str, agent_label: &str) -> bool {
@@ -2074,7 +2087,8 @@ impl TerminalState {
     pub(crate) fn unopened_resume(&self) -> Option<&super::ResumeAttempt> {
         self.resume_attempt.as_ref().filter(|attempt| {
             attempt.phase != super::ResumePhase::Opened
-                && (self.current_session_identity_for_persistence().is_none()
+                && !attempt.superseded
+                && (self.current_session().is_none()
                     || attempt
                         .session
                         .as_ref()
@@ -2088,18 +2102,31 @@ impl TerminalState {
         &self,
         session: &crate::agent_resume::PersistedAgentSession,
     ) -> bool {
-        self.current_session_identity_for_persistence()
-            .is_some_and(|(_, agent, kind, value)| {
-                agent == session.agent
-                    && kind == session.session_ref.kind
-                    && value == session.session_ref.value
+        self.current_session()
+            .is_some_and(|(_, agent, session_ref)| {
+                agent == session.agent && *session_ref == session.session_ref
             })
+    }
+
+    pub(crate) fn managed_agent_launch_unconfirmed(&self) -> bool {
+        self.managed_agent_launch_session.is_some()
+    }
+
+    /// Records that another pane has opened the chat of a resume that is still
+    /// starting. If this agent opens a chat too, it reports it itself.
+    pub(crate) fn supersede_resume(&mut self) {
+        let Some(attempt) = self.resume_attempt.as_mut() else {
+            return;
+        };
+        attempt.superseded = true;
+        self.persisted_agent_session = None;
+        self.set_reported_resume(None);
     }
 
     /// Whether this terminal's chat ID is only the one that `agent start` was
     /// asked for. The agent has not opened the chat yet and may still quit.
     pub(crate) fn chat_is_provisional(&self) -> bool {
-        self.managed_agent_launch_session.is_some() || self.unopened_resume().is_some()
+        self.managed_agent_launch_unconfirmed() || self.unopened_resume().is_some()
     }
 
     /// Applies an explicit rename, so that a later retry keeps the new name.

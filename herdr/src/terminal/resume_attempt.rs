@@ -86,6 +86,18 @@ impl ResumeAttempt {
         }
     }
 
+    /// Another chat runs under the same command, such as `codex resume --last`,
+    /// so resume this one by its ID.
+    pub fn resume_by_id(&mut self) {
+        let plan = self.session.as_ref().and_then(|session| {
+            crate::agent_resume::plan(&session.source, &session.agent, &session.session_ref)
+        });
+        if let Some(plan) = plan {
+            self.plan = plan;
+            self.reported_resume = None;
+        }
+    }
+
     pub fn has_stayed_up(&self, now: Instant) -> bool {
         matches!(self.phase, ResumePhase::Launched { at, .. }
             if now.saturating_duration_since(at) >= OPENED_AFTER)
@@ -103,10 +115,6 @@ impl ResumeAttempt {
             ResumePhase::Waiting { retry_at } => Some(retry_at),
             ResumePhase::Paused => None,
         }
-    }
-
-    pub fn is_due(&self, now: Instant) -> bool {
-        self.deadline(now).is_some_and(|deadline| now >= deadline)
     }
 }
 
