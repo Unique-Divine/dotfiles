@@ -238,6 +238,33 @@ Clear the directory flag with `sudo chattr -i /w/.swap` before removing the
 work file. Remove the empty work directory and the empty `/swap` subvolume,
 then run `sudo systemctl daemon-reload`.
 
+### Swappiness for Agent Workloads
+
+Userbox uses 60 as a trial. When Linux needs RAM, swapping rarely touched
+pages from idle chats can leave more room for files that active builds
+read repeatedly. The setting applies to the whole machine. It does not
+select agents by name or set a percentage at which swapping begins.
+
+Edit the last line of the [swappiness override](omarchy/swap/99-userbox-swappiness.conf).
+The comments explain the scale. From the dotfiles checkout, install and
+verify it with these commands.
+
+```sh
+sudo /usr/bin/python -I linux/omarchy/swap/swappiness.py
+sysctl vm.swappiness
+```
+
+The installer copies the override to `/etc/sysctl.d/99-userbox-swappiness.conf`
+and applies it immediately. It loads after Omarchy's setting at boot.
+To return to the previous behavior, set the value to 1 and rerun the installer.
+To test a value until reboot, use a command such as `sudo sysctl -w vm.swappiness=40`.
+
+Compare similar builds and chat resumes. Run `vmstat 1` and skip the first
+row, which averages activity since boot. Repeated swap reads in column
+`si` and writes in column `so` alongside noticeable stalls suggest trying
+a lower value. Check `swapon --show` to see which areas hold pages.
+Swap usage alone cannot tell you whether the workload is faster.
+
 ## Labwc and Ubuntu GNOME
 
 Labwc starts Ghostty and Herdr at login. The launcher under

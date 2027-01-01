@@ -2,6 +2,7 @@
 import json
 import os
 from pathlib import Path
+import runpy
 import shutil
 import subprocess
 import tempfile
@@ -9,6 +10,7 @@ import time
 
 
 def verify(home: Path) -> None:
+  high_gib = runpy.run_path(str(Path(__file__).with_name("limit.py")))["HIGH_GIB"]
   config = Path(os.getenv("XDG_CONFIG_HOME", Path.home() / ".config"))
   registry = json.loads((config / "herdr/plugins.json").read_text())
   plugins = [p for p in registry if p["plugin_id"] == "unique-divine.herdr-memory"]
@@ -34,9 +36,9 @@ def verify(home: Path) -> None:
         group = Path(f"/proc/{server.pid}/cgroup").read_text().strip().split("::")[-1]
         if Path(group).name.startswith("run-") and (home / "test.sock").is_socket():
           cgroup = Path("/sys/fs/cgroup") / group.lstrip("/")
-          if (cgroup / "memory.high").read_text().strip() == str(40 << 30):
+          if (cgroup / "memory.high").read_text().strip() == str(high_gib << 30):
             assert (cgroup / "memory.max").read_text().strip() == "max"
-            print(f"{cgroup.name}: 40 GiB soft limit, no hard limit")
+            print(f"{cgroup.name}: {high_gib} GiB soft limit, no hard limit")
             return
         time.sleep(0.1)
       raise RuntimeError("Startup hook did not set memory.high")

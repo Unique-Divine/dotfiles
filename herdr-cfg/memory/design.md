@@ -21,7 +21,7 @@ A soft limit slows growth but leaves that selection boundary intact.
 ```text
 app.slice
   app-ghostty-….scope        terminal client
-  app-herdr.slice            MemoryHigh=40G across server and panes
+  app-herdr.slice            MemoryHigh=56G across server and panes
     herdr-server-….scope     server and session state
     herdr-pane-….scope       shell, agent, and local helpers
     herdr-pane-….scope       next shell, agent, and local helpers
@@ -32,7 +32,7 @@ in the same shell keeps the scope. Splitting a pane creates a new scope.
 This matches one chat per terminal. Two background agents launched from
 one shell would still share a scope.
 
-1. Put the 40 GiB budget on the parent slice once. Retire the current
+1. Put the 56 GiB budget on the parent slice once. Retire the current
    startup hook when switching to this layout. Keep the parent a non-leaf
    with `memory.oom.group=0`. Leave the individual scopes without hard caps.
 2. In the Linux fork, start the daemon and handoff replacement through

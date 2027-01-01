@@ -14,10 +14,10 @@ Run `herdr status` to check the version of a live server separately.
 
 ## Userbox Memory Budget
 
-On Userbox, the [memory plugin](memory/herdr-plugin.toml) applies a 40 GiB
+On Userbox, the [memory plugin](memory/herdr-plugin.toml) applies a 56 GiB
 soft limit to the user scope that starts the herdr server. This includes
 the shell, panes, and other processes in that scope. Linux can reclaim
-cache and slow allocations above the limit. It can still exceed 40 GiB.
+cache and slow allocations above the limit. It can still exceed 56 GiB.
 The plugin leaves hard limits, swap, and systemd-oomd policy alone.
 
 Link the plugin once on a machine where this budget makes sense. Run the
@@ -45,7 +45,7 @@ Check the startup result with
 `herdr plugin log list --plugin unique-divine.herdr-memory`.
 From a pane in the same scope, run
 `systemctl --user show "$(systemctl --user whoami)" -p MemoryHigh -p MemoryMax`.
-Expect 42949672960 bytes for the soft limit. To undo the policy, run
+Expect 60129542144 bytes for the soft limit. To undo the policy, run
 `herdr plugin unlink unique-divine.herdr-memory` and reset the current
 scope with `systemctl --user set-property --runtime "$(systemctl --user whoami)" MemoryHigh=infinity`.
 
