@@ -39,7 +39,8 @@ pcall(require('telescope').load_extension, 'fzf')
 local telescope = require('telescope.builtin')
 
 -- See `:help telescope.builtin`
-vim.keymap.set('n', '<leader>?', telescope.oldfiles, { desc = '[?] Find recently opened files' })
+vim.keymap.set('n', '<leader>?', telescope.keymaps, { desc = '[?] Search keyboard shortcuts' })
+vim.keymap.set('n', '<leader>sr', telescope.oldfiles, { desc = '[S]earch [R]ecent files' })
 vim.keymap.set('n', '<leader><space>', telescope.buffers, { desc = '[ ] Find existing buffers' })
 
 local function current_buffer_fuzzy_find()

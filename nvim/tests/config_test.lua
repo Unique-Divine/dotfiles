@@ -76,8 +76,8 @@ local function run()
   check('<C-\\> opens the terminal', mapped('<C-\\>') == 'Toggle Terminal', mapped('<C-\\>'))
 
   load_plugin('nvim-dap')
-  local recent = mapped('<leader>?')
-  check('<leader>? opens recent files', (recent or ''):find('recently opened') ~= nil, recent)
+  local help = mapped('<leader>?')
+  check('<leader>? lists shortcuts', (help or ''):find('keyboard shortcuts') ~= nil, help)
 end
 
 local ok, err = xpcall(run, debug.traceback)
