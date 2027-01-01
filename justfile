@@ -19,8 +19,8 @@ fs-test:
   cargo test --package ud --bin ud fs::
   cargo test --package ud --test ud_cli fs_
 
-# Run the Rust, Bun, and Neovim test suites.
-test: test-rust test-bun test-nvim
+# Run the Rust, Bun, and Neovim test suites, and type-check Lua.
+test: test-rust test-bun test-nvim lua-check
 
 # Run the Rust workspace tests with the locked dependencies.
 test-rust:
@@ -46,6 +46,23 @@ test-nvim:
   nvim --headless -u NONE -l nvim/tuicr.nvim/tests/tuicr_test.lua
 
 alias t := test
+
+# Type-check the Hyprland and Neovim Lua with lua-language-server.
+lua-check:
+  python3 -I lua_check.py
+
+# Format the Hyprland and Neovim Lua with StyLua.
+lua-fmt:
+  stylua linux/omarchy/hypr nvim
+
+# List unformatted Lua without changing it.
+lua-fmt-check:
+  stylua --check linux/omarchy/hypr nvim
+
+# Copy the installed Hyprland's Lua types into dotfiles after an update.
+lua-types-sync:
+  cp /usr/share/hypr/stubs/hl.meta.lua linux/omarchy/hypr/types/hl.meta.lua
+  cp /usr/share/licenses/hyprland/LICENSE linux/omarchy/hypr/types/LICENSE.hyprland
 
 # Run the Rust ud CLI from this checkout.
 ud *ARGS:

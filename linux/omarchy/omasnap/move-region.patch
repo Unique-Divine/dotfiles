@@ -1,0 +1,186 @@
+diff --git i/README.md w/README.md
+index ebcaaf3..d7d3acf 100644
+--- i/README.md
++++ w/README.md
+@@ -431,6 +431,7 @@ controls to return focus from the live page.
+ | `SUPER + Arrow` | Move among windows in window mode |
+ | `Enter` | Capture the highlighted window |
+ | `Ctrl+A` | Select the full focused monitor |
++| Hold `Space` during a drag | Move the selection. Release Space to resume resizing. |
+ | `Space` | Show or hide the recent captures (hidden by default); the choice is remembered |
+ | Hover the right-edge stack | Fan out the five most recent captures; click one to reopen it |
+ | `Esc` | Dismiss; cancel a selection drag if one is in progress |
+diff --git i/src/editor.cpp w/src/editor.cpp
+index 10b5d36..08e1633 100644
+--- i/src/editor.cpp
++++ w/src/editor.cpp
+@@ -2136,6 +2136,22 @@ QRectF CaptureEditor::normalizedSelection(const QPointF &first,
+   return QRectF(a, b).normalized();
+ }
+
++void CaptureEditor::updateRegionDrag(const QPointF &point) {
++  if (!movingRegion_) {
++    selection_ = normalizedSelection(dragStart_, point + regionOffset_);
++    return;
++  }
++  // Keep the whole rectangle on screen, even in a reverse drag. Remember
++  // the pointer offset at an edge so releasing Space cannot resize it.
++  const QPointF delta = point - cursor_;
++  const QPointF shift(
++      std::clamp(delta.x(), -selection_.left(), width() - selection_.right()),
++      std::clamp(delta.y(), -selection_.top(), height() - selection_.bottom()));
++  selection_.translate(shift);
++  dragStart_ += shift;
++  regionOffset_ = selection_.center() * 2 - dragStart_ - point;
++}
++
+ QString CaptureEditor::regionAspectLabel() const {
+   return QString::fromLatin1(kRegionAspects.at(regionAspect_).label);
+ }
+@@ -2144,7 +2160,7 @@ void CaptureEditor::cycleRegionAspect(bool forward) {
+   const int count = static_cast<int>(kRegionAspects.size());
+   regionAspect_ = (regionAspect_ + (forward ? 1 : count - 1)) % count;
+   if (dragging_)
+-    selection_ = normalizedSelection(dragStart_, cursor_);
++    selection_ = normalizedSelection(dragStart_, cursor_ + regionOffset_);
+   setStatus(regionAspect_ == 0
+                 ? QStringLiteral("Free area · Tab locks an aspect ratio")
+                 : QStringLiteral("%1 area · Tab cycles aspect ratios")
+@@ -4609,6 +4625,11 @@ void CaptureEditor::keyPressEvent(QKeyEvent *event) {
+       setScrollMode(!scrollMode_);
+       return;
+     }
++    if (event->key() == Qt::Key_Space && dragging_) {
++      movingRegion_ = true;
++      event->accept();
++      return;
++    }
+     if (event->key() == Qt::Key_Space && !event->modifiers()) {
+       if (!event->isAutoRepeat() && !recents_.isEmpty()) {
+         recentsHidden_ = !recentsHidden_;
+@@ -4887,6 +4908,12 @@ void CaptureEditor::keyPressEvent(QKeyEvent *event) {
+ }
+
+ void CaptureEditor::keyReleaseEvent(QKeyEvent *event) {
++  if (event->key() == Qt::Key_Space && movingRegion_) {
++    if (!event->isAutoRepeat())
++      movingRegion_ = false;
++    event->accept();
++    return;
++  }
+   modifiersSeen_ = true;
+   if (tool_ == Tool::Cut && event->key() == Qt::Key_Control &&
+       !cutDragActive_) {
+@@ -5391,25 +5418,20 @@ void CaptureEditor::mouseMoveEvent(QMouseEvent *event) {
+   const QRegion oldPointerVisual = pointerMotionRegion(cursor_, &oldCanvas);
+   const QRectF oldSelection = selection_;
+   const int oldHoveredWindow = hoveredWindow_;
++  if (phase_ == Phase::Select && dragging_ && !capturePending_)
++    updateRegionDrag(event->position());
+   cursor_ = event->position();
+   if (phase_ == Phase::Export)
+     return;
+   if (capturePending_)
+     return;
+   if (phase_ == Phase::Select) {
+-    if (!dragging_)
++    if (!dragging_) {
+       trackRecentsHover();
+-    if (smartMode_) {
+-      if (dragging_)
+-        selection_ = normalizedSelection(dragStart_, cursor_);
+-      else
++      if (smartMode_ || windowMode_)
+         hoveredWindow_ = recentsOpen_ ? -1 : windowAt(cursor_);
+-    } else if (windowMode_)
+-      hoveredWindow_ = recentsOpen_ ? -1 : windowAt(cursor_);
+-    else if (dragging_)
+-      selection_ = normalizedSelection(dragStart_, cursor_);
+-    if (!dragging_)
+       updatePointerCursor();
++    }
+   } else {
+     if (tool_ == Tool::Select && marqueeSelecting_) {
+       marqueeRect_ = QRectF(dragStart_, toAnnotationPoint(cursor_)).normalized();
+@@ -5802,7 +5824,9 @@ void CaptureEditor::mousePressEvent(QMouseEvent *event) {
+       return;
+     }
+     dragStart_ = cursor_;
+-    selection_ = {};
++    regionOffset_ = {};
++    movingRegion_ = false;
++    selection_ = QRectF(cursor_, cursor_);
+     dragging_ = true;
+     if (smartMode_) {
+       hoveredWindow_ = -1;
+@@ -6141,7 +6165,8 @@ void CaptureEditor::mouseReleaseEvent(QMouseEvent *event) {
+   if (capturePending_ || event->button() != Qt::LeftButton || !dragging_)
+     return;
+   if (phase_ == Phase::Select) {
+-    selection_ = normalizedSelection(dragStart_, event->position());
++    updateRegionDrag(event->position());
++    movingRegion_ = false;
+     dragging_ = false;
+     const qreal selectedArea = selection_.width() * selection_.height();
+     if (smartMode_ && (selectedArea < 20.0 || selection_.width() < 2.0 ||
+@@ -7299,6 +7324,8 @@ QVector<QPair<QString, QString>> CaptureEditor::captureHotkeyEntries() const {
+                   quickOutputMode_ == QuickOutputMode::None
+                       ? QStringLiteral("Annotate after capture: on")
+                       : QStringLiteral("Annotate after capture: off")});
++  hotkeys.insert(hotkeys.size() - 1,
++                 {QStringLiteral("Hold Space"), QStringLiteral("Move during drag")});
+   if (!recents_.isEmpty())
+     hotkeys.insert(hotkeys.size() - 1,
+                    {QStringLiteral("Space"),
+diff --git i/src/editor.hpp w/src/editor.hpp
+index 745e0d0..cd25bf6 100644
+--- i/src/editor.hpp
++++ w/src/editor.hpp
+@@ -485,6 +485,7 @@ private:
+                                         const QPointF &point,
+                                         bool edgeOnly) const;
+   [[nodiscard]] int hoveredSpotlightAt(const QPointF &position) const;
++  void updateRegionDrag(const QPointF &point);
+   [[nodiscard]] QRectF normalizedSelection(const QPointF &first,
+                                            const QPointF &second) const;
+   /// Top edge of the toolbar row: pinned under the key guide when
+@@ -792,6 +793,8 @@ private:
+   // existing layers; replaying the op log reconstructs it exactly.
+   QRectF canvasRect_;
+   QPointF dragStart_;
++  QPointF regionOffset_;
++  bool movingRegion_ = false;
+   QRectF originalSelection_;
+   /// Source frame at crop press, anchoring pointer mapping and live painting.
+   QRectF cropDragImageRect_;
+diff --git i/tests/editor-smoke.cpp w/tests/editor-smoke.cpp
+index 911bf75..e9c14e3 100644
+--- i/tests/editor-smoke.cpp
++++ w/tests/editor-smoke.cpp
+@@ -717,6 +717,26 @@ bool runSmartSelectionSmoke(QApplication &application, QString &error) {
+   }
+   regionEditor.close();
+
++  CaptureEditor moving(capture, CaptureEditor::CaptureMode::Smart);
++  prepare(moving);
++  QTest::mousePress(&moving, Qt::LeftButton, Qt::NoModifier, QPoint(500, 400));
++  QTest::mouseMove(&moving, QPoint(100, 100), 20);
++  QTest::keyPress(&moving, Qt::Key_Space);
++  QTest::mouseMove(&moving, QPoint(160, 130), 20);
++  if (moving.currentSelection() != QRectF(160, 130, 400, 300)) {
++    error = QStringLiteral("Space changed the selection size during a drag");
++    return false;
++  }
++  QTest::keyRelease(&moving, Qt::Key_Space);
++  QTest::mouseMove(&moving, QPoint(120, 140), 20);
++  QTest::mouseRelease(&moving, Qt::LeftButton, Qt::NoModifier, QPoint(120, 140));
++  application.processEvents();
++  if (moving.currentSelection() != QRectF(120, 140, 440, 290)) {
++    error = QStringLiteral("Resize did not resume from the moved anchor");
++    return false;
++  }
++  moving.close();
++
+   CaptureEditor explicitRegion(capture, CaptureEditor::CaptureMode::Region);
+   prepare(explicitRegion);
+   QTest::mouseClick(&explicitRegion, Qt::LeftButton, Qt::NoModifier,

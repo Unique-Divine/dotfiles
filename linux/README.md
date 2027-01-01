@@ -61,24 +61,14 @@ repository. Plugin installations and authentication data live separately.
 
 On Omarchy, `just sync` links the [Mana widget](omarchy/plugins/ud.mana).
 Add it with `omarchy bar put ud.mana --before omarchy.agents`. Click a meter
-to check remaining usage and reset times. For Super+U, load
-[the Mana binding](omarchy/hypr/mana.lua) from `~/.config/hypr/bindings.lua`.
+to check remaining usage and reset times. [Super+U](omarchy/hypr/mana.lua)
+opens it too.
 
 To include Grok in the bar when it reports a weekly or monthly allowance, run
 `omarchy bar set ud.mana showGrokInBar true --json`. The default is `false`.
 
-Load the [clipboard binding](omarchy/hypr/clipboard.lua) from
-`~/.config/hypr/bindings.lua` to send Ctrl+V for images. For text,
-Super+V uses Omarchy's universal paste action.
-
-```lua
-local clipboard_bindings = os.getenv("HOME") .. "/boku/dotfiles/linux/omarchy/hypr/clipboard.lua"
-local clipboard_file = io.open(clipboard_bindings, "r")
-if clipboard_file then
-  clipboard_file:close()
-  dofile(clipboard_bindings)
-end
-```
+The [clipboard binding](omarchy/hypr/clipboard.lua) makes Super+V send Ctrl+V
+for images. For text, Super+V uses Omarchy's universal paste action.
 
 Ghostty also reads `~/.config/ghostty/config`, which Omarchy uses for
 padding. Keep its theme include
@@ -104,29 +94,33 @@ xdg-mime default omarchy-launch-editor.desktop text/markdown
 and stops dictation, and Ctrl+Escape cancels it. Escape stays free for Vim.
 Edit that script to change them. Its other settings stay local.
 
-Omarchy loads `~/.config/hypr/autostart.lua` at login. Add this block once
-to load the [userbox Herdr launcher](omarchy/hypr/herdr-autostart.lua)
-when the workspace is available.
-
-```lua
--- Load the userbox launcher when the workspace is mounted.
-local herdr_autostart = os.getenv("HOME") .. "/boku/dotfiles/linux/omarchy/hypr/herdr-autostart.lua"
-local herdr_autostart_file = io.open(herdr_autostart, "r")
-if herdr_autostart_file then
-  herdr_autostart_file:close()
-  dofile(herdr_autostart)
-end
-```
-
-Run `hyprctl reload config-only` and check `hyprctl configerrors`. The
-launcher opens maximized Ghostty in `~/boku` with Herdr at the next
-desktop login. For an immediate switch from Foot, run the following from
+The [userbox Herdr launcher](omarchy/hypr/herdr-autostart.lua) opens
+maximized Ghostty in `~/boku` with Herdr at the next desktop login. For an immediate switch from Foot, run the following from
 the desktop or a standalone terminal. Confirm Ghostty shows the live
 Herdr panes before detaching the Foot client with `prefix+d`.
 
 ```sh
 uwsm-app -- /usr/bin/ghostty --maximize=true --working-directory="$HOME/boku" -e "$HOME/.local/bin/herdr"
 ```
+
+### Omarchy Hyprland Settings
+
+Hyprland starts from `~/.config/hypr/hyprland.lua`. Keep Omarchy's copy of that
+file. It loads Omarchy's defaults, then these files, which `just sync` links
+into `~/.config/hypr`:
+
+- [input.lua](omarchy/hypr/input.lua) sets up the keyboard and trackpad.
+- [bindings.lua](omarchy/hypr/bindings.lua) loads the shortcut files beside it.
+- [looknfeel.lua](omarchy/hypr/looknfeel.lua) sets window spacing and title bars.
+- [autostart.lua](omarchy/hypr/autostart.lua) starts Herdr and sets environment
+  variables.
+
+After an edit, run [`just lua-check`](../nvim/README.md#lua-types-and-formatting)
+and `hyprctl reload config-only`, then check `hyprctl configerrors`. Command `just health` reports a missing link. Omarchy
+updates can edit these files through the links, so review `git diff` afterward.
+
+Omarchy ignores [hyprland.conf](hypr/hyprland.conf), which is for the
+[Ubuntu session](#hyprland).
 
 ### Omarchy Agent Console in Boku
 
@@ -141,35 +135,24 @@ script from `~/boku`.
 Omarchy puts its own `bin` first on the `PATH` that Hyprland gives
 keybindings, so a wrapper in `~/.local/bin` never runs. The
 [bin overrides](omarchy/hypr/bin-overrides.lua) put `omarchy/bin` ahead of
-it. Add this block once to `~/.config/hypr/autostart.lua`, then run
-`hyprctl reload config-only`. Quit the agent in an open console so the next
+it. After changing a wrapper, quit the agent in an open console so the next
 Super+` starts a new one.
-
-```lua
-local bin_overrides = os.getenv("HOME") .. "/boku/dotfiles/linux/omarchy/hypr/bin-overrides.lua"
-local bin_overrides_file = io.open(bin_overrides, "r")
-if bin_overrides_file then
-  bin_overrides_file:close()
-  dofile(bin_overrides)
-end
-```
 
 ### Omarchy Screenshot Shortcut
 
 The [screenshot binding](omarchy/hypr/screenshot.lua) moves Omarchy's
-interactive screenshot picker from **Print** to **Ctrl+Home**. Add this
-block once to `~/.config/hypr/bindings.lua` to load it when `/w` is mounted.
+interactive screenshot picker from **Print** to **Ctrl+Home**. Click a
+window to capture it or drag a region. With the local build, hold **Space**
+while dragging to move the rectangle. Release **Space** to keep resizing.
+Release the mouse to capture. Space outside a drag still shows recents.
 
-```lua
-local screenshot_bindings = os.getenv("HOME") .. "/boku/dotfiles/linux/omarchy/hypr/screenshot.lua"
-local screenshot_file = io.open(screenshot_bindings, "r")
-if screenshot_file then
-  screenshot_file:close()
-  dofile(screenshot_bindings)
-end
-```
-
-Run `hyprctl reload config-only` and check `hyprctl configerrors`.
+Run `python3 linux/omarchy/omasnap/build.py` from dotfiles to build and
+test [Omasnap v1.27.0](https://github.com/omacom/omasnap/tree/v1.27.0)
+with the [selection patch](omarchy/omasnap/move-region.patch). This needs
+Git, CMake, a C++ compiler and Omasnap's build dependencies. Only
+**Ctrl+Home** prefers `~/.local/lib/ud-omasnap/omasnap`. Move that binary
+aside to use the packaged version. Omarchy updates leave the local version
+alone, so review the patch and bump the pinned revision for new releases.
 
 ### Omarchy Window Navigation
 
@@ -179,35 +162,16 @@ The [navigation bindings](omarchy/hypr/navigation.lua) let you use
 **Super+?** and **Super+/** open the keybindings menu. This replaces the
 stock monitor scale-up and Passwords shortcuts on the slash key.
 
-Add this block to `~/.config/hypr/bindings.lua` to load the override when
-`/w` is mounted.
+### Omarchy Keyboard and Trackpad
 
-```lua
-local navigation_bindings = os.getenv("HOME") .. "/boku/dotfiles/linux/omarchy/hypr/navigation.lua"
-local navigation_file = io.open(navigation_bindings, "r")
-if navigation_file then
-  navigation_file:close()
-  dofile(navigation_bindings)
-end
-```
+The [input settings](omarchy/hypr/input.lua) turn Caps Lock off and enable
+natural scrolling. Swipe up with two fingers to reveal more of the page below.
 
-### Omarchy Trackpad Scrolling
+### Omarchy Window Spacing
 
-The [input override](omarchy/hypr/input.lua) enables natural scrolling for
-the trackpad. Add this block once to `~/.config/hypr/input.lua` to load it
-when `/w` is mounted.
-
-```lua
-local input_overrides = os.getenv("HOME") .. "/boku/dotfiles/linux/omarchy/hypr/input.lua"
-local input_file = io.open(input_overrides, "r")
-if input_file then
-  input_file:close()
-  dofile(input_overrides)
-end
-```
-
-Run `hyprctl reload config-only` and check `hyprctl configerrors`. Swipe
-up with two fingers to reveal more of the page below.
+The [window settings](omarchy/hypr/looknfeel.lua) put windows against the
+screen edges and bar, with 4 px between neighbors. Hyprland adds `gaps_in` to
+each window, so set it to half the space you want.
 
 ### Omarchy Bar Clock
 

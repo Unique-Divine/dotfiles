@@ -47,6 +47,8 @@ setup.
 - **A worktree opens with all its work:** commits since it split from the
   default branch, plus uncommitted changes. It uses the last fetched copy of the
   default branch.
+- **A pull request prints a loading line first.** Tuicr draws nothing until its
+  `gh` calls return, so the tab would otherwise sit empty for seconds.
 - **It behaves like running tuicr by hand in `:tab term`.** The plugin adds no
   terminal mappings, and quitting tuicr returns to a shell.
 - **The current file is saved first**, because tuicr reads from disk. Oil
