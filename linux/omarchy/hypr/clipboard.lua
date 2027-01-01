@@ -14,3 +14,5 @@ o.rebind("SUPER + V", "Universal paste", [[
     hyprctl dispatch 'o.universal_paste'
   fi
 ]])
+
+o.bind("SUPER + SHIFT + V", "Paste last Superwhisper dictation", "paste-dictation")
