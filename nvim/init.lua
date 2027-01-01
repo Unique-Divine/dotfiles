@@ -87,7 +87,7 @@ local lazyPlugins = {
   -- Useful plugin to show you pending keybinds.
   -- lazy.nvim event VeryLazy fires after the first UI paint. The which-key
   -- popup is unused until a key chord starts.
-  { 'folke/which-key.nvim',  event = 'VeryLazy', opts = {} },
+  { 'folke/which-key.nvim', event = 'VeryLazy', opts = {} },
   {
     -- Adds git releated signs to the gutter, as well as utilities for managing changes
     'lewis6991/gitsigns.nvim',
@@ -109,7 +109,12 @@ local lazyPlugins = {
         vim.keymap.set('n', ']c', function()
           gitsigns.nav_hunk('next')
         end, { buffer = bufnr, desc = 'Go to Next Hunk' })
-        vim.keymap.set('n', '<leader>ph', require('gitsigns').preview_hunk, { buffer = bufnr, desc = '[P]review [H]unk' })
+        vim.keymap.set(
+          'n',
+          '<leader>ph',
+          require('gitsigns').preview_hunk,
+          { buffer = bufnr, desc = '[P]review [H]unk' }
+        )
       end,
     },
   },
@@ -119,16 +124,18 @@ local lazyPlugins = {
   -- dark. If you leave both uncommented, the one with highe "priority" will be
   -- the theme.
 
-  --[[ THEME / LIGHT ]] --
+  --[[ THEME / LIGHT ]]
+  --
   {
     -- Repo: https://github.com/catppuccin/nvim
-    "catppuccin/nvim",
-    name = "catppuccin",
+    'catppuccin/nvim',
+    name = 'catppuccin',
     priority = 420,
-    opts = { flavour = "latte" },
+    opts = { flavour = 'latte' },
   },
 
-  --[[ THEME / DARK ]] --
+  --[[ THEME / DARK ]]
+  --
   {
     -- Theme inspired by Atom
     -- Repo: https://github.com/navarasu/onedark.nvim
@@ -137,42 +144,42 @@ local lazyPlugins = {
     config = function()
       local theme_onedark = require('onedark')
       theme_onedark.setup {
-        style             = 'deep', -- Theme colors. Choose between:
+        style = 'deep', -- Theme colors. Choose between:
         -- [dark, darket, cool, deep, warm, warmer, light]
-        transparent       = false,  -- Show/hide background
+        transparent = false, -- Show/hide background
         -- toggle theme style --
-        toggle_style_key  = "<leader>ts",
+        toggle_style_key = '<leader>ts',
         -- toggle_style_list: List of styles to toggle between
         toggle_style_list = { 'dark', 'darker', 'cool', 'deep', 'warm', 'warmer', 'light' },
 
         -- Change code style ---
         -- Options are [italic, bold, underline, none]
         -- You can configure multiple style with comma separated, For e.g., keywords = 'italic,bold'
-        code_style        = {
+        code_style = {
           comments = 'none',
           keywords = 'none',
           functions = 'none',
           strings = 'none',
-          variables = 'none'
+          variables = 'none',
         },
         -- Colors
         -- See https://github.com/navarasu/onedark.nvim?tab=readme-ov-file#customization
         -- for more info on custom colors.
-        colors            = {
-          neo_blue_light = "#04d9d9",
-          neo_blue = "#17a0bf",
-          neo_pink_light = "#f2bdd6",
-          neo_pink = "#f29ac4",
-          midnight_blue = "#101720",
+        colors = {
+          neo_blue_light = '#04d9d9',
+          neo_blue = '#17a0bf',
+          neo_pink_light = '#f2bdd6',
+          neo_pink = '#f29ac4',
+          midnight_blue = '#101720',
           -- yellow = "#04d9d9",
-          yellow = "#FDDEA8",
-          purple = "#f29ac4",
-          orange = "#FF9B3F",
-          green = "#3DD164",
-          blue = "#17a0bf",
-          cyan = "#04d9d9",
+          yellow = '#FDDEA8',
+          purple = '#f29ac4',
+          orange = '#FF9B3F',
+          green = '#3DD164',
+          blue = '#17a0bf',
+          cyan = '#04d9d9',
         },
-        highlights        = {
+        highlights = {
           -- ["@function.builtin"] = { fg = "$neo_blue" },
           -- ["@function"] = { fg = "$neo_blue" },
           -- ["@string"] = { fg = "$neo_blue" },
@@ -215,22 +222,27 @@ local lazyPlugins = {
           -- lualine_a = { 'mode' },
           lualine_a = { modeAbbreviation },
           lualine_b = { 'branch' },
-          lualine_c = { {
-            'filename',
-            file_status = true, -- displays file status
-            path = 0            -- 0 means just filename
-          } },
+          lualine_c = {
+            {
+              'filename',
+              file_status = true, -- displays file status
+              path = 0, -- 0 means just filename
+            },
+          },
           lualine_x = {
             { 'diagnostics', sources = { 'nvim_diagnostic' } },
           },
-          lualine_y = { function()
-            -- vim.fn.expand corresponds to `:echo expand("%:p:h")`. Here,`%p`
-            -- is similar to `:pwd`, outputting the path to the working dir.
-            local home_path = vim.fn.expand("$HOME")
-            local currDir = vim.fn.expand("%:p:h")
-            return currDir:gsub("^" .. home_path, "~") -- shorten $HOME to "~"
-          end, 'filetype' },
-        }
+          lualine_y = {
+            function()
+              -- vim.fn.expand corresponds to `:echo expand("%:p:h")`. Here,`%p`
+              -- is similar to `:pwd`, outputting the path to the working dir.
+              local home_path = vim.fn.expand('$HOME')
+              local currDir = vim.fn.expand('%:p:h')
+              return currDir:gsub('^' .. home_path, '~') -- shorten $HOME to "~"
+            end,
+            'filetype',
+          },
+        },
       })
     end,
   },
@@ -238,7 +250,7 @@ local lazyPlugins = {
   {
     -- Add indentation guides even on blank lines
     'lukas-reineke/indent-blankline.nvim',
-    version = "v2.*",
+    version = 'v2.*',
     -- Enable `lukas-reineke/indent-blankline.nvim`
     -- See `:help indent_blankline.txt`
     opts = {
@@ -269,19 +281,19 @@ local lazyPlugins = {
     },
     cmd = 'Telescope',
     keys = {
-      { '<leader>?',       desc = '[?] Find recently opened files' },
+      { '<leader>?', desc = '[?] Find recently opened files' },
       { '<leader><space>', desc = '[ ] Find existing buffers' },
-      { '<leader>/',       desc = '[/] Fuzzily search in current buffer' },
-      { '<leader>sb',      desc = '[S]earch in current [b]uffer' },
-      { '<leader>sf',      desc = '[S]earch [F]iles (main)' },
-      { '<leader>sF',      desc = '[S]earch [F]iles (verbose)' },
-      { '<C-p>',           desc = 'Search files' },
-      { '<leader><C-g>',   desc = '[G] is for grep' },
-      { '<leader>ss',      desc = '[S]earch [s]ymbols' },
-      { '<leader>sh',      desc = '[S]earch [H]elp' },
-      { '<leader>sw',      desc = '[S]earch current [W]ord' },
-      { '<leader>sg',      desc = '[S]earch by [G]rep' },
-      { '<leader>sd',      desc = '[S]earch [D]iagnostics' },
+      { '<leader>/', desc = '[/] Fuzzily search in current buffer' },
+      { '<leader>sb', desc = '[S]earch in current [b]uffer' },
+      { '<leader>sf', desc = '[S]earch [F]iles (main)' },
+      { '<leader>sF', desc = '[S]earch [F]iles (verbose)' },
+      { '<C-p>', desc = 'Search files' },
+      { '<leader><C-g>', desc = '[G] is for grep' },
+      { '<leader>ss', desc = '[S]earch [s]ymbols' },
+      { '<leader>sh', desc = '[S]earch [H]elp' },
+      { '<leader>sw', desc = '[S]earch current [W]ord' },
+      { '<leader>sg', desc = '[S]earch by [G]rep' },
+      { '<leader>sd', desc = '[S]earch [D]iagnostics' },
     },
     config = function()
       require('core/telescope')
@@ -319,7 +331,11 @@ elseif vim.fn.has('win32') == 1 then
   if vim.fn.filereadable(source) == 1 then
     local pins = vim.fn.readfile(source, 'b')
     local digest = vim.fn.sha256(table.concat(pins, '\n'))
-    if vim.fn.filereadable(lock) == 0 or vim.fn.filereadable(stamp) == 0 or vim.fn.readfile(stamp)[1] ~= digest then
+    if
+      vim.fn.filereadable(lock) == 0
+      or vim.fn.filereadable(stamp) == 0
+      or vim.fn.readfile(stamp)[1] ~= digest
+    then
       vim.fn.mkdir(state, 'p')
       vim.fn.writefile(pins, lock, 'b')
       vim.fn.writefile({ digest }, stamp)
@@ -331,7 +347,7 @@ end
 -- lua/lazy/init.lua). That happens with `nvim --noplugin` or :set noloadplugins.
 vim.o.loadplugins = true
 require('lazy').setup(lazyPlugins, lazyConfig)
-require("core.color_theme").setup()
+require('core.color_theme').setup()
 
 -- require('core/fmt-conform')
 

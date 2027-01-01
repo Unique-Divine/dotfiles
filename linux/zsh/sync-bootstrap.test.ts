@@ -38,8 +38,13 @@ test("sync uses checkout paths from a shell without zshenv", async () => {
     for (const file of [
       "bin/pbcopy",
       "bin/pbpaste",
+      "bin/paste-dictation",
       "justfile",
       "linux/ghostty/config.ghostty",
+      "linux/omarchy/hypr/autostart.lua",
+      "linux/omarchy/hypr/bindings.lua",
+      "linux/omarchy/hypr/input.lua",
+      "linux/omarchy/hypr/looknfeel.lua",
       "linux/omarchy/shell.json",
       "linux/omarchy/sync-clock.sh",
       "linux/omarchy/sync-input.sh",
@@ -197,6 +202,11 @@ esac
       )
       expect(await readlink(shellLink)).toBe(join(dotfiles, "linux/omarchy/shell.json"))
       expect(await readFile(shellLink + ".~1~", "utf8")).toBe("{}")
+      for (const name of ["autostart", "bindings", "input", "looknfeel"]) {
+        expect(await readlink(join(home, `.config/hypr/${name}.lua`))).toBe(
+          join(dotfiles, `linux/omarchy/hypr/${name}.lua`),
+        )
+      }
       expect(await readFile(tmuxOverride + ".~1~", "utf8")).toBe("stock\n")
       expect(await readFile(tmuxOverride, "utf8")).toBe(
         await readFile(join(dotfiles, "linux/omarchy/tmux.conf"), "utf8"),

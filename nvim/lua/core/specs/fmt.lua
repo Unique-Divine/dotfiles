@@ -1,13 +1,13 @@
 -- core/specs/fmt.lua
 --
--- Prettier via mhartington/formatter.nvim. Install prettier / prettierd
+-- Prettier and StyLua via mhartington/formatter.nvim. Install prettier / prettierd
 -- with Mason. https://github.com/mhartington/formatter.nvim
 
 --- @param lang string Language name (e.g. "javascript", "typescript").
 --- @return table Prettier formatter table for that language.
 local function get_prettier_formatter(lang)
   return {
-    require('formatter.filetypes.' .. lang).prettier
+    require('formatter.filetypes.' .. lang).prettier,
   }
 end
 
@@ -28,6 +28,7 @@ local function plugin_config()
     formatters_by_language[lang] = get_prettier_formatter(lang)
   end
 
+  formatters_by_language.lua = { require('formatter.filetypes.lua').stylua }
   formatters_by_language['*'] = {}
 
   require('formatter').setup {

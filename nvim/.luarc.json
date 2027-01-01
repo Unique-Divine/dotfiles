@@ -1,0 +1,14 @@
+{
+  "runtime.version": "LuaJIT",
+  "workspace.library": [
+    "${env:VIMRUNTIME}/lua",
+    "${3rd}/luv/library",
+    "${env:HOME}/.local/share/nvim/lazy/lazy.nvim/lua",
+    "${env:HOME}/.local/share/nvim/lazy/oil.nvim/lua",
+    "${env:HOME}/.local/share/nvim/lazy/render-markdown.nvim/lua",
+    "${env:HOME}/.local/share/nvim/lazy/nvim-cmp/lua",
+    "${env:HOME}/.local/share/nvim/lazy/Comment.nvim/lua"
+  ],
+  "workspace.checkThirdParty": false,
+  "diagnostics.disable": ["different-requires"]
+}

@@ -3,21 +3,23 @@
 --- https://github.com/stevearc/conform.nvim
 local export = {}
 
-local conform = require("conform")
+local conform = require('conform')
 
 local conformCfg = {
   formatters_by_ft = {
-    lua = { "stylua" },
+    lua = { 'stylua' },
     -- A sequence of formatters will run them sequentially
-    python = { "black", "isort" },
+    python = { 'black', 'isort' },
 
     javascript = {
       -- sub-field that's a sequence will only run the first available.
       -- The ideal case below is to run 'prettierd', 'eslint_d'.
-      { "prettierd", "prettier" }, "eslint_d" },
-    bash = { "beautysh" },
+      { 'prettierd', 'prettier' },
+      'eslint_d',
+    },
+    bash = { 'beautysh' },
 
-    rust = { "rustfmt", lsp_format = "fallback" },
+    rust = { 'rustfmt', lsp_format = 'fallback' },
   },
   format_on_save = {
     timeout_ms = 300,
@@ -40,6 +42,5 @@ conform.setup(conformCfg)
 --         require("conform").format({ bufnr = args.buf })
 --     end,
 -- })
-
 
 return export

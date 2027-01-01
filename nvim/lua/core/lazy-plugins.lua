@@ -18,7 +18,7 @@ local plugins = {
   -- - Provide any formatting by itself. You still need to use an LSP server
   { 'lukas-reineke/lsp-format.nvim', opts = {} },
 
-  require("core/harpoon"),
+  require('core/harpoon'),
 
   -- {
   --   'm4xshen/smartcolumn.nvim',
@@ -31,16 +31,16 @@ local plugins = {
 
   {
     'saecki/crates.nvim',
-    tag = "stable",
+    tag = 'stable',
     -- ft = { "rust", "toml" },
     dependencies = { 'nvim-lua/plenary.nvim' },
     config = function()
       require('crates').setup({})
-    end
+    end,
   },
 
   -- https://github.com/nvim-neotest/nvim-nio
-  { "nvim-neotest/nvim-nio" },
+  { 'nvim-neotest/nvim-nio' },
 
   -- Prettier formatting: use mhartington/formatter.nvim (core/specs/fmt.lua)
   -- and/or
@@ -60,25 +60,25 @@ local plugins = {
   -- https://neovimcraft.com/plugin/NvChad/nvim-colorizer.lua
   -- TODO https://youtu.be/_NiWhZeR-MY?t=223
   {
-    "NvChad/nvim-colorizer.lua",
+    'NvChad/nvim-colorizer.lua',
     opts = {
       user_default_options = {
         tailwind = true,
-      }
-    }
+      },
+    },
   },
 
   -- Adds file-wise icons in search and other places
-  { "nvim-tree/nvim-web-devicons" },
+  { 'nvim-tree/nvim-web-devicons' },
 
   {
-    "akinsho/toggleterm.nvim",
+    'akinsho/toggleterm.nvim',
     -- version = "*",
     opts = {
       -- direction can be: vertical | horizontal | tab | float
-      direction = "float",
+      direction = 'float',
       open_mapping = [[<C-\>]],
-    }
+    },
   },
 
   -- Provides the awesome status bar using "winbar".
@@ -136,13 +136,13 @@ local plugins = {
   -- { "xiyaowong/transparent.nvim" },
 
   {
-    "folke/todo-comments.nvim",
+    'folke/todo-comments.nvim',
     -- lazy.nvim event VeryLazy fires after the first UI paint. TODO/FIXME
     -- highlights are not needed on the first frame.
     event = 'VeryLazy',
-    dependencies = { "nvim-lua/plenary.nvim" },
+    dependencies = { 'nvim-lua/plenary.nvim' },
     opts = {
-      hightlight = { pattern = [[*(KEYWORDS)\s*]] }
+      hightlight = { pattern = [[*(KEYWORDS)\s*]] },
     },
   },
 
@@ -172,20 +172,20 @@ local plugins = {
       -- current working directory
       function _G.get_oil_winbar()
         local bufnr = vim.api.nvim_win_get_buf(vim.g.statusline_winid)
-        local dir = require("oil").get_current_dir(bufnr)
+        local dir = require('oil').get_current_dir(bufnr)
         if dir then
-          return vim.fn.fnamemodify(dir, ":~")
+          return vim.fn.fnamemodify(dir, ':~')
         else
           -- If there is no current directory (e.g. over ssh), just show the buffer name
           return vim.api.nvim_buf_get_name(0)
         end
       end
 
-      local oil = require("oil")
+      local oil = require('oil')
       ---@module 'oil'
       ---@type oil.SetupOpts
       local opts = {
-        columns = { "icon", },
+        columns = { 'icon' },
         delete_to_trash = true,
         view_options = {
           show_hidden = true,
@@ -200,44 +200,44 @@ local plugins = {
         -- Set to `false` to remove a keymap
         -- See :help oil-actions for a list of all available actions
         keymaps = {
-          ["g?"] = { "actions.show_help", mode = "n" },
-          ["<CR>"] = "actions.select",
-          ["<C-s>"] = { "actions.select", opts = { vertical = true } },
-          ["<C-h>"] = false, -- disabled
-          ["<C-t>"] = { "actions.select", opts = { tab = true } },
-          ["<C-p>"] = { "actions.select", opts = { horizontal = true } },
-          ["<C-c>"] = { "actions.close", mode = "n" },
-          ["<C-l>"] = "actions.refresh",
-          ["-"] = { "actions.parent", mode = "n" },
-          ["_"] = { "actions.open_cwd", mode = "n" },
-          ["`"] = { "actions.cd", mode = "n" },
-          ["g~"] = { "actions.cd", opts = { scope = "tab" }, mode = "n" },
-          ["gs"] = { "actions.change_sort", mode = "n" },
-          ["gx"] = "actions.open_external",
-          ["g."] = { "actions.toggle_hidden", mode = "n" },
-          ["g\\"] = { "actions.toggle_trash", mode = "n" },
+          ['g?'] = { 'actions.show_help', mode = 'n' },
+          ['<CR>'] = 'actions.select',
+          ['<C-s>'] = { 'actions.select', opts = { vertical = true } },
+          ['<C-h>'] = false, -- disabled
+          ['<C-t>'] = { 'actions.select', opts = { tab = true } },
+          ['<C-p>'] = { 'actions.select', opts = { horizontal = true } },
+          ['<C-c>'] = { 'actions.close', mode = 'n' },
+          ['<C-l>'] = 'actions.refresh',
+          ['-'] = { 'actions.parent', mode = 'n' },
+          ['_'] = { 'actions.open_cwd', mode = 'n' },
+          ['`'] = { 'actions.cd', mode = 'n' },
+          ['g~'] = { 'actions.cd', opts = { scope = 'tab' }, mode = 'n' },
+          ['gs'] = { 'actions.change_sort', mode = 'n' },
+          ['gx'] = 'actions.open_external',
+          ['g.'] = { 'actions.toggle_hidden', mode = 'n' },
+          ['g\\'] = { 'actions.toggle_trash', mode = 'n' },
           -- Default keymaps I replaced:
           -- ["<C-h>"] = { "actions.select", opts = { horizontal = true } },
           -- ["<C-p>"] = "actions.preview",
         },
         win_options = {
-          winbar = "%!v:lua.get_oil_winbar()",
-        }
+          winbar = '%!v:lua.get_oil_winbar()',
+        },
       }
       oil.setup(opts)
 
-      vim.keymap.set("n", "-", "<CMD>Oil<CR>", { desc = "Open parent directory with :Oil" })
-      vim.keymap.set("n", "<space>-", oil.toggle_float)
+      vim.keymap.set('n', '-', '<CMD>Oil<CR>', { desc = 'Open parent directory with :Oil' })
+      vim.keymap.set('n', '<space>-', oil.toggle_float)
 
-      vim.api.nvim_create_autocmd("BufEnter", {
-        desc = "Open directory buffers with Oil after the window exists",
+      vim.api.nvim_create_autocmd('BufEnter', {
+        desc = 'Open directory buffers with Oil after the window exists',
         callback = function()
-          if vim.bo.filetype == "oil" then
+          if vim.bo.filetype == 'oil' then
             return
           end
 
           local path = vim.api.nvim_buf_get_name(0)
-          if path == "" or vim.fn.isdirectory(path) ~= 1 then
+          if path == '' or vim.fn.isdirectory(path) ~= 1 then
             return
           end
 
@@ -248,7 +248,7 @@ local plugins = {
       })
     end,
     -- Optional dependencies
-    dependencies = { "nvim-tree/nvim-web-devicons" },
+    dependencies = { 'nvim-tree/nvim-web-devicons' },
     -- Use based on preference for dev icons.
     -- dependencies = { { "nvim-mini/mini.icons", opts = {} } },
     -- Lazy loading is not recommended because it is very tricky to make it work correctly in all situations.
@@ -298,21 +298,21 @@ local plugins = {
   },
 
   {
-    "christoomey/vim-tmux-navigator",
+    'christoomey/vim-tmux-navigator',
     cmd = {
-      "TmuxNavigateLeft",
-      "TmuxNavigateDown",
-      "TmuxNavigateUp",
-      "TmuxNavigateRight",
-      "TmuxNavigatePrevious",
+      'TmuxNavigateLeft',
+      'TmuxNavigateDown',
+      'TmuxNavigateUp',
+      'TmuxNavigateRight',
+      'TmuxNavigatePrevious',
     },
     keys = {
-      { "<C-h>",  "<cmd><C-U>TmuxNavigateLeft<cr>" },
-      { "<C-w>k", "<cmd><C-U>TmuxNavigateDown<cr>" }, { "<C-w>k", "<cmd><C-U>TmuxNavigateUp<cr>" },
-      { "<C-l>",  "<cmd><C-U>TmuxNavigateRight<cr>" },
-      { "<C-\\>", "<cmd><C-U>TmuxNavigatePrevious<cr>" },
+      { '<C-h>', '<cmd><C-U>TmuxNavigateLeft<cr>' },
+      { '<C-w>k', '<cmd><C-U>TmuxNavigateDown<cr>' },
+      { '<C-w>k', '<cmd><C-U>TmuxNavigateUp<cr>' },
+      { '<C-l>', '<cmd><C-U>TmuxNavigateRight<cr>' },
+      { '<C-\\>', '<cmd><C-U>TmuxNavigatePrevious<cr>' },
     },
-  }
-
+  },
 }
 return plugins

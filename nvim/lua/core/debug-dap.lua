@@ -27,12 +27,8 @@ local function plugin_config()
   --   },
   -- }
 
-  vim.keymap.set('n', '<leader>b', dap.toggle_breakpoint,
-    { desc = '[d]ebugger [b]reakpoint' }
-  )
-  vim.keymap.set('n', '<leader>drc', dap.run_to_cursor,
-    { desc = '[d]ebugger [r]un to [c]ursor' }
-  )
+  vim.keymap.set('n', '<leader>b', dap.toggle_breakpoint, { desc = '[d]ebugger [b]reakpoint' })
+  vim.keymap.set('n', '<leader>drc', dap.run_to_cursor, { desc = '[d]ebugger [r]un to [c]ursor' })
 
   -- Evaluate var under cursor
   vim.keymap.set('n', '<leader>?', function()
@@ -81,15 +77,15 @@ local plugin_spec = {
     'DapTerminate',
   },
   keys = {
-    { '<leader>b',   desc = '[d]ebugger [b]reakpoint' },
+    { '<leader>b', desc = '[d]ebugger [b]reakpoint' },
     { '<leader>drc', desc = '[d]ebugger [r]un to [c]ursor' },
-    { '<leader>dc',  desc = 'Debug continue' },
-    { '<leader>dt',  desc = 'Debug UI toggle' },
-    { '<F1>',        desc = 'DAP step into' },
-    { '<F2>',        desc = 'DAP step over' },
-    { '<F8>',        desc = 'DAP step out' },
-    { '<F9>',        desc = 'DAP step back' },
-    { '<F10>',       desc = 'DAP restart' },
+    { '<leader>dc', desc = 'Debug continue' },
+    { '<leader>dt', desc = 'Debug UI toggle' },
+    { '<F1>', desc = 'DAP step into' },
+    { '<F2>', desc = 'DAP step over' },
+    { '<F8>', desc = 'DAP step out' },
+    { '<F9>', desc = 'DAP step back' },
+    { '<F10>', desc = 'DAP restart' },
   },
   config = plugin_config,
 }
