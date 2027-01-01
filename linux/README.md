@@ -245,19 +245,33 @@ pages from idle chats can leave more room for files that active builds
 read repeatedly. The setting applies to the whole machine. It does not
 select agents by name or set a percentage at which swapping begins.
 
-Edit the last line of the [swappiness override](omarchy/swap/99-userbox-swappiness.conf).
-The comments explain the scale. From the dotfiles checkout, install and
-verify it with these commands.
+Edit the `machines` table in the [TypeScript generator](omarchy/swap/swappiness.ts).
+The generator matches the Linux hostname. Userbox uses 60. Homebox has
+`value: null`, so it keeps its own system setting. Replace `null` with an
+integer from 0 through 200 to manage Homebox. An unknown hostname or a null
+value produces no configuration. Neither case removes a prior override.
+
+Run these commands on the target machine from the dotfiles checkout.
+The first previews the file, the second installs it, and the third checks it.
 
 ```sh
-sudo /usr/bin/python -I linux/omarchy/swap/swappiness.py
-sysctl vm.swappiness
+bun linux/omarchy/swap/swappiness.ts
+bun linux/omarchy/swap/swappiness.ts | sudo /usr/bin/python3 -I linux/omarchy/swap/swappiness.py
+just health
 ```
 
-The installer copies the override to `/etc/sysctl.d/99-userbox-swappiness.conf`
-and applies it immediately. It loads after Omarchy's setting at boot.
-To return to the previous behavior, set the value to 1 and rerun the installer.
-To test a value until reboot, use a command such as `sudo sysctl -w vm.swappiness=40`.
+Only the installer runs as root. It writes the generated comments and value
+to `/etc/sysctl.d/zz-userbox-swappiness.conf` on Userbox and applies that
+one key immediately. It removes the original `99-userbox-swappiness.conf`
+only if the contents still match the shipped version. Omarchy keeps its
+own settings file.
+
+On native Linux, `just health` checks the installed file against the
+generator, the last explicit setting in `sysctl.d` order, and the running
+kernel value. Run `bun linux/omarchy/swap/swappiness.ts --check` for just
+this check. Both checks skip unmanaged machines. To test a value until
+reboot, run `sudo sysctl -w vm.swappiness=40`. Health reports the difference
+until the configured value is restored.
 
 Compare similar builds and chat resumes. Run `vmstat 1` and skip the first
 row, which averages activity since boot. Repeated swap reads in column
