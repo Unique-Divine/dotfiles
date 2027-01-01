@@ -3,7 +3,9 @@
 -- librsvg ignores CSS var(), so fills turn black. The copy has the first
 -- (light) value of each variable written in.
 local function resolve(file, src)
-  if src:find('^%w%w+://') then return end
+  if src:find('^%w%w+://') then
+    return
+  end
   local dir = vim.fs.dirname(file)
   local root = vim.fs.root(file, '.git') or dir
   local path
@@ -14,7 +16,9 @@ local function resolve(file, src)
       break
     end
   end
-  if not path or not path:find('%.svg$') then return path end
+  if not path or not path:find('%.svg$') then
+    return path
+  end
 
   local svg = table.concat(vim.fn.readfile(path), '\n')
   local vars = {}

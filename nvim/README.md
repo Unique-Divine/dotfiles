@@ -25,6 +25,7 @@ lazy.nvim and provides a modern, modular setup for software development.
   - [Editing Structured Secrets With pass](#editing-structured-secrets-with-pass)
   - [Markdown language server](#markdown-language-server)
   - [Images in Markdown](#images-in-markdown)
+  - [Lua Types and Formatting](#lua-types-and-formatting)
   - [Mason packages](#mason-packages)
 - [Learning Resources](#learning-resources)
 - [Notes](#notes)
@@ -240,6 +241,34 @@ twelve, kept all of theirs.
   1280x720 slide takes 3.5 MiB instead of 14 MiB.
 - **Proposed fix, not tested.** Raise the herdr limit to about 256 MiB. Each
   pane could then use more memory.
+
+### Lua Types and Formatting
+
+These commands cover the Neovim and Hyprland Lua. Run them from dotfiles.
+
+- `just lua-check` checks types with lua-language-server, which Mason installs.
+- `just lua-fmt` formats with StyLua, which mise installs. Neovim also runs it
+  on save. `just lua-fmt-check` only lists what would change.
+- `just lua-types-sync` copies Hyprland's types into dotfiles. Run it when
+  `just lua-check` says they differ from the installed version.
+
+Types go in comments that start with three dashes:
+
+```lua
+--- Move between diagnostics.
+---@param count integer Positive moves forward, negative moves backward.
+---@return boolean
+local function jump(count)
+```
+
+[LuaLS Annotations](https://luals.github.io/wiki/annotations/) lists every tag.
+`:help lua-guide` introduces Lua in Neovim.
+
+Each config has a `.luarc.json` that names its Lua version and types. When you
+use a new plugin's types, add its `lua` directory to
+[the Neovim one](.luarc.json). The checker misses some mistakes, such as a
+misspelled Hyprland setting, so also run `hyprctl configerrors` after editing
+that config.
 
 ### Mason packages
 

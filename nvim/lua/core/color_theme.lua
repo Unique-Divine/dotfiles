@@ -26,11 +26,15 @@ local function setup()
   -- Omarchy replaces the theme directory before writing theme.name.
   local path = vim.fn.expand('~/.local/state/omarchy/current/theme.name')
   local watcher = assert(vim.uv.new_fs_poll())
-  watcher:start(path, 1000, vim.schedule_wrap(function(err)
-    if not err then
-      apply(desktop())
-    end
-  end))
+  watcher:start(
+    path,
+    1000,
+    vim.schedule_wrap(function(err)
+      if not err then
+        apply(desktop())
+      end
+    end)
+  )
   apply(desktop() or 'dark')
 end
 

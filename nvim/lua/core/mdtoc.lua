@@ -12,7 +12,11 @@ local function generate(input, inplace)
   end
 
   local args = {
-    executable, input, '--bullets=-', '--maxdepth=3', '--no-firsth1',
+    executable,
+    input,
+    '--bullets=-',
+    '--maxdepth=3',
+    '--no-firsth1',
   }
   if inplace then
     table.insert(args, '-i')
@@ -20,9 +24,7 @@ local function generate(input, inplace)
 
   local options = { text = true }
   if input == '-' then
-    options.stdin = table.concat(
-      vim.api.nvim_buf_get_lines(0, 0, -1, false), '\n'
-    ) .. '\n'
+    options.stdin = table.concat(vim.api.nvim_buf_get_lines(0, 0, -1, false), '\n') .. '\n'
   end
   local ok, result = pcall(function()
     return vim.system(args, options):wait(15000)
@@ -46,7 +48,7 @@ function M.setup()
       report('save the buffer first')
       return
     end
-    local written, err = pcall(vim.cmd, 'write')
+    local written, err = pcall(vim.cmd.write)
     if not written then
       report(tostring(err))
       return

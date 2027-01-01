@@ -84,6 +84,13 @@ mapping for it, to move around the screen with Neovim's motions. In that mode
 - Tuicr runs from the repository that owns the current file. In a submodule,
   `:Tuicr -w` shows the submodule's changes.
 - If tuicr fails, its error stays on screen above the shell prompt.
+- `:Tuicr pr {target}` prints one line at once, "tuicr pr {target}: loading
+  from GitHub through gh", because tuicr draws nothing until all of its gh
+  calls return. The review replaces the line. The wait is a few seconds from
+  inside a checkout that already has the pull request's commits. From anywhere
+  else, tuicr 0.28 also downloads each changed file with its own gh call, so a
+  pull request with 43 files took 30 seconds on a fast connection. Tuicr 0.29
+  and later batch those calls.
 
 ==============================================================================
 5. TROUBLESHOOTING                                              *tuicr-health*

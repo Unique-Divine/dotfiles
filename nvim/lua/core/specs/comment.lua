@@ -6,10 +6,10 @@
 
 local function plugin_config()
   local ts_comment_hook =
-    require('ts_context_commentstring.integrations.comment_nvim')
-      .create_pre_hook()
+    require('ts_context_commentstring.integrations.comment_nvim').create_pre_hook()
 
-  ---@type CommentConfig?
+  -- Comment.nvim fills in the fields left out here.
+  ---@diagnostic disable-next-line: missing-fields
   require('Comment').setup {
     pre_hook = function(ctx)
       local commentstring = ts_comment_hook(ctx)

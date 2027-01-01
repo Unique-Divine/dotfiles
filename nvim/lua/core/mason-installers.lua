@@ -50,10 +50,8 @@ function M.read_sources(root)
   for name, kind in vim.fs.dir(package_dir) do
     local receipt = package_dir .. '/' .. name .. '/mason-receipt.json'
     if kind == 'directory' and vim.fn.filereadable(receipt) == 1 then
-      local ok, data = pcall(vim.json.decode,
-        table.concat(vim.fn.readfile(receipt), '\n'))
-      local source = ok and type(data) == 'table'
-        and (data.source or data.primary_source)
+      local ok, data = pcall(vim.json.decode, table.concat(vim.fn.readfile(receipt), '\n'))
+      local source = ok and type(data) == 'table' and (data.source or data.primary_source)
       if source and type(source.id) == 'string' then
         sources[name] = source.id
       end
@@ -78,9 +76,9 @@ function M.problems(root)
     if not ok or result.code ~= 0 then
       local detail = ok and vim.trim(result.stderr or '') or tostring(result)
       detail = vim.split(detail, '\n', { plain = true })[1] or ''
-      problems[#problems + 1] = ('`%s` fails from Neovim (%s), so Mason '
-        .. 'cannot install or update: %s'):format(
-        table.concat(cmd, ' '), detail, table.concat(needed[kind], ', '))
+      problems[#problems + 1] = (
+        '`%s` fails from Neovim (%s), so Mason ' .. 'cannot install or update: %s'
+      ):format(table.concat(cmd, ' '), detail, table.concat(needed[kind], ', '))
     end
   end
   return problems

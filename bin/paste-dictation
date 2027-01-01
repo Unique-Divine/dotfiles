@@ -1,0 +1,65 @@
+#!/usr/bin/env python3
+"""Paste the latest Superwhisper text without losing a screenshot."""
+import fcntl
+import json
+import os
+import subprocess
+import time
+from contextlib import contextmanager
+
+
+def run(*args, data=None):
+  return subprocess.run(args, input=data, stdout=subprocess.PIPE,
+                        check=True, timeout=5).stdout
+
+
+def focused_window():
+  return json.loads(run("hyprctl", "activewindow", "-j")).get("address")
+
+
+@contextmanager
+def clipboard(text):
+  # wl-paste exits 1 for an empty clipboard.
+  listing = subprocess.run(["wl-paste", "--list-types"], capture_output=True,
+                           timeout=3, env=dict(os.environ, LC_ALL="C"))
+  if listing.returncode and b"Nothing is copied" not in listing.stderr:
+    listing.check_returncode()
+  types = listing.stdout.decode().splitlines()
+  preferred = ["image/png", "text/plain;charset=utf-8", "text/plain"]
+  mime = next((t for t in preferred if t in types), types[0] if types else None)
+  previous = run("wl-paste", "-n", "-t", mime) if mime else None
+  run("wl-copy", "--sensitive", "-t", "text/plain;charset=utf-8", data=text)
+  try:
+    time.sleep(0.1)
+    yield
+    time.sleep(0.5)
+  finally:
+    # Leave a newer copy alone.
+    if run("wl-paste", "-n") == text:
+      if mime:
+        run("wl-copy", "-t", mime, data=previous)
+      else:
+        run("wl-copy", "--clear")
+
+
+def paste():
+  target = focused_window()
+  text = json.loads(run("superwhisper", "read")).get("text")
+  if not target or not text or not text.strip():
+    raise ValueError("Missing destination or dictation")
+  with clipboard(text.encode()):
+    if focused_window() != target:
+      raise ValueError("Focus changed")
+    run("hyprctl", "dispatch", "o.universal_paste")
+
+
+if __name__ == "__main__":
+  with open(os.environ["XDG_RUNTIME_DIR"] + "/paste-dictation.lock", "a") as lock:
+    try:
+      fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+      paste()
+    except BlockingIOError:
+      pass
+    except (OSError, ValueError, subprocess.SubprocessError):
+      subprocess.run(["notify-send", "Superwhisper", "Could not paste the last dictation"])
+      raise SystemExit(1)
