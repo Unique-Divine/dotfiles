@@ -6,6 +6,17 @@
 --- Eager Lazy spec. require() of this file only builds the spec; Lazy calls
 --- plugin_config when nvim-lspconfig loads.
 
+--- Move between diagnostics and show the one under the cursor.
+---@param count integer Positive moves forward, negative moves backward.
+local function jump_diagnostic(count)
+  vim.diagnostic.jump {
+    count = count,
+    on_jump = function(_, bufnr)
+      vim.diagnostic.open_float { bufnr = bufnr, scope = 'cursor', focus = false }
+    end,
+  }
+end
+
 ---@type fun(client: table, bufnr: number)
 ---@param client table: LSP client table
 ---@param bufnr number: Buffer number
@@ -33,8 +44,8 @@ local on_attach = function(client, bufnr)
   nmap('gI', vim.lsp.buf.implementation, '[G]oto [I]mplementation')
 
   -- Diagnostic keymaps
-  nmap('<leader>df', vim.diagnostic.goto_next, '[D]iagnotic [F]orward')
-  nmap('<leader>dF', vim.diagnostic.goto_next, '[D]iagnotic un-[F]orward')
+  nmap('<leader>df', function() jump_diagnostic(1) end, '[D]iagnostic [F]orward')
+  nmap('<leader>dF', function() jump_diagnostic(-1) end, '[D]iagnostic un-[F]orward')
   nmap('<leader>dl', require('telescope.builtin').diagnostics,
     '[D]iagnostics [L]ist')
 
@@ -126,7 +137,7 @@ local function setup_autoformat()
       local client = vim.lsp.get_client_by_id(client_id)
       local bufnr = args.buf
 
-      if not client.server_capabilities.documentFormattingProvider then
+      if not client or not client.server_capabilities.documentFormattingProvider then
         return
       end
 

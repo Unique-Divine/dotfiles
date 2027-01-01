@@ -15,7 +15,7 @@ local ok, executables = mason_lock.check {
 }
 
 for _, problem in ipairs(require('core.mason-installers').problems(mason_root)) do
-  vim.api.nvim_err_writeln('mason: ' .. problem)
+  vim.api.nvim_echo({ { 'mason: ' .. problem .. '\n' } }, true, { err = true })
   ok = false
 end
 
@@ -23,7 +23,7 @@ if executables and #executables > 0 then
   for _, problem in ipairs(require('core.mason-path').problems(
     mason_root .. '/bin', executables
   )) do
-    vim.api.nvim_err_writeln('mason: ' .. problem)
+    vim.api.nvim_echo({ { 'mason: ' .. problem .. '\n' } }, true, { err = true })
     ok = false
   end
 end
