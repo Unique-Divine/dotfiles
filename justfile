@@ -20,7 +20,7 @@ fs-test:
   cargo test --package ud --test ud_cli fs_
 
 # Run the Rust, Bun, and Neovim test suites, and type-check Lua.
-test: test-rust test-bun test-nvim lua-check
+test: test-rust test-bun test-nvim test-nvim-config lua-check
 
 # Run the Rust workspace tests with the locked dependencies.
 test-rust:
@@ -44,6 +44,10 @@ test-statusline:
 test-nvim:
   nvim --headless -u NONE -l nvim/tests/lsp_tooling_test.lua
   nvim --headless -u NONE -l nvim/tuicr.nvim/tests/tuicr_test.lua
+
+# Start the real Neovim config with its installed plugins and ts_ls.
+test-nvim-config:
+  XDG_CONFIG_HOME="$PWD" nvim --headless -c 'luafile nvim/tests/config_test.lua'
 
 alias t := test
 

@@ -270,6 +270,13 @@ use a new plugin's types, add its `lua` directory to
 misspelled Hyprland setting, so also run `hyprctl configerrors` after editing
 that config.
 
+### Testing the Config
+
+`just test-nvim-config` starts this config with the installed plugins and
+checks what it does: shortcuts, snippets, formatters and completion. Add a check
+there for a bug the type checker can't see, such as a misspelled plugin option.
+CI does not run it, because it needs the plugins and `ts_ls`.
+
 ### Mason packages
 
 This configuration adds two commands around Mason's installed packages. The
