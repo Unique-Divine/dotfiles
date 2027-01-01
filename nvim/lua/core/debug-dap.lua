@@ -31,9 +31,9 @@ local function plugin_config()
   vim.keymap.set('n', '<leader>drc', dap.run_to_cursor, { desc = '[d]ebugger [r]un to [c]ursor' })
 
   -- Evaluate var under cursor
-  vim.keymap.set('n', '<leader>?', function()
+  vim.keymap.set('n', '<leader>de', function()
     require('dapui').eval(nil, { enter = true })
-  end)
+  end, { desc = '[d]ebugger [e]valuate variable' })
 
   vim.keymap.set('n', '<leader>dc', dap.continue)
   vim.keymap.set('n', '<F1>', dap.step_into)

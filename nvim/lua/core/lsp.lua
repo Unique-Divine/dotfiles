@@ -17,10 +17,9 @@ local function jump_diagnostic(count)
   }
 end
 
----@type fun(client: table, bufnr: number)
----@param client table: LSP client table
----@param bufnr number: Buffer number
---- on_attach: runs when an LSP client connects to a buffer.
+--- Runs when an LSP client connects to a buffer.
+---@param client vim.lsp.Client
+---@param bufnr integer
 local on_attach = function(client, bufnr)
   ---@param keys string Keymap definition. Ex.: '<leader>rn', 'gd'.
   ---@param func function|string Function or command after the keymap.
@@ -81,7 +80,6 @@ end
 -- https://github.com/mrcjkb/rustaceanvim
 vim.g.rustaceanvim = {
   server = {
-    on_attach = on_attach,
     default_settings = {
       ['rust-analyzer'] = {
         check = {
@@ -178,8 +176,19 @@ local function plugin_config()
   -- https://github.com/mason-org/mason-lspconfig.nvim
   vim.lsp.config('*', {
     capabilities = capabilities,
-    on_attach = on_attach,
     on_exit = require('core/lsp-restart').on_exit,
+  })
+
+  -- An autocmd reaches every server. A shared `on_attach` in the '*' config
+  -- does not: nvim-lspconfig's ts_ls config defines its own, which replaces it.
+  vim.api.nvim_create_autocmd('LspAttach', {
+    group = vim.api.nvim_create_augroup('lsp-on-attach', { clear = true }),
+    callback = function(args)
+      local client = vim.lsp.get_client_by_id(args.data.client_id)
+      if client then
+        on_attach(client, args.buf)
+      end
+    end,
   })
 
   vim.lsp.config('gopls', {
