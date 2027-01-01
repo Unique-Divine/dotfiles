@@ -182,18 +182,12 @@ local function plugin_config()
   -- so the removed `nvim-treesitter` incremental_selection module is replaced by
   -- the mappings above instead of recreated wholesale.
   local function setup_buffer(bufnr)
-    if not vim.api.nvim_buf_is_loaded(bufnr) then
-      return
-    end
+    if not vim.api.nvim_buf_is_loaded(bufnr) then return end
 
-    if vim.bo[bufnr].buftype ~= '' then
-      return
-    end
+    if vim.bo[bufnr].buftype ~= '' then return end
 
     local ok = pcall(vim.treesitter.start, bufnr)
-    if not ok then
-      return
-    end
+    if not ok then return end
 
     local filetype = vim.bo[bufnr].filetype
     local lang = vim.treesitter.language.get_lang(filetype) or filetype

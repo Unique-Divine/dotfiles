@@ -36,9 +36,7 @@ end
 --- @param node_modules string
 --- @return string
 function M.tsdk(project_tsdk, node_modules)
-  if project_tsdk ~= '' then
-    return project_tsdk
-  end
+  if project_tsdk ~= '' then return project_tsdk end
   return node_modules .. '/typescript/lib'
 end
 

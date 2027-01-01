@@ -50,9 +50,7 @@ end
 function M.read_lock(path)
   path = lock_path(path)
   local lines, read_error = read_lines(path)
-  if not lines then
-    return nil, { read_error }
-  end
+  if not lines then return nil, { read_error } end
 
   local entries = {}
   local seen = {}
@@ -80,9 +78,7 @@ function M.read_lock(path)
     return left.name < right.name
   end)
 
-  if #errors > 0 then
-    return nil, errors
-  end
+  if #errors > 0 then return nil, errors end
 
   return entries
 end
@@ -177,18 +173,12 @@ local function installed_package_names(root)
   local package_directory = root .. '/packages'
   local names = {}
   local scanner = vim.uv.fs_scandir(package_directory)
-  if not scanner then
-    return names
-  end
+  if not scanner then return names end
 
   while true do
     local name, entry_type = vim.uv.fs_scandir_next(scanner)
-    if not name then
-      break
-    end
-    if entry_type == 'directory' then
-      names[#names + 1] = name
-    end
+    if not name then break end
+    if entry_type == 'directory' then names[#names + 1] = name end
   end
 
   table.sort(names)
@@ -196,27 +186,19 @@ local function installed_package_names(root)
 end
 
 local function receipt_version(receipt_path)
-  if vim.fn.filereadable(receipt_path) ~= 1 then
-    return nil, 'receipt is missing'
-  end
+  if vim.fn.filereadable(receipt_path) ~= 1 then return nil, 'receipt is missing' end
 
   local content = table.concat(vim.fn.readfile(receipt_path), '\n')
   local ok, receipt = pcall(vim.json.decode, content)
-  if not ok or type(receipt) ~= 'table' then
-    return nil, 'receipt is not valid JSON'
-  end
+  if not ok or type(receipt) ~= 'table' then return nil, 'receipt is not valid JSON' end
 
   local source = receipt.source or receipt.primary_source
   local source_id = source and source.id
-  if type(source_id) ~= 'string' then
-    return nil, 'receipt has no package source ID'
-  end
+  if type(source_id) ~= 'string' then return nil, 'receipt has no package source ID' end
 
   local source_without_fragment = source_id:match('^[^#]+') or source_id
   local version = source_without_fragment:match('.*@([^@]+)$')
-  if not version or version == '' then
-    return nil, 'receipt source has no package version'
-  end
+  if not version or version == '' then return nil, 'receipt source has no package version' end
 
   local bin = type(receipt.links) == 'table' and receipt.links.bin
   return version:gsub('%?.*$', ''), nil, bin
@@ -333,9 +315,7 @@ local function restore_package(entry, callback)
     local ok, call_error = pcall(function()
       entry.package:install({ version = entry.version }, callback)
     end)
-    if not ok then
-      callback(false, call_error)
-    end
+    if not ok then callback(false, call_error) end
   end
 
   if not entry.replace then
@@ -352,9 +332,7 @@ local function restore_package(entry, callback)
       end
     end)
   end)
-  if not ok then
-    callback(false, call_error)
-  end
+  if not ok then callback(false, call_error) end
 end
 
 local function restore_packages_blocking(entries)
@@ -390,9 +368,7 @@ local function restore_packages_interactive(entries, on_complete)
 
   for _, entry in ipairs(entries) do
     restore_package(entry, function(success, result)
-      if not success then
-        failures[#failures + 1] = ('%s: %s'):format(entry.name, result)
-      end
+      if not success then failures[#failures + 1] = ('%s: %s'):format(entry.name, result) end
       remaining = remaining - 1
       finish_if_done()
     end)
@@ -414,9 +390,7 @@ local function refresh_registry_blocking(registry)
           end
         end)
       end)
-      if not ok then
-        reject(call_error)
-      end
+      if not ok then reject(call_error) end
     end)
   end)
 end
@@ -475,9 +449,7 @@ function M.restore(path)
     for _, message in ipairs(install_failures) do
       notify(('Mason restore failed: %s'):format(message), vim.log.levels.ERROR)
     end
-    if #install_failures == 0 then
-      notify('Mason restore finished', vim.log.levels.INFO)
-    end
+    if #install_failures == 0 then notify('Mason restore finished', vim.log.levels.INFO) end
   end)
 
   return #failures == 0
@@ -490,9 +462,7 @@ function M.setup()
 
   vim.api.nvim_create_user_command('MasonRestore', function()
     local ok = M.restore()
-    if is_headless() then
-      vim.cmd('cquit ' .. (ok and '0' or '1'))
-    end
+    if is_headless() then vim.cmd('cquit ' .. (ok and '0' or '1')) end
   end, { desc = 'Install missing packages from mason.lock' })
 end
 

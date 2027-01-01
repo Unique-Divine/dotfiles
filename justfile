@@ -45,9 +45,10 @@ test-nvim:
   nvim --headless -u NONE -l nvim/tests/lsp_tooling_test.lua
   nvim --headless -u NONE -l nvim/tuicr.nvim/tests/tuicr_test.lua
 
-# Start the real Neovim config with its installed plugins and ts_ls.
+# Start the real Neovim config with its installed plugins and language servers.
 test-nvim-config:
   XDG_CONFIG_HOME="$PWD" nvim --headless -c 'luafile nvim/tests/config_test.lua'
+  XDG_CONFIG_HOME="$PWD" nvim --headless -c 'luafile nvim/tests/format_test.lua'
 
 alias t := test
 
