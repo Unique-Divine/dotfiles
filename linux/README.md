@@ -222,6 +222,16 @@ end
 Run `hyprctl reload config-only` and check `hyprctl configerrors`. Swipe
 up with two fingers to reveal more of the page below.
 
+### Omarchy Window Spacing
+
+On Omarchy, `just sync` links the [window spacing](omarchy/hypr/looknfeel.lua)
+to `~/.config/hypr/looknfeel.lua`. Windows touch the screen edges and bar, with
+4 px between neighbors. Hyprland adds `gaps_in` to each window, so set it to
+half the space you want. Command `just health` reports a missing link.
+
+Omarchy reads `hyprland.lua` and ignores [hyprland.conf](hypr/hyprland.conf),
+which is for the Ubuntu session.
+
 ### Omarchy Bar Clock
 
 On Omarchy, `just sync` links the [clock plugin](omarchy/plugins/ud.clock/)
