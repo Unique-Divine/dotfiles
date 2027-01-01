@@ -32,11 +32,10 @@ local plugins = {
   {
     'saecki/crates.nvim',
     tag = 'stable',
-    -- ft = { "rust", "toml" },
+    -- Registering the completion source loads nvim-cmp, so wait for a manifest.
+    event = { 'BufRead Cargo.toml' },
     dependencies = { 'nvim-lua/plenary.nvim' },
-    config = function()
-      require('crates').setup({})
-    end,
+    opts = { completion = { cmp = { enabled = true } } },
   },
 
   -- https://github.com/nvim-neotest/nvim-nio
@@ -142,7 +141,8 @@ local plugins = {
     event = 'VeryLazy',
     dependencies = { 'nvim-lua/plenary.nvim' },
     opts = {
-      hightlight = { pattern = [[*(KEYWORDS)\s*]] },
+      -- Match keywords with or without a colon after them.
+      highlight = { pattern = [[.*<(KEYWORDS)>]] },
     },
   },
 
@@ -299,6 +299,10 @@ local plugins = {
 
   {
     'christoomey/vim-tmux-navigator',
+    -- The plugin's own mappings would take <C-\> from toggleterm.
+    init = function()
+      vim.g.tmux_navigator_no_mappings = 1
+    end,
     cmd = {
       'TmuxNavigateLeft',
       'TmuxNavigateDown',
@@ -308,10 +312,11 @@ local plugins = {
     },
     keys = {
       { '<C-h>', '<cmd><C-U>TmuxNavigateLeft<cr>' },
-      { '<C-w>k', '<cmd><C-U>TmuxNavigateDown<cr>' },
+      { '<C-j>', '<cmd><C-U>TmuxNavigateDown<cr>' },
+      { '<C-k>', '<cmd><C-U>TmuxNavigateUp<cr>' },
+      { '<C-w>j', '<cmd><C-U>TmuxNavigateDown<cr>' },
       { '<C-w>k', '<cmd><C-U>TmuxNavigateUp<cr>' },
       { '<C-l>', '<cmd><C-U>TmuxNavigateRight<cr>' },
-      { '<C-\\>', '<cmd><C-U>TmuxNavigatePrevious<cr>' },
     },
   },
 }
