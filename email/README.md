@@ -16,14 +16,8 @@ live outside this repo.
 ## Install gmailctl
 
 [gmailctl](https://github.com/mbrt/gmailctl) is a third-party Go tool
-(MIT) that manages filters through the Gmail API. Build it from a source
-clone:
-
-```bash
-just gmailctl-install   # clones ~/gmailctl or pulls it, then go install
-```
-
-The binary lands in `$(go env GOPATH)/bin/gmailctl`.
+(MIT) that manages filters through the Gmail API. `just sync` installs the
+release pinned in [mise/config.toml](../mise/config.toml).
 
 ## Configs in TypeScript
 
@@ -37,48 +31,48 @@ then writes JSON, which gmailctl reads as Jsonnet.
 [gmailctl-example.ts](./gmailctl-example.ts) shows the shape.
 `bun test email/` covers the helpers.
 
-## Generate the Private Configs
+## Run gmailctl
 
 ```bash
-just email-sync
+just gmailctl work test      # offline tests in the config
+just gmailctl work diff      # compare with live Gmail filters
+just gmailctl work apply     # replace live filters with the config
 ```
 
-This renders each private config that exists and skips the rest:
-
-| Private source | Generated file |
+| Mailbox | Private source |
 |---|---|
-| `$BOKU/priv-skills/ud/email/gmailctl-nibi.ts` | `~/.config/gmailctl/config.jsonnet` |
-| `$BOKU/priv-skills/ud/email/gmailctl-ud.ts` | `~/.config/gmailctl-ud/config.jsonnet` |
+| `work` | `$BOKU/priv-skills/ud/email/gmailctl-nibi.ts` |
+| `personal` | `$BOKU/priv-skills/ud/email/gmailctl-ud.ts` |
 
-`$BOKU` defaults to `~/boku`. `just sync` runs `email-sync` too. The
-generated files are never edited or committed; change the TypeScript and
-run `just email-sync` again.
+`$BOKU` defaults to `~/boku`. gmailctl only reads plain files, so
+[gmailctl-run.ts](./gmailctl-run.ts) writes the rendered config and the
+decrypted secrets to a private folder in `$XDG_RUNTIME_DIR`, which is in
+memory, and deletes it when gmailctl exits. The next run deletes anything a
+crash left behind.
 
-Credentials (`credentials.json`) and tokens (`token.json`) stay in each
-`~/.config/gmailctl*` directory and never go in a repo.
+## Secrets
+
+[encrypt-secrets](https://github.com/Unique-Divine/jiyuu/tree/main/encrypt-secrets)
+keeps the OAuth client and every sign-in in `$BOKU_HOME/gmail/secrets`, which
+defaults to `~/.boku/gmail/secrets`. Its key is in the same folder, so this
+prevents reading a secret by accident. It does not stop another program that
+runs as the same user.
 
 ## Authorize a Mailbox
 
 1. In Google Cloud Console, enable the Gmail API in a project.
 2. Set the OAuth consent screen to Internal for a Workspace account. Add
-   the scopes `gmail.settings.basic` and `gmail.labels`.
-3. Create an OAuth client ID of type Desktop app. Save the JSON as
-   `credentials.json` in the config directory.
-4. Run `gmailctl init` (add `--config ~/.config/gmailctl-ud` for the
-   `ud@` mailbox).
+   the scopes `gmail.settings.basic` and `gmail.labels`. The archive bridge
+   also needs `gmail.modify`.
+3. Create an OAuth client ID of type Desktop app and download its JSON.
+4. Run `just gmail-import-client FILE`, then delete the file.
+5. Run `just gmailctl work init`, or `personal`.
 
 ## Everyday Use
 
-```bash
-just email-sync  # regenerate from TypeScript
-gmailctl test    # offline tests in the config
-gmailctl diff    # compare with live Gmail filters
-gmailctl apply   # replace live filters with the config
-```
-
-Skip `gmailctl edit`, which edits the generated file. `apply` replaces the
+The launcher refuses `edit`, whose changes would be lost. `apply` replaces the
 whole filter set. On a mailbox with existing filters, run
-`gmailctl download` first and port its rules into the TypeScript. Filters
+`just gmailctl work download` first and port its rules into the TypeScript. Filters
 only act on new mail; label existing mail with a search in Gmail or
 Superhuman.
 
@@ -106,7 +100,7 @@ Responses echo `version` and `request_id`, with `ok` and either `data` or
 `error: {code, message, retryable}`. Stdout contains JSONL only. Interactive
 OAuth browser instructions go to stderr. Each account must authorize
 `gmail.modify`; noninteractive calls return `auth_required` when necessary.
-Tokens use the existing mail-state-sync private token directory. The bridge
+Tokens are encrypted, as described in [Secrets](#secrets). The bridge
 checks the signed-in identity against the requested account.
 
 Operations are `connect`, `profile`, `list`, `fetch`, `threads`, `history`,
@@ -134,8 +128,7 @@ Callers own approval, protected-mail checks, and durable cleanup records.
 
 | Environment | Meaning |
 |---|---|
-| `UD_MAIL_CREDENTIALS` | OAuth client JSON path. Defaults to the mail-state-sync credentials path. |
-| `UD_MAIL_TOKEN_DIR` | Private per-account token directory override. |
+| `BOKU_HOME` | Parent of `gmail/secrets`. Defaults to `~/.boku`. |
 | `UD_MAIL_ACCOUNT_QUOTA` | Per-account quota units per minute. |
 | `UD_MAIL_PROJECT_QUOTA` | Shared project quota units per minute. |
 

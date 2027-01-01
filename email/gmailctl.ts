@@ -159,7 +159,7 @@ export function validateConfig(config: GmailctlConfig): string[] {
 export function renderConfig(config: GmailctlConfig, source: string): string {
   const header =
     `// Generated from ${source} by dotfiles/email/gmailctl.ts.\n` +
-    "// Do not edit; change the source and run `just email-sync`.\n"
+    "// Do not edit; change the source and run `just gmailctl`.\n"
   return header + JSON.stringify(config, null, 2) + "\n"
 }
 
