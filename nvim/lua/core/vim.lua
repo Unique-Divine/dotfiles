@@ -65,9 +65,7 @@ local function update_cursor_style()
   local indent = line:match('^[ \t]*') or ''
   local cursor_style = col < #indent and indentation_cursor or default_cursor
 
-  if vim.o.guicursor ~= cursor_style then
-    vim.opt.guicursor = cursor_style
-  end
+  if vim.o.guicursor ~= cursor_style then vim.opt.guicursor = cursor_style end
 end
 
 vim.api.nvim_create_autocmd(
@@ -319,9 +317,7 @@ local function highlights_todo()
     group = aug,
     callback = function()
       -- Avoid stacking duplicates if this autocmd fires multiple times
-      if vim.w.ud_todo_match_id then
-        pcall(vim.fn.matchdelete, vim.w.ud_todo_match_id)
-      end
+      if vim.w.ud_todo_match_id then pcall(vim.fn.matchdelete, vim.w.ud_todo_match_id) end
 
       -- Match TODO-like tokens
       vim.w.ud_todo_match_id = vim.fn.matchadd('UniqueDivineTODO', [[\v<TODO>]])
@@ -355,17 +351,11 @@ local function highlights_question_answer()
     group = aug,
     callback = function()
       -- Optional: only do this in markdown
-      if vim.bo.filetype ~= 'markdown' then
-        return
-      end
+      if vim.bo.filetype ~= 'markdown' then return end
 
       -- Delete old matches for THIS WINDOW
-      if vim.w.ud_q_match_id then
-        pcall(vim.fn.matchdelete, vim.w.ud_q_match_id)
-      end
-      if vim.w.ud_a_match_id then
-        pcall(vim.fn.matchdelete, vim.w.ud_a_match_id)
-      end
+      if vim.w.ud_q_match_id then pcall(vim.fn.matchdelete, vim.w.ud_q_match_id) end
+      if vim.w.ud_a_match_id then pcall(vim.fn.matchdelete, vim.w.ud_a_match_id) end
 
       -- Regex markers: "Q:" and "A:".
       vim.w.ud_q_match_id = vim.fn.matchadd('UDQuestion', [[\VQ:]])

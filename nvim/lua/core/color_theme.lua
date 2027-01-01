@@ -2,9 +2,7 @@ local function desktop()
   local result = vim.system({ 'omarchy-theme-color', 'mode' }):wait(1000)
   if result.code == 0 then
     local mode = vim.trim(result.stdout)
-    if mode == 'light' or mode == 'dark' then
-      return mode
-    end
+    if mode == 'light' or mode == 'dark' then return mode end
   end
 end
 
@@ -19,9 +17,7 @@ local function apply(mode)
 end
 
 local function setup()
-  if vim.fn.executable('omarchy-theme-color') == 0 then
-    return apply('dark')
-  end
+  if vim.fn.executable('omarchy-theme-color') == 0 then return apply('dark') end
 
   -- Omarchy replaces the theme directory before writing theme.name.
   local path = vim.fn.expand('~/.local/state/omarchy/current/theme.name')
@@ -30,9 +26,7 @@ local function setup()
     path,
     1000,
     vim.schedule_wrap(function(err)
-      if not err then
-        apply(desktop())
-      end
+      if not err then apply(desktop()) end
     end)
   )
   apply(desktop() or 'dark')

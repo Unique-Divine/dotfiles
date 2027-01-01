@@ -18,9 +18,7 @@ local function generate(input, inplace)
     '--maxdepth=3',
     '--no-firsth1',
   }
-  if inplace then
-    table.insert(args, '-i')
-  end
+  if inplace then table.insert(args, '-i') end
 
   local options = { text = true }
   if input == '-' then
@@ -61,9 +59,7 @@ function M.setup()
 
   vim.api.nvim_create_user_command('TocCopy', function()
     local result = generate('-', false)
-    if not result then
-      return
-    end
+    if not result then return end
     local copied, err = pcall(vim.fn.setreg, '+', result.stdout)
     if copied then
       vim.notify('ud-mdtoc: copied TOC to clipboard')

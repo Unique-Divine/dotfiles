@@ -141,9 +141,7 @@ assert(vim.uv.fs_copyfile(nvim_dir .. '/../linux/zsh/zshenv', home .. '/.zshenv'
 vim.fn.writefile({ '#!/bin/sh', 'exit 0' }, local_bin .. '/buf')
 vim.uv.fs_chmod(local_bin .. '/buf', 493)
 local managed_path = run_mason_health()
-if managed_path.code ~= 0 then
-  io.stderr:write(managed_path.stdout, managed_path.stderr)
-end
+if managed_path.code ~= 0 then io.stderr:write(managed_path.stdout, managed_path.stderr) end
 check('managed fresh login discovers Mason while allowing earlier tools', managed_path.code == 0)
 
 vim.fn.writefile({
@@ -190,8 +188,6 @@ check(
 )
 vim.fn.delete(home, 'rf')
 
-if failures > 0 then
-  vim.cmd('cquit 1')
-end
+if failures > 0 then vim.cmd('cquit 1') end
 print('lsp tooling tests passed')
 vim.cmd('cquit 0')

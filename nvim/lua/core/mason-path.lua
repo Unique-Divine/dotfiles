@@ -24,9 +24,7 @@ local login_probe = [=[
 
 function M.problems(bin_dir, executables)
   local zsh = vim.fn.exepath('zsh')
-  if zsh == '' then
-    return { 'cannot check executable discovery without Zsh' }
-  end
+  if zsh == '' then return { 'cannot check executable discovery without Zsh' } end
   bin_dir = vim.fs.abspath(bin_dir)
   local argv = { zsh, '-lc', login_probe, 'mason-health', bin_dir }
   vim.list_extend(argv, executables)
@@ -58,9 +56,7 @@ function M.problems(bin_dir, executables)
   end
 
   -- Stock Bash runs the clean-Zsh probe without using the managed Zsh PATH.
-  if vim.env.DOTFILES_MANAGED_ZSH ~= '1' then
-    return problems
-  end
+  if vim.env.DOTFILES_MANAGED_ZSH ~= '1' then return problems end
 
   -- Check the PATH Neovim inherited, allowing earlier tools to win lookup.
   local bin_stat = vim.uv.fs_stat(bin_dir)

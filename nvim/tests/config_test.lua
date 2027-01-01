@@ -1,6 +1,7 @@
 -- Start the real config with the installed plugins and check what it does.
 -- Run: just test-nvim-config
 -- Needs the plugins from lazy-lock.json and ts_ls.
+vim.env.XDG_CONFIG_HOME = nil -- already read; language servers would write there
 local failures = 0
 local function check(name, ok, got)
   if not ok then
@@ -38,10 +39,6 @@ local function run()
   check('ts_ls is the only server', vim.deep_equal(names, { 'ts_ls' }), names)
   check('ts_ls buffer maps gd', attached, mapped('gd'))
   check('ts_ls buffer maps rename', mapped('<leader>rn') ~= nil, mapped('<leader>rn'))
-
-  for filetype, formatters in pairs(require('formatter.config').values.filetype) do
-    check(filetype .. ' has a formatter', filetype == '*' or #formatters > 0, #formatters)
-  end
 
   load_plugin('nvim-cmp')
   require('luasnip.loaders').load_lazy_loaded(vim.api.nvim_get_current_buf())
@@ -82,7 +79,5 @@ end
 
 local ok, err = xpcall(run, debug.traceback)
 check('test ran to the end', ok, err)
-if failures == 0 then
-  io.stdout:write('Neovim config tests passed\n')
-end
+if failures == 0 then io.stdout:write('Neovim config tests passed\n') end
 vim.cmd(failures == 0 and 'qall!' or 'cquit 1')

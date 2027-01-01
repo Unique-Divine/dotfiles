@@ -18,9 +18,7 @@ M.window_ms = 60 * 1000
 --- @param window_ms integer
 --- @return boolean
 function M.should_restart(last_restart_ms, code, signal, now_ms, window_ms)
-  if code == 0 and signal == 0 then
-    return false
-  end
+  if code == 0 and signal == 0 then return false end
   return last_restart_ms == nil or now_ms - last_restart_ms >= window_ms
 end
 
@@ -34,12 +32,8 @@ local last_restart = {}
 function M.on_exit(code, signal, client_id)
   local client = vim.lsp.get_client_by_id(client_id)
   local name = client and client.name
-  if vim.v.exiting ~= vim.NIL then
-    return
-  end
-  if not name or not vim.lsp.is_enabled(name) then
-    return
-  end
+  if vim.v.exiting ~= vim.NIL then return end
+  if not name or not vim.lsp.is_enabled(name) then return end
 
   local now = vim.uv.now()
   local restart = M.should_restart(last_restart[name], code, signal, now, M.window_ms)
