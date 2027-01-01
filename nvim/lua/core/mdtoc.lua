@@ -46,7 +46,7 @@ function M.setup()
       report('save the buffer first')
       return
     end
-    local written, err = pcall(vim.cmd, 'write')
+    local written, err = pcall(vim.cmd.write)
     if not written then
       report(tostring(err))
       return

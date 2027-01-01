@@ -17,7 +17,7 @@ end
 local function notify(message, level)
   if is_headless() then
     if level >= vim.log.levels.ERROR then
-      vim.api.nvim_err_writeln(message)
+      vim.api.nvim_echo({ { message .. '\n' } }, true, { err = true })
     else
       print(message)
     end

@@ -176,7 +176,7 @@ function M.command(args)
   end
   -- ctx.file is unset in Oil, where writing would apply renames and deletes.
   if action.save and ctx.file then
-    local saved, reason = pcall(vim.cmd, 'update')
+    local saved, reason = pcall(vim.cmd.update)
     if not saved then
       M.error('could not save the current file: ' .. tostring(reason))
       return
