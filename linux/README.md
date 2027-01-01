@@ -183,6 +183,61 @@ directory so Omarchy loads regular files inside it. If the shell is offline
 during sync, run `just sync` again from the desktop to select the clock.
 Edit the repo copy of `BarWidget.qml` to change the label.
 
+### Omarchy SSD Swap
+
+Use the [swap installer](omarchy/swap/install.py) on machines with an
+encrypted Btrfs root and a separate ext4 filesystem mounted at `/w` through
+`/etc/fstab`. Each filesystem needs 24 GiB free before installation.
+The installer reserves 16 GiB on each and leaves at least 8 GiB for other
+files, before metadata overhead. This margin is a local choice.
+Routine `just sync` skips disk allocation.
+
+Run these commands from the dotfiles checkout. The first command checks
+the mounts and systemd units. Review the free space before running the second.
+
+```sh
+python -I linux/omarchy/swap/install.py
+sudo /usr/bin/python -I linux/omarchy/swap/install.py --apply
+```
+
+Linux uses higher priorities first when assigning swap space.
+
+| Area | Capacity on Userbox | Priority | Protection |
+| --- | ---: | ---: | --- |
+| Existing zram device | 8 GiB | 100 | Compressed pages in RAM |
+| File `/swap/overflow` | 16 GiB | 50 | Root volume encryption |
+| File `/w/.swap/overflow` | 16 GiB | 10 | Dedicated encrypted mapping with a fresh key per activation |
+
+The [root swap unit](omarchy/swap/swap-overflow.swap) uses a separate
+Btrfs subvolume so root snapshots exclude the active swapfile.
+The [work swap service](omarchy/swap/work-swap.service) waits for the
+`w.mount` unit. It opens the backing file as `/dev/mapper/ud_work_swap`
+and formats that mapping for swap. The installer marks the root-owned
+directory `/w/.swap` immutable because the desktop user owns its parent.
+Exclude both swap paths from file backups. Neither area provides hibernation.
+
+After a reboot, rerun the first command to verify the installed units,
+encryption, sizes, and priorities. The command `swapon --show` may display
+the encrypted device as `/dev/dm-N`. Use `lsblk` to match it to the mapping.
+If installation stops partway through, inspect the existing paths and
+unit logs before retrying. The installer refuses to overwrite them.
+
+To disable both areas, first close heavy workloads. Check `free -h` and
+`swapon --show` for enough available RAM to take the swapped pages back.
+
+```sh
+sudo systemctl disable --now work-swap.service swap-overflow.swap
+swapon --show
+```
+
+This leaves the files allocated. To resume using them, run
+`sudo systemctl enable --now swap-overflow.swap work-swap.service`.
+To reclaim the space instead, verify both areas are inactive and the
+mapping is closed. Remove only the two backing files and installed units.
+Clear the directory flag with `sudo chattr -i /w/.swap` before removing the
+work file. Remove the empty work directory and the empty `/swap` subvolume,
+then run `sudo systemctl daemon-reload`.
+
 ## Labwc and Ubuntu GNOME
 
 Labwc starts Ghostty and Herdr at login. The launcher under
