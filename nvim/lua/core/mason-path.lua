@@ -30,21 +30,23 @@ function M.problems(bin_dir, executables)
   bin_dir = vim.fs.abspath(bin_dir)
   local argv = { zsh, '-lc', login_probe, 'mason-health', bin_dir }
   vim.list_extend(argv, executables)
-  local result = vim.system(argv, {
-    clear_env = true,
-    env = {
-      HOME = vim.env.HOME,
-      USER = vim.env.USER,
-      LOGNAME = vim.env.LOGNAME,
-      TERM = 'dumb',
-      PATH = '/usr/sbin:/usr/bin:/sbin:/bin',
-      ZDOTDIR = vim.env.ZDOTDIR,
-      XDG_DATA_HOME = vim.env.XDG_DATA_HOME,
-      NVIM_APPNAME = vim.env.NVIM_APPNAME,
-      MASON = vim.env.MASON,
-      MASON_ROOT = vim.env.MASON_ROOT,
-    },
-  }):wait(15000)
+  local result = vim
+    .system(argv, {
+      clear_env = true,
+      env = {
+        HOME = vim.env.HOME,
+        USER = vim.env.USER,
+        LOGNAME = vim.env.LOGNAME,
+        TERM = 'dumb',
+        PATH = '/usr/sbin:/usr/bin:/sbin:/bin',
+        ZDOTDIR = vim.env.ZDOTDIR,
+        XDG_DATA_HOME = vim.env.XDG_DATA_HOME,
+        NVIM_APPNAME = vim.env.NVIM_APPNAME,
+        MASON = vim.env.MASON,
+        MASON_ROOT = vim.env.MASON_ROOT,
+      },
+    })
+    :wait(15000)
   local missing = (result.stdout or ''):match('%z(.*)$')
   if result.code ~= 0 or not missing then
     return { 'could not inspect executable discovery from a fresh Zsh login' }
@@ -52,8 +54,7 @@ function M.problems(bin_dir, executables)
 
   local problems = {}
   for name in missing:gmatch('([^%z]+)%z') do
-    problems[#problems + 1] = ('fresh Zsh login cannot find %s in %s')
-      :format(name, bin_dir)
+    problems[#problems + 1] = ('fresh Zsh login cannot find %s in %s'):format(name, bin_dir)
   end
 
   -- Stock Bash runs the clean-Zsh probe without using the managed Zsh PATH.
@@ -67,17 +68,26 @@ function M.problems(bin_dir, executables)
   for entry in vim.gsplit(vim.env.PATH or '', ':', { plain = true }) do
     entry = entry == '' and '.' or entry
     local entry_stat = vim.uv.fs_stat(entry)
-    if bin_stat and entry_stat and entry_stat.dev == bin_stat.dev
-      and entry_stat.ino == bin_stat.ino then
+    if
+      bin_stat
+      and entry_stat
+      and entry_stat.dev == bin_stat.dev
+      and entry_stat.ino == bin_stat.ino
+    then
       directory = entry
       break
     end
   end
   for _, name in ipairs(executables) do
-    if not directory or vim.fn.exepath(name) == ''
-      or vim.fn.exepath(directory .. '/' .. name) == '' then
-      problems[#problems + 1] = ('headless Neovim cannot find %s in %s on its inherited PATH')
-        :format(name, bin_dir)
+    if
+      not directory
+      or vim.fn.exepath(name) == ''
+      or vim.fn.exepath(directory .. '/' .. name) == ''
+    then
+      problems[#problems + 1] = ('headless Neovim cannot find %s in %s on its inherited PATH'):format(
+        name,
+        bin_dir
+      )
     end
   end
   return problems

@@ -7,7 +7,7 @@
 --- @return table Prettier formatter table for that language.
 local function get_prettier_formatter(lang)
   return {
-    require('formatter.filetypes.' .. lang).prettier
+    require('formatter.filetypes.' .. lang).prettier,
   }
 end
 

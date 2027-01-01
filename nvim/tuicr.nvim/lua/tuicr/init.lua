@@ -124,8 +124,9 @@ function M.loading_line(args)
   if args[1] ~= 'pr' then
     return ''
   end
-  return ('tuicr %s: loading from GitHub through gh. The screen stays empty until every call returns.')
-    :format(table.concat(args, ' '))
+  return ('tuicr %s: loading from GitHub through gh. The screen stays empty until every call returns.'):format(
+    table.concat(args, ' ')
+  )
 end
 
 --- Run tuicr in a new terminal tab, with a shell underneath. Quitting tuicr

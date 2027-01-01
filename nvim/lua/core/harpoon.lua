@@ -21,17 +21,17 @@ end
 local function plugin_config()
   -- Adds a file to the harpoon mark list.
   vim.api.nvim_set_keymap('n', '<leader>a', '', {})
-  vim_map_n('<leader>a', require("harpoon.mark").add_file, '[A]dd file to harpoon')
+  vim_map_n('<leader>a', require('harpoon.mark').add_file, '[A]dd file to harpoon')
 
   -- You can go up and down the list, enter, delete, or reorder.
   -- Both `q` and `<ESC>` exit and save the menu.
   vim.api.nvim_set_keymap('n', '<C-e>', '', {})
-  vim_map_n('<C-e>', require("harpoon.ui").toggle_quick_menu, 'Toggle quick m[E]nu for harpoon')
+  vim_map_n('<C-e>', require('harpoon.ui').toggle_quick_menu, 'Toggle quick m[E]nu for harpoon')
 
   vim.api.nvim_set_keymap('n', '<C-n>', '', {})
-  vim_map_n('<C-n>', require("harpoon.ui").nav_next, 'harpoon [N]ext')
+  vim_map_n('<C-n>', require('harpoon.ui').nav_next, 'harpoon [N]ext')
   -- vim.api.nvim_set_keymap('n', '<C-t>', '', {})
-  vim_map_n('<C-A-n>', require("harpoon.ui").nav_prev, 'harpoon [N]ext [A]lt (reverse)')
+  vim_map_n('<C-A-n>', require('harpoon.ui').nav_prev, 'harpoon [N]ext [A]lt (reverse)')
 
   -- vim_map_n('<C-h>', require("harpoon.ui").toggle_quick_menu, 'Toggle quick m[E]nu for harpoon')
 

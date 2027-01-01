@@ -42,13 +42,14 @@ function M.on_exit(code, signal, client_id)
   end
 
   local now = vim.uv.now()
-  local restart =
-    M.should_restart(last_restart[name], code, signal, now, M.window_ms)
+  local restart = M.should_restart(last_restart[name], code, signal, now, M.window_ms)
   if not restart then
     if code ~= 0 or signal ~= 0 then
       vim.schedule(function()
-        vim.notify(('%s exited again (code %d, signal %d); not restarting.')
-          :format(name, code, signal), vim.log.levels.WARN)
+        vim.notify(
+          ('%s exited again (code %d, signal %d); not restarting.'):format(name, code, signal),
+          vim.log.levels.WARN
+        )
       end)
     end
     return
@@ -56,8 +57,10 @@ function M.on_exit(code, signal, client_id)
 
   last_restart[name] = now
   vim.defer_fn(function()
-    vim.notify(('%s exited (code %d, signal %d); restarting.')
-      :format(name, code, signal), vim.log.levels.WARN)
+    vim.notify(
+      ('%s exited (code %d, signal %d); restarting.'):format(name, code, signal),
+      vim.log.levels.WARN
+    )
     -- Re-enabling runs the FileType autocmd for loaded buffers.
     vim.lsp.enable(name)
   end, 1000)
