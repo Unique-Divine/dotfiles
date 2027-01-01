@@ -39,30 +39,31 @@ local on_attach = function(client, bufnr)
 
   nmap('gd', vim.lsp.buf.definition, '[G]oto [D]efinition')
   nmap('gT', vim.lsp.buf.type_definition, '[G]oto [T]ype definition')
-  nmap('gr', require('telescope.builtin').lsp_references,
-    '[G]oto [R]eferences')
+  nmap('gr', require('telescope.builtin').lsp_references, '[G]oto [R]eferences')
   nmap('gI', vim.lsp.buf.implementation, '[G]oto [I]mplementation')
 
   -- Diagnostic keymaps
-  nmap('<leader>df', function() jump_diagnostic(1) end, '[D]iagnostic [F]orward')
-  nmap('<leader>dF', function() jump_diagnostic(-1) end, '[D]iagnostic un-[F]orward')
-  nmap('<leader>dl', require('telescope.builtin').diagnostics,
-    '[D]iagnostics [L]ist')
+  nmap('<leader>df', function()
+    jump_diagnostic(1)
+  end, '[D]iagnostic [F]orward')
+  nmap('<leader>dF', function()
+    jump_diagnostic(-1)
+  end, '[D]iagnostic un-[F]orward')
+  nmap('<leader>dl', require('telescope.builtin').diagnostics, '[D]iagnostics [L]ist')
 
-  nmap('<leader>ds', require('telescope.builtin').lsp_document_symbols,
-    '[D]ocument [S]ymbols')
-  nmap('<leader>ws',
+  nmap('<leader>ds', require('telescope.builtin').lsp_document_symbols, '[D]ocument [S]ymbols')
+  nmap(
+    '<leader>ws',
     require('telescope.builtin').lsp_dynamic_workspace_symbols,
-    '[W]orkspace [S]ymbols')
+    '[W]orkspace [S]ymbols'
+  )
 
   nmap('K', vim.lsp.buf.hover, 'Hover Documentation')
   nmap('<A-k>', vim.lsp.buf.signature_help, 'Signature Documentation')
 
   nmap('gD', vim.lsp.buf.declaration, '[G]oto [D]eclaration')
-  nmap('<leader>wa', vim.lsp.buf.add_workspace_folder,
-    '[W]orkspace [A]dd Folder')
-  nmap('<leader>wr', vim.lsp.buf.remove_workspace_folder,
-    '[W]orkspace [R]emove Folder')
+  nmap('<leader>wa', vim.lsp.buf.add_workspace_folder, '[W]orkspace [A]dd Folder')
+  nmap('<leader>wr', vim.lsp.buf.remove_workspace_folder, '[W]orkspace [R]emove Folder')
   nmap('<leader>wl', function()
     print(vim.inspect(vim.lsp.buf.list_workspace_folders()))
   end, '[W]orkspace [L]ist Folders')
@@ -105,7 +106,7 @@ local lsp_servers_mason = {
       workspace = { checkThirdParty = false },
       telemetry = { enable = false },
       diagnostics = {
-        disable = { "unused-local" },
+        disable = { 'unused-local' },
       },
     },
   },
@@ -129,9 +130,7 @@ local function setup_autoformat()
   end
 
   vim.api.nvim_create_autocmd('LspAttach', {
-    group = vim.api.nvim_create_augroup(
-      'kickstart-lsp-attach-format', { clear = true }
-    ),
+    group = vim.api.nvim_create_augroup('kickstart-lsp-attach-format', { clear = true }),
     callback = function(args)
       local client_id = args.data.client_id
       local client = vim.lsp.get_client_by_id(client_id)
@@ -180,7 +179,7 @@ local function plugin_config()
 
   vim.lsp.config('gopls', {
     cmd_env = {
-      GOFLAGS = "-tags=pebbledb", -- 2025-11-07: Nibiru Go codebase
+      GOFLAGS = '-tags=pebbledb', -- 2025-11-07: Nibiru Go codebase
     },
   })
 
@@ -191,7 +190,7 @@ local function plugin_config()
   require('mason-lspconfig').setup {
     ensure_installed = vim.tbl_keys(lsp_servers_mason),
     automatic_enable = {
-      exclude = { "rust_analyzer" },
+      exclude = { 'rust_analyzer' },
     },
   }
 
@@ -211,7 +210,7 @@ local plugin_spec = {
   dependencies = {
     { 'mason-org/mason.nvim', config = true },
     'mason-org/mason-lspconfig.nvim',
-    { 'j-hui/fidget.nvim', tag = "legacy", opts = {} },
+    { 'j-hui/fidget.nvim', tag = 'legacy', opts = {} },
     {
       'folke/lazydev.nvim',
       ft = 'lua',

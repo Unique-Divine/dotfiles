@@ -70,7 +70,11 @@ function M.setup()
       },
     },
     filetypes = {
-      'javascript', 'javascriptreact', 'typescript', 'typescriptreact', 'vue',
+      'javascript',
+      'javascriptreact',
+      'typescript',
+      'typescriptreact',
+      'vue',
     },
   })
 

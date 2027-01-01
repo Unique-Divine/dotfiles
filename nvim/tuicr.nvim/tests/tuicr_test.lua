@@ -10,17 +10,29 @@ local failures = 0
 local function check(name, got, want)
   if not vim.deep_equal(got, want) then
     failures = failures + 1
-    io.stderr:write(('FAIL %s\n  got  %s\n  want %s\n'):format(name, vim.inspect(got), vim.inspect(want)))
+    io.stderr:write(
+      ('FAIL %s\n  got  %s\n  want %s\n'):format(name, vim.inspect(got), vim.inspect(want))
+    )
   end
 end
 
 local tmp = vim.uv.fs_realpath(vim.fn.tempname():match('^(.*)/')) .. '/tuicr test'
 vim.fn.mkdir(tmp, 'p')
 local function git(cwd, ...)
-  local result = vim.system({
-    'git', '-c', 'user.name=t', '-c', 'user.email=t@example.com',
-    '-c', 'commit.gpgsign=false', '-c', 'protocol.file.allow=always', ...,
-  }, { cwd = cwd, text = true }):wait()
+  local result = vim
+    .system({
+      'git',
+      '-c',
+      'user.name=t',
+      '-c',
+      'user.email=t@example.com',
+      '-c',
+      'commit.gpgsign=false',
+      '-c',
+      'protocol.file.allow=always',
+      ...,
+    }, { cwd = cwd, text = true })
+    :wait()
   assert(result.code == 0, result.stderr)
   return vim.trim(result.stdout)
 end
@@ -57,37 +69,71 @@ end
 
 check('no args in file', parse({}, in_file), file_action(in_file.file))
 check('no args in oil', parse({}, in_oil), file_action(in_oil.folder))
-check('no args elsewhere', parse({}, nowhere), 'nothing to review here; open a file or an Oil folder')
+check(
+  'no args elsewhere',
+  parse({}, nowhere),
+  'nothing to review here; open a file or an Oil folder'
+)
 check('percent in file', parse({ '%' }, in_file), file_action(in_file.file))
 check('percent in oil', parse({ '%' }, in_oil), file_action(in_oil.folder))
-check('path with spaces', parse({ 'sub/my docs/b c.md' }, nowhere), file_action(sub .. '/my docs/b c.md'))
+check(
+  'path with spaces',
+  parse({ 'sub/my docs/b c.md' }, nowhere),
+  file_action(sub .. '/my docs/b c.md')
+)
 check('folder path', parse({ sub .. '/my docs' }, nowhere), file_action(sub .. '/my docs'))
-check('path then flag', parse({ 'sub/a.md', '--line', '3' }, nowhere), file_action(sub .. '/a.md', '--line', '3'))
-check('mistyped path', parse({ 'sub/nope.md' }, nowhere), 'no such file, folder or command: sub/nope.md')
-check('flags use owning repo', parse({ '-w' }, in_file), { kind = 'run', args = { '-w' }, cwd = sub, save = true })
+check(
+  'path then flag',
+  parse({ 'sub/a.md', '--line', '3' }, nowhere),
+  file_action(sub .. '/a.md', '--line', '3')
+)
+check(
+  'mistyped path',
+  parse({ 'sub/nope.md' }, nowhere),
+  'no such file, folder or command: sub/nope.md'
+)
+check(
+  'flags use owning repo',
+  parse({ '-w' }, in_file),
+  { kind = 'run', args = { '-w' }, cwd = sub, save = true }
+)
 check('range', parse({ '-r', 'main..HEAD' }, nowhere), {
-  kind = 'run', args = { '-r', 'main..HEAD' }, cwd = parent, save = true,
+  kind = 'run',
+  args = { '-r', 'main..HEAD' },
+  cwd = parent,
+  save = true,
 })
 check('worktrees', parse({ 'wt' }, in_file), { kind = 'wt', cwd = sub })
 check('worktrees extra', parse({ 'wt', 'x' }, in_file), 'wt takes no arguments')
 
 check('pr list', parse({ 'pr' }, in_file), { kind = 'pr', cwd = sub })
 for _, flags in ipairs({ { '--repo', 'o/r' }, { '-R', 'o/r' }, { '--repo=o/r' } }) do
-  check('pr list repo', parse({ 'pr', unpack(flags) }, nowhere), { kind = 'pr', repo = 'o/r', cwd = parent })
+  check(
+    'pr list repo',
+    parse({ 'pr', unpack(flags) }, nowhere),
+    { kind = 'pr', repo = 'o/r', cwd = parent }
+  )
 end
 local function pr_action(target)
   return { kind = 'run', args = { 'pr', target }, cwd = parent }
 end
 check('pr number', parse({ 'pr', '12' }, nowhere), pr_action('12'))
 check('pr slug', parse({ 'pr', 'o/r#12' }, nowhere), pr_action('o/r#12'))
-check('pr url', parse({ 'pr', 'https://github.com/o/r/pull/12' }, nowhere), pr_action('https://github.com/o/r/pull/12'))
+check(
+  'pr url',
+  parse({ 'pr', 'https://github.com/o/r/pull/12' }, nowhere),
+  pr_action('https://github.com/o/r/pull/12')
+)
 check('pr number then repo', parse({ 'pr', '12', '--repo', 'o/r' }, nowhere), pr_action('o/r#12'))
 check('pr repo then number', parse({ 'pr', '--repo', 'o/r', '12' }, nowhere), pr_action('o/r#12'))
 for _, args in ipairs({ { 'pr', '--repo' }, { 'pr', '--repo', 'r' }, { 'pr', '--repo', '--theme' } }) do
   check('pr bad repo', parse(args, nowhere), '--repo needs OWNER/REPO')
 end
-check('pr url and repo', parse({ 'pr', 'o/r#1', '--repo', 'o/r' }, nowhere),
-  'use --repo with a PR number, or alone to list PRs')
+check(
+  'pr url and repo',
+  parse({ 'pr', 'o/r#1', '--repo', 'o/r' }, nowhere),
+  'use --repo with a PR number, or alone to list PRs'
+)
 
 -- A pull request prints a line before tuicr starts, because tuicr draws nothing
 -- until its gh calls finish. The stand-in tuicr below only echoes its arguments.
@@ -112,18 +158,48 @@ local function terminal_text(args)
   return (text:gsub('%s+', ' '))
 end
 local pr_text = terminal_text({ 'pr', 'o/r#12' })
-check('loading line shown first', pr_text:match('^(tuicr pr o/r#12: loading from GitHub through gh)') ~= nil, true)
-check('pr runs after loading line', pr_text:match('every call returns%. ran: pr o/r#12') ~= nil, true)
-check('file opens with no loading line', vim.trim(terminal_text({ '--file', 'a.md' })), 'ran: --file a.md')
+check(
+  'loading line shown first',
+  pr_text:match('^(tuicr pr o/r#12: loading from GitHub through gh)') ~= nil,
+  true
+)
+check(
+  'pr runs after loading line',
+  pr_text:match('every call returns%. ran: pr o/r#12') ~= nil,
+  true
+)
+check(
+  'file opens with no loading line',
+  vim.trim(terminal_text({ '--file', 'a.md' })),
+  'ran: --file a.md'
+)
 vim.env.PATH, vim.env.SHELL = old_path, old_shell
 
 check('complete words', vim.list_slice(tuicr.complete('p', 'Tuicr p'), 1, 1), { 'pr' })
 check('complete repo', tuicr.complete('--', 'Tuicr pr --'), { '--repo' })
-check('complete path', tuicr.complete(sub .. '/my', 'Tuicr ' .. sub .. '/my'), { vim.fn.fnameescape(sub .. '/my docs/') })
+check(
+  'complete path',
+  tuicr.complete(sub .. '/my', 'Tuicr ' .. sub .. '/my'),
+  { vim.fn.fnameescape(sub .. '/my docs/') }
+)
 
 local prs, pr_lines = pick.parse_prs(vim.json.encode({
-  { number = 7, title = 'Fix\nit', author = { login = 'ana' }, headRefName = 'fix', isDraft = true, url = 'u7' },
-  { number = 12, title = 'Longer title', author = { login = 'bo' }, headRefName = 'long', isDraft = false, url = 'u12' },
+  {
+    number = 7,
+    title = 'Fix\nit',
+    author = { login = 'ana' },
+    headRefName = 'fix',
+    isDraft = true,
+    url = 'u7',
+  },
+  {
+    number = 12,
+    title = 'Longer title',
+    author = { login = 'bo' },
+    headRefName = 'long',
+    isDraft = false,
+    url = 'u12',
+  },
 }))
 check('pr urls', { prs[1].url, prs[2].url }, { 'u7', 'u12' })
 check('pr lines', pr_lines, {
@@ -141,12 +217,20 @@ git(clone, 'worktree', 'add', '-q', '-b', 'feat', feature)
 git(clone, 'worktree', 'add', '-q', '--detach', tmp .. '/gone')
 vim.fn.delete(tmp .. '/gone', 'rf')
 local worktrees = pick.parse_worktrees(git(clone, 'worktree', 'list', '--porcelain', '-z'))
-check('worktrees parsed', vim.tbl_map(function(item)
-  return { item.path, item.branch }
-end, worktrees), { { clone, 'main' }, { feature, 'feat' } })
+check(
+  'worktrees parsed',
+  vim.tbl_map(function(item)
+    return { item.path, item.branch }
+  end, worktrees),
+  { { clone, 'main' }, { feature, 'feat' } }
+)
 
 local base = git(clone, 'rev-parse', 'HEAD')
-check('worktree clean', { pick.worktree_args(feature) }, { nil, 'nothing to review in ' .. feature })
+check(
+  'worktree clean',
+  { pick.worktree_args(feature) },
+  { nil, 'nothing to review in ' .. feature }
+)
 write(feature .. '/new.md', 'new')
 check('worktree uncommitted', pick.worktree_args(feature), { '-w' })
 git(feature, 'add', '.')
@@ -160,7 +244,13 @@ local sorted, lines = pick.add_commits({
   { path = '/y', head = 'bb', branch = 'newer' },
   { path = '/z', head = '00', branch = 'empty' },
 }, 'aa\t100\t2026-01-01\tfirst\nbb\t200\t2026-01-02\tsecond\n')
-check('worktrees sorted', vim.tbl_map(function(item) return item.path end, sorted), { '/y', '/x', '/z' })
+check(
+  'worktrees sorted',
+  vim.tbl_map(function(item)
+    return item.path
+  end, sorted),
+  { '/y', '/x', '/z' }
+)
 check('worktree line', lines[1], 'newer  /y  2026-01-02  second')
 
 -- The tracked help tags match the help file.

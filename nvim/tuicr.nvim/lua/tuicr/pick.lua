@@ -5,18 +5,23 @@ local HEADER_LINES = 2
 
 --- Run a command in the background. Calls back with stdout, or nil and an error.
 local function run(cmd, cwd, callback)
-  local ok, err = pcall(vim.system, cmd, { cwd = cwd, text = true, timeout = 20000 }, function(result)
-    vim.schedule(function()
-      if result.code == 0 then
-        callback(result.stdout)
-      elseif result.code == 124 then
-        callback(nil, cmd[1] .. ' timed out')
-      else
-        local detail = vim.trim(result.stderr or '')
-        callback(nil, detail ~= '' and detail or ('%s exited %d'):format(cmd[1], result.code))
-      end
-    end)
-  end)
+  local ok, err = pcall(
+    vim.system,
+    cmd,
+    { cwd = cwd, text = true, timeout = 20000 },
+    function(result)
+      vim.schedule(function()
+        if result.code == 0 then
+          callback(result.stdout)
+        elseif result.code == 124 then
+          callback(nil, cmd[1] .. ' timed out')
+        else
+          local detail = vim.trim(result.stderr or '')
+          callback(nil, detail ~= '' and detail or ('%s exited %d'):format(cmd[1], result.code))
+        end
+      end)
+    end
+  )
   if not ok then
     callback(nil, tostring(err))
   end
@@ -98,9 +103,10 @@ function M.add_commits(items, log)
     end
     return a.path < b.path
   end)
-  return items, align(vim.tbl_map(function(item)
-    return { item.branch, vim.fn.fnamemodify(item.path, ':~'), item.commit }
-  end, items))
+  return items,
+    align(vim.tbl_map(function(item)
+      return { item.branch, vim.fn.fnamemodify(item.path, ':~'), item.commit }
+    end, items))
 end
 
 --- Open a list in a new tab. `load` calls back with items and one line per item,
@@ -161,8 +167,13 @@ end
 
 function M.prs(repo, cwd)
   local cmd = {
-    'gh', 'pr', 'list', '--limit', tostring(PR_LIMIT),
-    '--json', 'number,title,author,headRefName,isDraft,url',
+    'gh',
+    'pr',
+    'list',
+    '--limit',
+    tostring(PR_LIMIT),
+    '--json',
+    'number,title,author,headRefName,isDraft,url',
   }
   if repo then
     vim.list_extend(cmd, { '--repo', repo })
@@ -174,7 +185,11 @@ function M.prs(repo, cwd)
         return
       end
       local items, lines = M.parse_prs(output)
-      done(items, lines, #items == PR_LIMIT and ('Showing the newest %d PRs only.'):format(PR_LIMIT) or nil)
+      done(
+        items,
+        lines,
+        #items == PR_LIMIT and ('Showing the newest %d PRs only.'):format(PR_LIMIT) or nil
+      )
     end)
   end, function(pr, close)
     close()
@@ -221,7 +236,8 @@ function M.worktrees(cwd)
         return
       end
       local items = M.parse_worktrees(output)
-      local cmd = { 'git', 'log', '--no-walk', '--ignore-missing', '--format=%H%x09%ct%x09%cs%x09%s' }
+      local cmd =
+        { 'git', 'log', '--no-walk', '--ignore-missing', '--format=%H%x09%ct%x09%cs%x09%s' }
       for _, item in ipairs(items) do
         -- A branch with no commits has an all-zero HEAD, which git log rejects.
         if item.head:match('[^0]') then
