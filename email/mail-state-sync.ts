@@ -14,12 +14,19 @@
  *   bun run email/mail-state-sync.ts --source a@gmail.com \
  *     --target b@example.com [--run] [--include-junk]
  *     [--junk-action archive|trash] [--target-query 'in:inbox']
- *     [--no-cache] [--limit N] [--credentials PATH]
+ *     [--no-cache] [--limit N]
  */
 import { createHash, randomBytes } from "node:crypto"
 import { chmod, mkdir, readFile, rename, writeFile } from "node:fs/promises"
 import { homedir } from "node:os"
 import { dirname, join } from "node:path"
+
+import {
+  CLIENT_ENTRY,
+  gmailSecrets,
+  mailTokenEntry,
+  type SecretStore,
+} from "./secrets.ts"
 
 // ---------------------------------------------------------------------------
 // Constants
@@ -73,28 +80,22 @@ export interface Options {
   targetQuery: string
   useCache: boolean
   limit: number | null
-  credentials: string
   help: boolean
 }
 
 export const USAGE = `Usage: bun run ${SCRIPT} --source EMAIL --target EMAIL
   [--run] [--include-junk] [--junk-action archive|trash]
   [--target-query 'in:inbox'] [--no-cache] [--limit N]
-  [--credentials PATH]
 
 Archives target inbox messages whose Message-ID is archived in the source.
 Dry run unless --run is given.`
-
-export function defaultCredentialsPath(home: string = homedir()): string {
-  return join(home, ".config", "gmailctl-ud", "credentials.json")
-}
 
 function isEmail(s: string): boolean {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s)
 }
 
 /** Parse CLI args. Throws an Error with a user-facing message. */
-export function parseArgs(argv: string[], home: string = homedir()): Options {
+export function parseArgs(argv: string[]): Options {
   const opts: Options = {
     source: "",
     target: "",
@@ -104,7 +105,6 @@ export function parseArgs(argv: string[], home: string = homedir()): Options {
     targetQuery: DEFAULT_TARGET_QUERY,
     useCache: true,
     limit: null,
-    credentials: defaultCredentialsPath(home),
     help: false,
   }
   const takeValue = (i: number, flag: string): string => {
@@ -165,9 +165,6 @@ export function parseArgs(argv: string[], home: string = homedir()): Options {
         opts.limit = n
         break
       }
-      case "--credentials":
-        opts.credentials = value()
-        break
       default:
         throw new Error(`unknown argument: ${raw}`)
     }
@@ -217,9 +214,6 @@ export function formatRunCommand(opts: Options): string {
   }
   if (!opts.useCache) parts.push("--no-cache")
   if (opts.limit !== null) parts.push("--limit", String(opts.limit))
-  if (opts.credentials !== defaultCredentialsPath()) {
-    parts.push("--credentials", opts.credentials)
-  }
   parts.push("--run")
   return parts.map(shellQuote).join(" ")
 }
@@ -468,10 +462,6 @@ export function chunk<T>(items: T[], size: number): T[][] {
 // Paths and permissions
 // ---------------------------------------------------------------------------
 
-export function tokenPath(email: string, home: string = homedir()): string {
-  return join(home, ".config", "mail-state-sync", `${email}.json`)
-}
-
 export function cachePath(email: string, home: string = homedir()): string {
   return join(home, ".cache", "mail-state-sync", `${email}.json`)
 }
@@ -580,6 +570,35 @@ export interface StoredToken {
   accessToken: string
   /** Epoch ms when the access token expires. */
   expiresAt: number
+}
+
+export async function readToken(
+  email: string,
+  store: SecretStore,
+): Promise<StoredToken | null> {
+  const text = await store.get(mailTokenEntry(email))
+  return text === null ? null : (JSON.parse(text) as StoredToken)
+}
+
+export async function writeToken(
+  email: string,
+  token: StoredToken,
+  store: SecretStore,
+): Promise<void> {
+  await store.put(mailTokenEntry(email), JSON.stringify(token))
+}
+
+/** The saved OAuth client. Throws when none has been imported. */
+export async function readClient(
+  store: SecretStore,
+): Promise<ClientCredentials> {
+  const text = await store.get(CLIENT_ENTRY)
+  if (text === null) {
+    throw new Error(
+      "no Google credentials saved; run `just gmail-import-client FILE`",
+    )
+  }
+  return parseClientCredentials(JSON.parse(text))
 }
 
 export function parseClientCredentials(json: unknown): ClientCredentials {
@@ -747,8 +766,8 @@ export async function loopbackAuth(
 
 /** Test seams for GmailAccount; production uses the defaults. */
 export interface GmailAccountOptions {
-  /** Home directory for the token file. Defaults to `homedir()`. */
-  home?: string
+  /** Where the token is saved. Defaults to the encrypted Gmail store. */
+  store?: SecretStore
   /** HTTP client for Gmail and token requests. Defaults to `fetch`. */
   fetch?: typeof fetch
 }
@@ -756,7 +775,7 @@ export interface GmailAccountOptions {
 /** A Gmail client bound to one signed-in account. */
 export class GmailAccount {
   private readonly fetchImpl: typeof fetch
-  private readonly home: string | undefined
+  private readonly store: SecretStore
   /** The in-flight token refresh, shared by every concurrent caller. */
   private refreshing: Promise<string> | null = null
 
@@ -767,7 +786,7 @@ export class GmailAccount {
     options: GmailAccountOptions = {},
   ) {
     this.fetchImpl = options.fetch ?? fetch
-    this.home = options.home
+    this.store = options.store ?? gmailSecrets()
   }
 
   private async accessToken(): Promise<string> {
@@ -793,7 +812,7 @@ export class GmailAccount {
       this.fetchImpl,
     )
     this.token = applyTokenRefresh(this.token, body, Date.now())
-    await writePrivateJson(tokenPath(this.email, this.home), this.token)
+    await writeToken(this.email, this.token, this.store)
     return this.token.accessToken
   }
 
@@ -873,25 +892,24 @@ export async function connect(
   scope: string,
   role: string,
 ): Promise<GmailAccount> {
-  const path = tokenPath(email)
-  let token = await readJson<StoredToken>(path)
+  const store = gmailSecrets()
+  let token = await readToken(email, store)
   let fresh = false
   if (!token || !token.refreshToken || !scopeCovers(token.scope, scope)) {
     token = await loopbackAuth(creds, email, scope, role)
     fresh = true
   }
-  const account = new GmailAccount(email, token, creds)
+  const account = new GmailAccount(email, token, creds, { store })
   const actual = await account.profileEmail()
   if (actual !== email) {
     throw new Error(
       `${role} sign-in is ${actual}, expected ${email}; ` +
-        `refusing to continue` +
-        (fresh ? "" : ` (delete ${path})`),
+        "refusing to continue",
     )
   }
   if (fresh) {
-    await writePrivateJson(path, token)
-    console.log(`${c.green("Saved token")} ${path}`)
+    await writeToken(email, token, store)
+    console.log(`${c.green("Saved sign-in")} for ${email}`)
   }
   return account
 }
@@ -1034,11 +1052,7 @@ async function main(argv: string[]): Promise<number> {
     return 0
   }
 
-  const credsJson = await readJson<unknown>(opts.credentials)
-  if (credsJson === null) {
-    throw new Error(`missing OAuth client file ${opts.credentials}`)
-  }
-  const creds = parseClientCredentials(credsJson)
+  const creds = await readClient(gmailSecrets())
   const source = await connect(creds, opts.source, SCOPE_READONLY, "source")
   const target = await connect(creds, opts.target, SCOPE_MODIFY, "target")
 

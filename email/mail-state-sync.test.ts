@@ -10,7 +10,6 @@ import {
   buildAuthUrl,
   cachePath,
   chunk,
-  defaultCredentialsPath,
   formatRunCommand,
   GMAIL_API,
   GmailAccount,
@@ -29,11 +28,11 @@ import {
   scopeCovers,
   shellQuote,
   TOKEN_URL,
-  tokenPath,
   writePrivateJson,
   type StoredToken,
   type TargetMessage,
 } from "./mail-state-sync.ts"
+import { mailTokenEntry } from "./secrets.ts"
 
 const SRC = "realuniquedivine@gmail.com"
 const TGT = "ud@uniquedivine.com"
@@ -177,14 +176,13 @@ describe("parseArgs", () => {
   const base = ["--source", SRC, "--target", TGT]
 
   test("defaults to a dry run", () => {
-    const o = parseArgs(base, HOME)
+    const o = parseArgs(base)
     expect(o.run).toBe(false)
     expect(o.includeJunk).toBe(false)
     expect(o.junkAction).toBe("archive")
     expect(o.targetQuery).toBe("in:inbox")
     expect(o.useCache).toBe(true)
     expect(o.limit).toBeNull()
-    expect(o.credentials).toBe(defaultCredentialsPath(HOME))
   })
 
   test("parses every flag", () => {
@@ -199,10 +197,7 @@ describe("parseArgs", () => {
         "--no-cache",
         "--limit",
         "50",
-        "--credentials",
-        "/tmp/c.json",
       ],
-      HOME,
     )
     expect(o.run).toBe(true)
     expect(o.includeJunk).toBe(true)
@@ -210,35 +205,34 @@ describe("parseArgs", () => {
     expect(o.targetQuery).toBe("in:inbox newer_than:1y")
     expect(o.useCache).toBe(false)
     expect(o.limit).toBe(50)
-    expect(o.credentials).toBe("/tmp/c.json")
   })
 
   test("lowercases emails", () => {
-    const o = parseArgs(["--source", "A@Gmail.com", "--target", TGT], HOME)
+    const o = parseArgs(["--source", "A@Gmail.com", "--target", TGT])
     expect(o.source).toBe("a@gmail.com")
   })
 
   test("rejects bad input", () => {
-    expect(() => parseArgs([], HOME)).toThrow(/required/)
-    expect(() => parseArgs([...base, "--bogus"], HOME)).toThrow(/unknown/)
-    expect(() => parseArgs([...base, "--limit", "0"], HOME)).toThrow()
-    expect(() => parseArgs([...base, "--limit"], HOME)).toThrow(/value/)
+    expect(() => parseArgs([])).toThrow(/required/)
+    expect(() => parseArgs([...base, "--bogus"])).toThrow(/unknown/)
+    expect(() => parseArgs([...base, "--limit", "0"])).toThrow()
+    expect(() => parseArgs([...base, "--limit"])).toThrow(/value/)
     expect(() =>
-      parseArgs([...base, "--include-junk", "--junk-action", "spam"], HOME),
+      parseArgs([...base, "--include-junk", "--junk-action", "spam"]),
     ).toThrow(/junk-action/)
-    expect(() => parseArgs([...base, "--junk-action", "trash"], HOME)).toThrow(
+    expect(() => parseArgs([...base, "--junk-action", "trash"])).toThrow(
       /include-junk/,
     )
-    expect(() => parseArgs(["--source", SRC, "--target", SRC], HOME)).toThrow(
+    expect(() => parseArgs(["--source", SRC, "--target", SRC])).toThrow(
       /differ/,
     )
     expect(() =>
-      parseArgs(["--source", "nope", "--target", TGT], HOME),
+      parseArgs(["--source", "nope", "--target", TGT]),
     ).toThrow(/email/)
   })
 
   test("help skips validation", () => {
-    expect(parseArgs(["--help"], HOME).help).toBe(true)
+    expect(parseArgs(["--help"]).help).toBe(true)
   })
 })
 
@@ -277,10 +271,7 @@ describe("shellQuote", () => {
 })
 
 describe("paths and modes", () => {
-  test("token and cache paths are per email", () => {
-    expect(tokenPath(TGT, HOME)).toBe(
-      `${HOME}/.config/mail-state-sync/${TGT}.json`,
-    )
+  test("cache path is per email", () => {
     expect(cachePath(SRC, HOME)).toBe(
       `${HOME}/.cache/mail-state-sync/${SRC}.json`,
     )
@@ -321,7 +312,11 @@ describe("paths and modes", () => {
 
 describe("GmailAccount token refresh", () => {
   test("concurrent calls with an expired token refresh once", async () => {
-    const home = await mkdtemp(join(tmpdir(), "mss-"))
+    const saved = new Map<string, string>()
+    const store = {
+      get: async (name: string) => saved.get(name) ?? null,
+      put: async (name: string, value: string) => void saved.set(name, value),
+    }
     const refresh = gmailFixture.targetTokenRefresh
     const callers = 3
     let refreshCalls = 0
@@ -346,28 +341,22 @@ describe("GmailAccount token refresh", () => {
       accessToken: "expired-access-token",
       expiresAt: 0,
     }
-    try {
-      const acct = new GmailAccount(
-        TGT,
-        token,
-        { clientId: "fixture-client", clientSecret: "fixture-secret" },
-        { home, fetch: fakeFetch },
-      )
-      const emails = await Promise.all(
-        Array.from({ length: callers }, () => acct.profileEmail()),
-      )
-      const expected = gmailFixture.targetProfile.emailAddress.toLowerCase()
-      expect(emails).toEqual(Array(callers).fill(expected))
-      expect(refreshCalls).toBe(1)
-      const path = tokenPath(TGT, home)
-      expect((await stat(path)).mode & 0o777).toBe(0o600)
-      const saved = (await Bun.file(path).json()) as StoredToken
-      expect(saved.accessToken).toBe(refresh.access_token)
-      expect(saved.refreshToken).toBe("fixture-refresh-token")
-      expect(saved.expiresAt).toBeGreaterThan(Date.now())
-    } finally {
-      await rm(home, { recursive: true, force: true })
-    }
+    const acct = new GmailAccount(
+      TGT,
+      token,
+      { clientId: "fixture-client", clientSecret: "fixture-secret" },
+      { store, fetch: fakeFetch },
+    )
+    const emails = await Promise.all(
+      Array.from({ length: callers }, () => acct.profileEmail()),
+    )
+    const expected = gmailFixture.targetProfile.emailAddress.toLowerCase()
+    expect(emails).toEqual(Array(callers).fill(expected))
+    expect(refreshCalls).toBe(1)
+    const stored = JSON.parse(saved.get(mailTokenEntry(TGT))!) as StoredToken
+    expect(stored.accessToken).toBe(refresh.access_token)
+    expect(stored.refreshToken).toBe("fixture-refresh-token")
+    expect(stored.expiresAt).toBeGreaterThan(Date.now())
   })
 })
 
