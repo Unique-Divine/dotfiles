@@ -79,7 +79,5 @@ end
 
 local ok, err = xpcall(run, debug.traceback)
 check('test ran to the end', ok, err)
-if failures == 0 then
-  io.stdout:write('Neovim config tests passed\n')
-end
+if failures == 0 then io.stdout:write('Neovim config tests passed\n') end
 vim.cmd(failures == 0 and 'qall!' or 'cquit 1')

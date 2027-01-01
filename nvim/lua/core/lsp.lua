@@ -25,9 +25,7 @@ local on_attach = function(client, bufnr)
   ---@param func function|string Function or command after the keymap.
   ---@param desc string Description of what the command does.
   local nmap = function(keys, func, desc)
-    if desc then
-      desc = 'LSP: ' .. desc
-    end
+    if desc then desc = 'LSP: ' .. desc end
     ---@type table|nil
     local opts = { buffer = bufnr, desc = desc }
     vim.keymap.set('n', keys, func, opts)
@@ -123,9 +121,7 @@ local function plugin_config()
     group = vim.api.nvim_create_augroup('lsp-on-attach', { clear = true }),
     callback = function(args)
       local client = vim.lsp.get_client_by_id(args.data.client_id)
-      if client then
-        on_attach(client, args.buf)
-      end
+      if client then on_attach(client, args.buf) end
     end,
   })
 

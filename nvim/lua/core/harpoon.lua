@@ -8,9 +8,7 @@
 ---@param func function|string Function to be called after the keymap is used, or a command
 ---@param desc string Description of what the command does.
 local vim_map_n = function(keys, func, desc)
-  if desc then
-    desc = 'LSP: ' .. desc
-  end
+  if desc then desc = 'LSP: ' .. desc end
 
   ---@type table|nil
   local opts = { desc = desc } -- Other fields: buffer

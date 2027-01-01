@@ -130,7 +130,5 @@ if not ok then
   io.stderr:write('FAIL test stopped early: ' .. err .. '\n')
 end
 vim.fn.delete(root, 'rf')
-if failures == 0 then
-  io.stdout:write('Neovim format tests passed\n')
-end
+if failures == 0 then io.stdout:write('Neovim format tests passed\n') end
 vim.cmd(failures == 0 and 'qall!' or 'cquit 1')

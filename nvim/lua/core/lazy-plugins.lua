@@ -95,9 +95,7 @@ local plugins = {
       vim.api.nvim_create_autocmd(winbar_events, {
         desc = 'Update winbar outside Oil buffers',
         callback = function()
-          if vim.bo.filetype ~= 'oil' then
-            require('winbar.winbar').show_winbar()
-          end
+          if vim.bo.filetype ~= 'oil' then require('winbar.winbar').show_winbar() end
         end,
       })
     end,
@@ -207,14 +205,10 @@ local plugins = {
       vim.api.nvim_create_autocmd('BufEnter', {
         desc = 'Open directory buffers with Oil after the window exists',
         callback = function()
-          if vim.bo.filetype == 'oil' then
-            return
-          end
+          if vim.bo.filetype == 'oil' then return end
 
           local path = vim.api.nvim_buf_get_name(0)
-          if path == '' or vim.fn.isdirectory(path) ~= 1 then
-            return
-          end
+          if path == '' or vim.fn.isdirectory(path) ~= 1 then return end
 
           vim.schedule(function()
             oil.open(path)
