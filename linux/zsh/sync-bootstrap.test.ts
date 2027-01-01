@@ -38,6 +38,7 @@ test("sync uses checkout paths from a shell without zshenv", async () => {
     for (const file of [
       "bin/pbcopy",
       "bin/pbpaste",
+      "bin/paste-dictation",
       "justfile",
       "linux/ghostty/config.ghostty",
       "linux/omarchy/hypr/autostart.lua",
