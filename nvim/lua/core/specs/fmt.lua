@@ -16,7 +16,6 @@ local languages = {
   'typescriptreact',
   'javascript',
   'javascriptreact',
-  'toml',
   'yaml',
   'vue',
   'graphql',
