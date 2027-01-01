@@ -145,6 +145,11 @@ local function setup_autoformat()
         return
       end
 
+      -- StyLua formats Lua on save. See core/specs/fmt.lua.
+      if client.name == 'lua_ls' then
+        return
+      end
+
       vim.api.nvim_create_autocmd('BufWritePre', {
         group = get_augroup(client),
         buffer = bufnr,
