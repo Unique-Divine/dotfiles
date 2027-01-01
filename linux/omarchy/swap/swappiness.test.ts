@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { bootValue, profile, render } from "./swappiness"
+import { bootValue, profile, render, validateReplacement } from "./swappiness"
 
 test("select the Linux machine independently of the checkout branch", () => {
   expect(profile("ud-microsoft-surfacelaptop")?.name).toBe("userbox")
@@ -27,4 +27,13 @@ test("recognize a later sysctl override and ignore commented settings", () => {
   expect(bootValue("# vm.swappiness = 1")).toBeUndefined()
   expect(bootValue("vm.swappiness=1\n" + userbox)).toBe("60")
   expect(bootValue(userbox + "-vm/swappiness = 0\n# vm.swappiness = 60")).toBe("0")
+})
+
+test("only replace the matching managed file and keep modified legacy files", () => {
+  const file = render("userbox", 60)
+  validateReplacement(file)
+  validateReplacement(file, render("userbox", 40))
+  expect(() => validateReplacement(file, "vm.swappiness=1")).toThrow("unmanaged")
+  expect(() => validateReplacement(file, render("homebox", 60))).toThrow("unmanaged")
+  expect(() => validateReplacement(file, undefined, "vm.swappiness=60")).toThrow("modified")
 })

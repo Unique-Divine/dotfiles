@@ -185,19 +185,22 @@ Edit the repo copy of `BarWidget.qml` to change the label.
 
 ### Omarchy SSD Swap
 
-Use the [swap installer](omarchy/swap/install.py) on machines with an
+Use the [swap installer](omarchy/swap/install.ts) on machines with an
 encrypted Btrfs root and a separate ext4 filesystem mounted at `/w` through
 `/etc/fstab`. Each filesystem needs 24 GiB free before installation.
 The installer reserves 16 GiB on each and leaves at least 8 GiB for other
 files, before metadata overhead. This margin is a local choice.
-Routine `just sync` skips disk allocation.
+Routine `just sync` skips disk allocation. Both TypeScript scripts use Bun
+built-ins and Linux utilities. Neither needs a package install.
 
 Run these commands from the dotfiles checkout. The first command checks
 the mounts and systemd units. Review the free space before running the second.
+On a fresh machine, `--run` repeats the checks under sudo before allocating
+space. When both units exist, either command verifies them without changes.
 
 ```sh
-python -I linux/omarchy/swap/install.py
-sudo /usr/bin/python -I linux/omarchy/swap/install.py --apply
+bun linux/omarchy/swap/install.ts
+bun linux/omarchy/swap/install.ts --run
 ```
 
 Linux uses higher priorities first when assigning swap space.
@@ -256,11 +259,12 @@ The first previews the file, the second installs it, and the third checks it.
 
 ```sh
 bun linux/omarchy/swap/swappiness.ts
-bun linux/omarchy/swap/swappiness.ts | sudo /usr/bin/python3 -I linux/omarchy/swap/swappiness.py
+bun linux/omarchy/swap/swappiness.ts --run
 just health
 ```
 
-Only the installer runs as root. It writes the generated comments and value
+Bun generates the file as your user. The script uses sudo for system
+commands only when a change is needed. It writes the comments and value
 to `/etc/sysctl.d/zz-userbox-swappiness.conf` on Userbox and applies that
 one key immediately. It removes the original `99-userbox-swappiness.conf`
 only if the contents still match the shipped version. Omarchy keeps its

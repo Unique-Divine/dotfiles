@@ -1,5 +1,6 @@
-import { bash } from "@uniquedivine/bash"
-import { existsSync, readFileSync } from "node:fs"
+import { execFileSync } from "node:child_process"
+import { createHash, randomUUID } from "node:crypto"
+import { lstatSync, readFileSync } from "node:fs"
 import { hostname } from "node:os"
 
 const guide = `# Linux weighs swapping idle application pages against dropping cached files.
@@ -37,29 +38,77 @@ export function bootValue(config: string): string | undefined {
   return [...config.matchAll(/^\s*-?vm[./]swappiness\s*=\s*(\S+)/gm)].at(-1)?.[1]
 }
 
-async function main() {
-  const check = Bun.argv[2] === "--check"
-  if (Bun.argv.length > 2 && (!check || Bun.argv.length > 3)) {
-    throw new Error("Usage: bun linux/omarchy/swap/swappiness.ts [--check]")
+function readOverride(path: string) {
+  const info = lstatSync(path, { throwIfNoEntry: false })
+  if (!info) return
+  if (!info.isFile()) throw new Error(`Expected a regular file: ${path}`)
+  return readFileSync(path, "utf8")
+}
+
+const oldUserboxHash = "c0c4f416c8de8f96e0bb0ed5965876c7e7915a9d52760fc6c48b48fdc7b41f2a"
+
+export function validateReplacement(expected: string, current?: string, legacy?: string) {
+  if (current !== undefined && current.split("\n")[0] !== expected.split("\n")[0]) {
+    throw new Error("Refusing to replace an unmanaged swappiness override")
+  }
+  if (legacy !== undefined && (!expected.startsWith("# Generated for userbox ") ||
+      createHash("sha256").update(legacy).digest("hex") !== oldUserboxHash)) {
+    throw new Error("Inspect modified 99- override before migrating")
+  }
+}
+
+function liveValue() {
+  return readFileSync("/proc/sys/vm/swappiness", "utf8").trim()
+}
+
+function install(path: string, expected: string, value: number) {
+  const oldPath = path.replace("/zz-", "/99-")
+  const legacy = readOverride(oldPath)
+  const current = readOverride(path)
+  validateReplacement(expected, current, legacy)
+
+  // Only system utilities run as root. Stage beside the destination for
+  // an atomic rename, without a user-writable intermediate file.
+  if (current !== expected) {
+    const tmp = path + "." + randomUUID()
+    execFileSync("/usr/bin/sudo", ["/usr/bin/install", "-m", "0644", "/dev/stdin", tmp],
+      { input: expected, stdio: ["pipe", "inherit", "inherit"] })
+    execFileSync("/usr/bin/sudo", ["/usr/bin/mv", "-T", tmp, path], { stdio: "inherit" })
+  }
+  if (liveValue() !== String(value)) {
+    execFileSync("/usr/bin/sudo", ["/usr/bin/sysctl", "-w", `vm.swappiness=${value}`],
+      { stdio: "inherit" })
+    if (liveValue() !== String(value)) throw new Error("Swappiness readback failed")
+  }
+  if (legacy !== undefined) {
+    execFileSync("/usr/bin/sudo", ["/usr/bin/unlink", oldPath], { stdio: "inherit" })
+  }
+}
+
+function main() {
+  const [option, ...extra] = Bun.argv.slice(2)
+  if (extra.length || (option !== undefined && option !== "--check" && option !== "--run")) {
+    throw new Error("Usage: bun swappiness.ts [--run | --check]")
   }
   const machine = profile(hostname())
   if (machine?.value == null) {
-    if (check) return
+    if (option === "--check") return
     throw new Error(`No swappiness configured for ${hostname()}`)
   }
   const { name, value } = machine
   const expected = render(name, value)
-  if (!check) return process.stdout.write(expected)
+  if (!option) return process.stdout.write(expected)
 
   const path = `/etc/sysctl.d/zz-${name}-swappiness.conf`
+  if (option === "--run") install(path, expected, value)
   const errors: string[] = []
-  if (!existsSync(path) || readFileSync(path, "utf8") !== expected) {
+  if (readOverride(path) !== expected) {
     errors.push(`${path} missing or differs from dotfiles`)
   }
-  const config = await bash("systemd-analyze cat-config sysctl.d")
-  if (config.exitCode) throw new Error(config.stderr || "Cannot read sysctl.d")
-  const boot = bootValue(config.stdout)
-  const live = readFileSync("/proc/sys/vm/swappiness", "utf8").trim()
+  const config = execFileSync("/usr/bin/systemd-analyze", ["cat-config", "sysctl.d"],
+    { encoding: "utf8" })
+  const boot = bootValue(config)
+  const live = liveValue()
   if (boot !== String(value)) errors.push(`sysctl.d resolves to ${boot ?? "unset"}`)
   if (live !== String(value)) errors.push(`kernel reports ${live}`)
   if (errors.length) {
@@ -69,8 +118,10 @@ async function main() {
 }
 
 if (import.meta.main) {
-  main().catch(error => {
-    console.error("Swappiness:", error.message)
+  try {
+    main()
+  } catch (error) {
+    console.error("Swappiness:", error instanceof Error ? error.message : error)
     process.exitCode = 1
-  })
+  }
 }
