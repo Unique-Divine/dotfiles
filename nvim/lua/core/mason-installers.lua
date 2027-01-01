@@ -52,9 +52,7 @@ function M.read_sources(root)
     if kind == 'directory' and vim.fn.filereadable(receipt) == 1 then
       local ok, data = pcall(vim.json.decode, table.concat(vim.fn.readfile(receipt), '\n'))
       local source = ok and type(data) == 'table' and (data.source or data.primary_source)
-      if source and type(source.id) == 'string' then
-        sources[name] = source.id
-      end
+      if source and type(source.id) == 'string' then sources[name] = source.id end
     end
   end
   return sources

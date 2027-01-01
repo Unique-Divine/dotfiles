@@ -349,8 +349,6 @@ vim.o.loadplugins = true
 require('lazy').setup(lazyPlugins, lazyConfig)
 require('core.color_theme').setup()
 
--- require('core/fmt-conform')
-
 -- require('core/harpoon') -- disable
 
 -- Vim settings. This should be last so that plugins don't take control of the

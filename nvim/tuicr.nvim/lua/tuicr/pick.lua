@@ -22,9 +22,7 @@ local function run(cmd, cwd, callback)
       end)
     end
   )
-  if not ok then
-    callback(nil, tostring(err))
-  end
+  if not ok then callback(nil, tostring(err)) end
 end
 
 local function one_line(text)
@@ -89,18 +87,14 @@ function M.add_commits(items, log)
   local commits = {}
   for _, line in ipairs(vim.split(log, '\n', { trimempty = true })) do
     local sha, time, date, subject = line:match('^(%x+)\t(%d+)\t(%S+)\t(.*)$')
-    if sha then
-      commits[sha] = { time = tonumber(time), text = date .. '  ' .. subject }
-    end
+    if sha then commits[sha] = { time = tonumber(time), text = date .. '  ' .. subject } end
   end
   for _, item in ipairs(items) do
     local commit = commits[item.head] or { time = 0, text = 'no commits' }
     item.time, item.commit = commit.time, commit.text
   end
   table.sort(items, function(a, b)
-    if a.time ~= b.time then
-      return a.time > b.time
-    end
+    if a.time ~= b.time then return a.time > b.time end
     return a.path < b.path
   end)
   return items,
@@ -125,9 +119,7 @@ local function show(title, load, on_pick)
 
   local items = {}
   local function render(message, lines)
-    if not vim.api.nvim_buf_is_valid(buf) then
-      return
-    end
+    if not vim.api.nvim_buf_is_valid(buf) then return end
     local header = title .. '    Enter: review  r: refresh  q: close  g?: help'
     vim.bo[buf].modifiable = true
     vim.api.nvim_buf_set_lines(buf, 0, -1, false, { header, message, unpack(lines or {}) })
@@ -158,9 +150,7 @@ local function show(title, load, on_pick)
   vim.keymap.set('n', 'g?', '<Cmd>help tuicr-lists<CR>', { buffer = buf })
   vim.keymap.set('n', '<CR>', function()
     local item = items[vim.api.nvim_win_get_cursor(0)[1] - HEADER_LINES]
-    if item then
-      on_pick(item, close)
-    end
+    if item then on_pick(item, close) end
   end, { buffer = buf })
   refresh()
 end
@@ -175,9 +165,7 @@ function M.prs(repo, cwd)
     '--json',
     'number,title,author,headRefName,isDraft,url',
   }
-  if repo then
-    vim.list_extend(cmd, { '--repo', repo })
-  end
+  if repo then vim.list_extend(cmd, { '--repo', repo }) end
   show('Open PRs: ' .. (repo or vim.fs.basename(cwd)), function(done)
     run(cmd, cwd, function(output, err)
       if not output then
@@ -204,27 +192,17 @@ function M.worktree_args(path)
     return result.code == 0 and vim.trim(result.stdout) or nil
   end
   local status = git('status', '--porcelain')
-  if not status then
-    return nil, 'git status failed in ' .. path
-  end
+  if not status then return nil, 'git status failed in ' .. path end
   local base
   for _, branch in ipairs({ 'origin/HEAD', 'origin/main', 'main' }) do
     base = base or git('merge-base', branch, 'HEAD')
   end
-  if not base then
-    return nil, 'could not find the default branch for ' .. path
-  end
+  if not base then return nil, 'could not find the default branch for ' .. path end
 
   local args = {}
-  if git('rev-parse', 'HEAD') ~= base then
-    args = { '-r', base .. '..HEAD' }
-  end
-  if status ~= '' then
-    args[#args + 1] = '-w'
-  end
-  if #args == 0 then
-    return nil, 'nothing to review in ' .. path
-  end
+  if git('rev-parse', 'HEAD') ~= base then args = { '-r', base .. '..HEAD' } end
+  if status ~= '' then args[#args + 1] = '-w' end
+  if #args == 0 then return nil, 'nothing to review in ' .. path end
   return args
 end
 
@@ -240,9 +218,7 @@ function M.worktrees(cwd)
         { 'git', 'log', '--no-walk', '--ignore-missing', '--format=%H%x09%ct%x09%cs%x09%s' }
       for _, item in ipairs(items) do
         -- A branch with no commits has an all-zero HEAD, which git log rejects.
-        if item.head:match('[^0]') then
-          cmd[#cmd + 1] = item.head
-        end
+        if item.head:match('[^0]') then cmd[#cmd + 1] = item.head end
       end
       run(cmd, cwd, function(log, log_err)
         if not log then

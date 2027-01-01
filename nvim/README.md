@@ -25,7 +25,9 @@ lazy.nvim and provides a modern, modular setup for software development.
   - [Editing Structured Secrets With pass](#editing-structured-secrets-with-pass)
   - [Markdown language server](#markdown-language-server)
   - [Images in Markdown](#images-in-markdown)
+  - [Format on Save](#format-on-save)
   - [Lua Types and Formatting](#lua-types-and-formatting)
+  - [Testing the Config](#testing-the-config)
   - [Mason packages](#mason-packages)
 - [Learning Resources](#learning-resources)
 - [Notes](#notes)
@@ -44,7 +46,6 @@ nvim/
 ├── lua/
 │   └── core/            # Core configuration modules
 │       ├── debug-dap.lua        # DAP plugin spec and setup
-│       ├── fmt-conform.lua      # Alternative formatter config
 │       ├── harpoon.lua          # File navigation
 │       ├── lazy-plugins.lua     # Additional lazy plugins
 │       ├── lsp.lua              # LSP plugin spec and setup
@@ -241,6 +242,27 @@ twelve, kept all of theirs.
   1280x720 slide takes 3.5 MiB instead of 14 MiB.
 - **Proposed fix, not tested.** Raise the herdr limit to about 256 MiB. Each
   pane could then use more memory.
+
+### Format on Save
+
+File [`fmt.lua`](lua/core/specs/fmt.lua) sets up every formatter, through
+[conform.nvim](https://github.com/stevearc/conform.nvim). Each file gets one:
+
+- **JavaScript, TypeScript, Vue, GraphQL and YAML:** Prettier
+- **Lua:** StyLua
+- **Everything else:** its language server, such as gopls or rust-analyzer
+
+Prettier and StyLua use the settings of the project a file is in:
+
+1. If the project has settings, they apply.
+2. If the file is in a Git repo without settings, it is left alone.
+3. If the file is outside any repo, the personal defaults in `fmt.lua` apply.
+
+Commands:
+
+- `:FormatToggle` turns format on save off or on, for every language.
+- `:Format` formats the current file once.
+- `:ConformInfo` shows which formatter applies to this file, and recent errors.
 
 ### Lua Types and Formatting
 
