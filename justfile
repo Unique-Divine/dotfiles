@@ -307,7 +307,6 @@ sync:
   runlog_step claude-config bun run claude/config.ts --run
   runlog_step herdr-integrations just herdr-integrations
   runlog_step skills-sync bun run skillsSync.ts --run
-  runlog_step email-sync just email-sync
   # Refresh inactive repositories in the same cache used by Mori's MCP server.
   # Mori replays each client's saved targets during reindexing. Run an explicit
   # link command with those targets when index_status reports a stale client.
@@ -409,19 +408,13 @@ herdr-jiyuu-register:
 mori-recovery-smoke:
   python3 -I mise/mori-recovery-smoke.py
 
-# Render private gmailctl configs from Boku TypeScript into ~/.config.
-email-sync:
-  #!/usr/bin/env bash
-  # Configs missing from the private Boku checkout are skipped, not errors.
-  set -Eeuo pipefail
-  email_private="${BOKU:-$HOME/boku}/priv-skills/ud/email"
-  email_build() {
-    local src="$email_private/$1"
-    [[ -f "$src" ]] || return 0
-    bun run email/gmailctl.ts "$src" "$HOME/.config/$2/config.jsonnet"
-  }
-  email_build gmailctl-nibi.ts gmailctl
-  email_build gmailctl-ud.ts gmailctl-ud
+# Run gmailctl for a mailbox, e.g. just gmailctl work diff.
+gmailctl MAILBOX *ARGS:
+  @bun run email/gmailctl-run.ts {{MAILBOX}} {{ARGS}}
+
+# Save a Google credentials.json encrypted in ~/.boku/gmail/secrets.
+gmail-import-client FILE:
+  @bun run email/secrets.ts import-client {{quote(FILE)}}
 
 # Run the persistent Gmail JSONL archive transport.
 gmail-bridge:
