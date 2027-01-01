@@ -8,8 +8,6 @@ local omarchy_bin = (os.getenv("OMARCHY_PATH") or "/usr/share/omarchy") .. "/bin
 
 local kept = { overrides, omarchy_bin }
 for entry in (os.getenv("PATH") or "/usr/local/bin:/usr/bin"):gmatch("[^:]+") do
-  if entry ~= overrides and entry ~= omarchy_bin then
-    table.insert(kept, entry)
-  end
+  if entry ~= overrides and entry ~= omarchy_bin then table.insert(kept, entry) end
 end
 hl.env("PATH", table.concat(kept, ":"))

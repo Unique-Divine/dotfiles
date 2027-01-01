@@ -33,9 +33,7 @@ local function parse_pr(args, cwd)
       value = args[i] or ''
     end
     if value then
-      if not value:match('^[^%s/-][^%s/]*/[^%s]+$') then
-        return nil, '--repo needs OWNER/REPO'
-      end
+      if not value:match('^[^%s/-][^%s/]*/[^%s]+$') then return nil, '--repo needs OWNER/REPO' end
       repo = value
     else
       rest[#rest + 1] = args[i]
@@ -43,9 +41,7 @@ local function parse_pr(args, cwd)
     i = i + 1
   end
 
-  if #rest == 0 then
-    return { kind = 'pr', repo = repo, cwd = cwd }
-  end
+  if #rest == 0 then return { kind = 'pr', repo = repo, cwd = cwd } end
   if repo then
     if not rest[1]:match('^%d+$') then
       return nil, 'use --repo with a PR number, or alone to list PRs'
@@ -61,13 +57,9 @@ end
 function M.parse(args, ctx)
   local here = M.root(ctx.folder or ctx.file or ctx.cwd)
   local first = args[1]
-  if first == 'pr' then
-    return parse_pr(vim.list_slice(args, 2), here)
-  end
+  if first == 'pr' then return parse_pr(vim.list_slice(args, 2), here) end
   if first == 'wt' then
-    if #args > 1 then
-      return nil, 'wt takes no arguments'
-    end
+    if #args > 1 then return nil, 'wt takes no arguments' end
     return { kind = 'wt', cwd = here }
   end
   if first and first:sub(1, 1) == '-' then
@@ -77,14 +69,10 @@ function M.parse(args, ctx)
   local path
   if not first or first == '%' then
     path = ctx.folder or ctx.file
-    if not path then
-      return nil, 'nothing to review here; open a file or an Oil folder'
-    end
+    if not path then return nil, 'nothing to review here; open a file or an Oil folder' end
   else
     path = vim.fs.normalize(first)
-    if not vim.startswith(path, '/') then
-      path = vim.fs.joinpath(ctx.cwd, path)
-    end
+    if not vim.startswith(path, '/') then path = vim.fs.joinpath(ctx.cwd, path) end
     if not vim.uv.fs_stat(path) then
       return nil, ('no such file, folder or command: %s'):format(first)
     end
@@ -104,26 +92,20 @@ function M.context()
     ctx.folder = require('oil').get_current_dir()
   elseif vim.bo.buftype == '' then
     local name = vim.api.nvim_buf_get_name(0)
-    if name ~= '' and not name:match('^%a[%w+.-]*://') then
-      ctx.file = name
-    end
+    if name ~= '' and not name:match('^%a[%w+.-]*://') then ctx.file = name end
   end
   return ctx
 end
 
 --- Return to `tab` after closing one of ours.
 function M.focus_tab(tab)
-  if vim.api.nvim_tabpage_is_valid(tab) then
-    vim.api.nvim_set_current_tabpage(tab)
-  end
+  if vim.api.nvim_tabpage_is_valid(tab) then vim.api.nvim_set_current_tabpage(tab) end
 end
 
 --- Line to print before tuicr starts, or '' when it draws at once. `tuicr pr`
 --- shows nothing until its gh calls finish.
 function M.loading_line(args)
-  if args[1] ~= 'pr' then
-    return ''
-  end
+  if args[1] ~= 'pr' then return '' end
   return ('tuicr %s: loading from GitHub through gh. The screen stays empty until every call returns.'):format(
     table.concat(args, ' ')
   )
@@ -146,12 +128,8 @@ function M.open(args, cwd)
     on_exit = function()
       vim.schedule(function()
         local focused = vim.api.nvim_get_current_buf() == buf
-        if vim.api.nvim_buf_is_valid(buf) then
-          vim.api.nvim_buf_delete(buf, { force = true })
-        end
-        if focused then
-          M.focus_tab(origin)
-        end
+        if vim.api.nvim_buf_is_valid(buf) then vim.api.nvim_buf_delete(buf, { force = true }) end
+        if focused then M.focus_tab(origin) end
         vim.cmd('checktime')
       end)
     end,
