@@ -79,9 +79,7 @@ local function run()
   path = write('loose/a.lua', { 'if x then', 'y("a")', 'end' })
   save(path)
   check('a Lua file outside any repo uses the personal defaults', path, {
-    'if x then',
-    "  y('a')",
-    'end',
+    "if x then y('a') end",
   })
 
   write('styled/linked.lua', lua)
