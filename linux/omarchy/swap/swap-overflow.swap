@@ -1,0 +1,10 @@
+[Unit]
+Description=SSD swap on the encrypted Btrfs root
+ConditionPathExists=/swap/overflow
+
+[Swap]
+What=/swap/overflow
+Priority=50
+
+[Install]
+WantedBy=swap.target

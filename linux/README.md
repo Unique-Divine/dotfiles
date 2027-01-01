@@ -183,6 +183,106 @@ directory so Omarchy loads regular files inside it. If the shell is offline
 during sync, run `just sync` again from the desktop to select the clock.
 Edit the repo copy of `BarWidget.qml` to change the label.
 
+### Omarchy SSD Swap
+
+Use the [swap installer](omarchy/swap/install.ts) on machines with an
+encrypted Btrfs root and a separate ext4 filesystem mounted at `/w` through
+`/etc/fstab`. Each filesystem needs 24 GiB free before installation.
+The installer reserves 16 GiB on each and leaves at least 8 GiB for other
+files, before metadata overhead. This margin is a local choice.
+Routine `just sync` skips disk allocation. Both TypeScript scripts use Bun
+built-ins and Linux utilities. Neither needs a package install.
+
+Run these commands from the dotfiles checkout. The first command checks
+the mounts and systemd units. Review the free space before running the second.
+On a fresh machine, `--run` repeats the checks under sudo before allocating
+space. When both units exist, either command verifies them without changes.
+
+```sh
+bun linux/omarchy/swap/install.ts
+bun linux/omarchy/swap/install.ts --run
+```
+
+Linux uses higher priorities first when assigning swap space.
+
+| Area | Capacity on Userbox | Priority | Protection |
+| --- | ---: | ---: | --- |
+| Existing zram device | 8 GiB | 100 | Compressed pages in RAM |
+| File `/swap/overflow` | 16 GiB | 50 | Root volume encryption |
+| File `/w/.swap/overflow` | 16 GiB | 10 | Dedicated encrypted mapping with a fresh key per activation |
+
+The [root swap unit](omarchy/swap/swap-overflow.swap) uses a separate
+Btrfs subvolume so root snapshots exclude the active swapfile.
+The [work swap service](omarchy/swap/work-swap.service) waits for the
+`w.mount` unit. It opens the backing file as `/dev/mapper/ud_work_swap`
+and formats that mapping for swap. The installer marks the root-owned
+directory `/w/.swap` immutable because the desktop user owns its parent.
+Exclude both swap paths from file backups. Neither area provides hibernation.
+
+After a reboot, rerun the first command to verify the installed units,
+encryption, sizes, and priorities. The command `swapon --show` may display
+the encrypted device as `/dev/dm-N`. Use `lsblk` to match it to the mapping.
+If installation stops partway through, inspect the existing paths and
+unit logs before retrying. The installer refuses to overwrite them.
+
+To disable both areas, first close heavy workloads. Check `free -h` and
+`swapon --show` for enough available RAM to take the swapped pages back.
+
+```sh
+sudo systemctl disable --now work-swap.service swap-overflow.swap
+swapon --show
+```
+
+This leaves the files allocated. To resume using them, run
+`sudo systemctl enable --now swap-overflow.swap work-swap.service`.
+To reclaim the space instead, verify both areas are inactive and the
+mapping is closed. Remove only the two backing files and installed units.
+Clear the directory flag with `sudo chattr -i /w/.swap` before removing the
+work file. Remove the empty work directory and the empty `/swap` subvolume,
+then run `sudo systemctl daemon-reload`.
+
+### Swappiness for Agent Workloads
+
+Userbox uses 60 as a trial. When Linux needs RAM, swapping rarely touched
+pages from idle chats can leave more room for files that active builds
+read repeatedly. The setting applies to the whole machine. It does not
+select agents by name or set a percentage at which swapping begins.
+
+Edit the `machines` table in the [TypeScript generator](omarchy/swap/swappiness.ts).
+The generator matches the Linux hostname. Userbox uses 60. Homebox has
+`value: null`, so it keeps its own system setting. Replace `null` with an
+integer from 0 through 200 to manage Homebox. An unknown hostname or a null
+value produces no configuration. Neither case removes a prior override.
+
+Run these commands on the target machine from the dotfiles checkout.
+The first previews the file, the second installs it, and the third checks it.
+
+```sh
+bun linux/omarchy/swap/swappiness.ts
+bun linux/omarchy/swap/swappiness.ts --run
+just health
+```
+
+Bun generates the file as your user. The script uses sudo for system
+commands only when a change is needed. It writes the comments and value
+to `/etc/sysctl.d/zz-userbox-swappiness.conf` on Userbox and applies that
+one key immediately. It removes the original `99-userbox-swappiness.conf`
+only if the contents still match the shipped version. Omarchy keeps its
+own settings file.
+
+On native Linux, `just health` checks the installed file against the
+generator, the last explicit setting in `sysctl.d` order, and the running
+kernel value. Run `bun linux/omarchy/swap/swappiness.ts --check` for just
+this check. Both checks skip unmanaged machines. To test a value until
+reboot, run `sudo sysctl -w vm.swappiness=40`. Health reports the difference
+until the configured value is restored.
+
+Compare similar builds and chat resumes. Run `vmstat 1` and skip the first
+row, which averages activity since boot. Repeated swap reads in column
+`si` and writes in column `so` alongside noticeable stalls suggest trying
+a lower value. Check `swapon --show` to see which areas hold pages.
+Swap usage alone cannot tell you whether the workload is faster.
+
 ## Labwc and Ubuntu GNOME
 
 Labwc starts Ghostty and Herdr at login. The launcher under

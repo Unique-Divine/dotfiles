@@ -19,6 +19,10 @@ Environment=TELEGRAM_EXPOSED_TOOLS=all
 Environment=UV_PYTHON=3.13
 Restart=always
 RestartSec=5s
+# Status 77 means that Telegram rejected the login, which only the user can fix.
+RestartPreventExitStatus=77
+# Running calls get 30 seconds to finish. The default here is 2.
+TimeoutStopSec=45
 UMask=0077
 
 [Install]

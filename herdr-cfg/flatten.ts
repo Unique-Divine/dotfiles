@@ -1,3 +1,4 @@
+import { connect } from "node:net"
 import { bash } from "@uniquedivine/bash"
 
 export interface Pane {
@@ -9,24 +10,96 @@ export interface Pane {
   focused: boolean
 }
 
+export interface Tab {
+  tab_id: string
+  label: string
+}
+
+export interface Args {
+  mode: "preview" | "run" | "help"
+  tabs?: Set<number>
+}
+
 export interface FlattenPlan {
   moves: Pane[]
   nonAgentPanes: Pane[]
 }
 
-export const usage = `Usage: just herdr-flatten [--run]
+export const usage = `Usage: just herdr-flatten [--tabs LIST] [--run]
 
 Preview moves in the calling pane's workspace. With --run, keep one agent
-per existing tab and move extra agents into new tabs without taking focus.
-Non-agent panes are reported and left alone. Requires HERDR_ENV=1.`
+per existing tab and move each extra agent into a new tab right after its
+original, without taking focus. New tabs keep the original's label, and tab
+numbers follow their positions. --tabs 0-5,8 limits this to the tabs whose
+labels start with those numbers. Non-agent panes are reported and left alone.
+Requires HERDR_ENV=1.`
 
-export function parseArgs(args: string[]): "preview" | "run" | "help" {
-  if (args.length === 0) return "preview"
-  if (args.length === 1 && args[0] === "--run") return "run"
-  if (args.length === 1 && ["--help", "-h"].includes(args[0]!)) {
-    return "help"
+export function parseTabNumbers(text: string): Set<number> {
+  const numbers = new Set<number>()
+  for (const part of text.split(",")) {
+    const match = /^(\d{1,2})(?:-(\d{1,2}))?$/.exec(part)
+    const first = Number(match?.[1])
+    const last = Number(match?.[2] ?? first)
+    if (!match || last < first) throw new Error(usage)
+    for (let number = first; number <= last; number++) numbers.add(number)
   }
-  throw new Error(usage)
+  return numbers
+}
+
+export function parseArgs(args: string[]): Args {
+  if (args.length === 1 && ["--help", "-h"].includes(args[0]!)) {
+    return { mode: "help" }
+  }
+  const parsed: Args = { mode: "preview" }
+  const rest = [...args]
+  while (rest.length > 0) {
+    const arg = rest.shift()
+    if (arg === "--run" && parsed.mode === "preview") parsed.mode = "run"
+    else if (arg === "--tabs" && rest.length > 0 && !parsed.tabs) {
+      parsed.tabs = parseTabNumbers(rest.shift()!)
+    } else throw new Error(usage)
+  }
+  return parsed
+}
+
+/** Split a label such as `12-econ` into its number and `-econ`. */
+export function splitLabel(label: string): { number: number; suffix: string } | null {
+  const match = /^(0|[1-9]\d?)(-.*)?$/.exec(label)
+  return match && { number: Number(match[1]), suffix: match[2] ?? "" }
+}
+
+/** Herdr shows a single-digit prefix as the tab's position, so 0 always works. */
+export function followPosition(label: string): string {
+  const parts = splitLabel(label)
+  return parts ? `0${parts.suffix}` : label
+}
+
+export function selectTabs(tabs: Tab[], numbers?: Set<number>): Set<string> {
+  if (!numbers) return new Set(tabs.map((tab) => tab.tab_id))
+  const selected = new Set<string>()
+  const missing = new Set(numbers)
+  for (const tab of tabs) {
+    const number = splitLabel(tab.label)?.number
+    if (number === undefined || !numbers.has(number)) continue
+    selected.add(tab.tab_id)
+    missing.delete(number)
+  }
+  if (missing.size > 0) {
+    throw new Error(`No tab is numbered ${[...missing].join(", ")}`)
+  }
+  return selected
+}
+
+/** Tabs whose fixed two-digit number no longer matches their position. */
+export function misnumbered(tabs: Tab[]): Tab[] {
+  const numbers = tabs.map((tab) => splitLabel(tab.label)?.number)
+  // Herdr counts tabs from 0 or 1, depending on its config. Numbers below 10
+  // always follow the position, so any of them shows which one applies.
+  const live = numbers.findIndex((number) => number !== undefined && number < 10)
+  const base = live === -1 ? 0 : numbers[live]! - live
+  return tabs.filter(
+    (_, i) => numbers[i] !== undefined && numbers[i] !== i + base,
+  )
 }
 
 function asRecord(value: unknown): Record<string, unknown> {
@@ -71,11 +144,30 @@ export function parsePaneList(result: unknown): Pane[] {
   return parsed
 }
 
-export function planFlatten(panes: Pane[], workspaceId: string): FlattenPlan {
+export function parseTabList(result: unknown): Tab[] {
+  const { tabs } = asRecord(result)
+  if (!Array.isArray(tabs)) {
+    throw new Error("Invalid Herdr response: expected tabs")
+  }
+  return tabs.map((value) => {
+    const { tab_id, label } = asRecord(value)
+    if (typeof tab_id !== "string" || !tab_id || typeof label !== "string") {
+      throw new Error("Invalid Herdr tab: expected an ID and label")
+    }
+    return { tab_id, label }
+  })
+}
+
+export function planFlatten(
+  panes: Pane[],
+  workspaceId: string,
+  tabIds?: Set<string>,
+): FlattenPlan {
   const tabs = new Map<string, Pane[]>()
   const nonAgentPanes: Pane[] = []
   for (const pane of panes) {
     if (pane.workspace_id !== workspaceId) continue
+    if (tabIds && !tabIds.has(pane.tab_id)) continue
     if (!pane.agent) {
       nonAgentPanes.push(pane)
       continue
@@ -116,8 +208,43 @@ async function listPanes(workspaceId: string): Promise<Pane[]> {
   )
 }
 
+async function listTabs(workspaceId: string): Promise<Tab[]> {
+  return parseTabList(await herdr(["tab", "list", "--workspace", workspaceId]))
+}
+
+/** Move a tab with socket method tab.move, which has no CLI command. */
+async function moveTab(tab_id: string, insert_index: number): Promise<void> {
+  const path = process.env.HERDR_SOCKET_PATH
+  if (!path) throw new Error("HERDR_SOCKET_PATH is not set")
+  const request = {
+    id: "herdr-flatten",
+    method: "tab.move",
+    params: { tab_id, insert_index },
+  }
+  const line = await new Promise<string>((resolve, reject) => {
+    let reply = ""
+    const socket = connect(path, () => {
+      socket.write(`${JSON.stringify(request)}\n`)
+    })
+    socket.setEncoding("utf8")
+    socket.setTimeout(10_000, () => {
+      socket.destroy(new Error("tab.move timed out"))
+    })
+    socket.on("data", (chunk) => {
+      reply += chunk
+      if (!reply.includes("\n")) return
+      resolve(reply)
+      socket.end()
+    })
+    socket.on("error", reject)
+    socket.on("close", () => reject(new Error("tab.move got no reply")))
+  })
+  const { error } = asRecord(JSON.parse(line))
+  if (error) throw new Error(`tab.move failed: ${JSON.stringify(error)}`)
+}
+
 export async function main(args: string[]): Promise<void> {
-  const mode = parseArgs(args)
+  const { mode, tabs: numbers } = parseArgs(args)
   if (mode === "help") {
     console.log(usage)
     return
@@ -127,12 +254,17 @@ export async function main(args: string[]): Promise<void> {
   }
   const caller = parsePane((await herdr(["pane", "current", "--current"])).pane)
   const workspaceId = caller.workspace_id
-  const plan = planFlatten(await listPanes(workspaceId), workspaceId)
+  const tabs = await listTabs(workspaceId)
+  const tabIds = selectTabs(tabs, numbers)
+  const labels = new Map(tabs.map((tab) => [tab.tab_id, tab.label]))
+  const plan = planFlatten(await listPanes(workspaceId), workspaceId, tabIds)
   console.log(`Workspace ${workspaceId}: ${plan.moves.length} planned move(s).`)
   for (const pane of plan.moves) {
-    console.log(`  ${pane.pane_id} (${pane.agent}): ${pane.tab_id} -> new tab`)
+    console.log(`  ${pane.pane_id} (${pane.agent}): ${labels.get(pane.tab_id)} -> new tab after it`)
   }
   if (mode === "run") {
+    // The last tab placed for each source, so siblings keep their order.
+    const lastPlaced = new Map<string, string>()
     for (const pane of plan.moves) {
       const latest = await listPanes(workspaceId)
       const current = latest.find((item) => item.pane_id === pane.pane_id)
@@ -144,7 +276,7 @@ export async function main(args: string[]): Promise<void> {
       ) {
         throw new Error(`Pane ${pane.pane_id} changed; rerun to replan`)
       }
-      const stillExtra = planFlatten(latest, workspaceId).moves.some(
+      const stillExtra = planFlatten(latest, workspaceId, tabIds).moves.some(
         (item) => item.pane_id === pane.pane_id,
       )
       if (!stillExtra) {
@@ -152,6 +284,11 @@ export async function main(args: string[]): Promise<void> {
         continue
       }
       // A new-tab move carries the terminal without creating a shell pane.
+      // A bare number is an automatic label, so let Herdr number that tab.
+      const label = labels.get(pane.tab_id)!
+      const labelArgs = /^\d*$/.test(label)
+        ? []
+        : ["--label", followPosition(label)]
       const result = asRecord(
         (
           await herdr([
@@ -161,6 +298,7 @@ export async function main(args: string[]): Promise<void> {
             "--new-tab",
             "--workspace",
             workspaceId,
+            ...labelArgs,
             "--no-focus",
           ])
         ).move_result,
@@ -169,16 +307,29 @@ export async function main(args: string[]): Promise<void> {
         throw new Error(`Move of ${pane.pane_id} was not applied`)
       }
       const moved = parsePane(result.pane)
+      const after = lastPlaced.get(pane.tab_id) ?? pane.tab_id
+      const order = (await listTabs(workspaceId)).map((tab) => tab.tab_id)
+      // The index names a gap, so position + 1 is right after that tab.
+      await moveTab(moved.tab_id, order.indexOf(after) + 1)
+      lastPlaced.set(pane.tab_id, moved.tab_id)
       console.log(`  Moved ${moved.pane_id} to ${moved.tab_id}.`)
     }
-    const finalPlan = planFlatten(await listPanes(workspaceId), workspaceId)
+    for (const tab of misnumbered(await listTabs(workspaceId))) {
+      await herdr(["tab", "rename", tab.tab_id, followPosition(tab.label)])
+    }
+    const finalPlan = planFlatten(
+      await listPanes(workspaceId),
+      workspaceId,
+      tabIds,
+    )
     reportNonAgents(finalPlan.nonAgentPanes)
     if (finalPlan.moves.length > 0) {
       throw new Error(
         "Extra agents remain; the layout changed. Rerun to replan",
       )
     }
-    console.log("Each tab now has at most one recognized agent.")
+    console.log("Each selected tab now has at most one recognized agent.")
+    for (const tab of await listTabs(workspaceId)) console.log(`  ${tab.label}`)
   } else {
     reportNonAgents(plan.nonAgentPanes)
     if (plan.moves.length > 0) {

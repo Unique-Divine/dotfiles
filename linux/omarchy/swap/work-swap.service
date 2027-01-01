@@ -1,0 +1,18 @@
+[Unit]
+Description=Encrypted SSD swap on the work filesystem
+Requires=w.mount
+After=w.mount
+ConditionPathIsMountPoint=/w
+ConditionPathExists=/w/.swap/overflow
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/bin/cryptsetup open --type plain --cipher aes-xts-plain64 --key-size 512 --key-file /dev/urandom /w/.swap/overflow ud_work_swap
+ExecStart=/usr/bin/mkswap /dev/mapper/ud_work_swap
+ExecStart=/usr/bin/swapon --priority 10 /dev/mapper/ud_work_swap
+ExecStop=-/usr/bin/swapoff /dev/mapper/ud_work_swap
+ExecStop=/usr/bin/cryptsetup close ud_work_swap
+
+[Install]
+WantedBy=multi-user.target

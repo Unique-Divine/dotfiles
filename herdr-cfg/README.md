@@ -12,6 +12,45 @@ older binaries, a version alone cannot establish provenance. Check the
 release metadata and executable hash, or rebuild from the dotfiles checkout.
 Run `herdr status` to check the version of a live server separately.
 
+## Userbox Memory Budget
+
+On Userbox, the [memory plugin](memory/herdr-plugin.toml) applies a 56 GiB
+soft limit to the user scope that starts the herdr server. This includes
+the shell, panes, and other processes in that scope. Linux can reclaim
+cache and slow allocations above the limit. It can still exceed 56 GiB.
+The plugin leaves hard limits, swap, and systemd-oomd policy alone.
+
+Link the plugin once on a machine where this budget makes sense. Run the
+following from the dotfiles checkout in a pane of the target server.
+
+```sh
+herdr plugin link "$PWD/herdr-cfg/memory" --enabled
+python3 -I herdr-cfg/memory/limit.py
+python3 -I herdr-cfg/memory/verify.py
+```
+
+The first command persists the local plugin registration. The second covers
+an already running server when its panes share the server scope. The third
+starts and removes a disposable test server with a private configuration
+and socket. It checks the kernel limits in a fresh user scope.
+
+Keep the checkout at the linked path. At each server start, including after
+a reboot, the hook asks the user manager which scope it inherited and sets
+the runtime property there. It runs asynchronously after server startup.
+Reattaching a client leaves the server scope unchanged. Launch from a
+systemd user scope such as Ghostty. The hook refuses to limit a whole
+service or the user manager.
+
+Check the startup result with
+`herdr plugin log list --plugin unique-divine.herdr-memory`.
+From a pane in the same scope, run
+`systemctl --user show "$(systemctl --user whoami)" -p MemoryHigh -p MemoryMax`.
+Expect 60129542144 bytes for the soft limit. To undo the policy, run
+`herdr plugin unlink unique-divine.herdr-memory` and reset the current
+scope with `systemctl --user set-property --runtime "$(systemctl --user whoami)" MemoryHigh=infinity`.
+
+See the [proposal for isolating chats and sharing MCP servers](memory/design.md).
+
 ## Codex history and restore
 
 The TypeScript defaults in `../codex/config.ts` set
