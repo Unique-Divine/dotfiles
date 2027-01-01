@@ -1,6 +1,4 @@
 import { afterEach, describe, expect, test } from "bun:test"
-import { mkdtemp, rm } from "node:fs/promises"
-import { tmpdir } from "node:os"
 import { join } from "node:path"
 
 import {
@@ -20,6 +18,7 @@ import {
   type Json,
   type Runtime,
 } from "./gmail-bridge.ts"
+import { mailTokenEntry } from "./secrets.ts"
 
 const ACCOUNT = "reader@example.org"
 const TOKEN = "synthetic-test-token"
@@ -480,21 +479,22 @@ describe("bridge operations", () => {
     expect(invalid.metrics.quota_units_reserved).toBe(0)
   })
   test("noninteractive missing auth returns auth_required without reading credentials", async () => {
-    const home = await mkdtemp(join(tmpdir(), "gmail-bridge-"))
-    try {
-      await expect(connectAccount(ACCOUNT, false, { home })).rejects.toThrow(
-        "authorization is required",
-      )
-    } finally {
-      await rm(home, { recursive: true, force: true })
+    const read: string[] = []
+    const store = {
+      get: async (name: string) => (read.push(name), null),
+      put: async () => {},
     }
+    await expect(connectAccount(ACCOUNT, false, { store })).rejects.toThrow(
+      "authorization is required",
+    )
+    expect(read).toEqual([mailTokenEntry(ACCOUNT)])
   })
   test("persistent JSONL process survives malformed request and keeps stdout JSON only", async () => {
     const proc = Bun.spawn(["bun", "email/gmail-bridge.ts"], {
       stdin: "pipe",
       stdout: "pipe",
       stderr: "pipe",
-      env: { ...process.env, UD_MAIL_TOKEN_DIR: "/nonexistent-bridge-test" },
+      env: { ...process.env, BOKU_HOME: "/nonexistent-bridge-test" },
     })
     proc.stdin.write(
       "bad json\n" +
