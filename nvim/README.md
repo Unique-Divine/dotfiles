@@ -44,7 +44,6 @@ nvim/
 ├── lua/
 │   └── core/            # Core configuration modules
 │       ├── debug-dap.lua        # DAP plugin spec and setup
-│       ├── fmt-conform.lua      # Alternative formatter config
 │       ├── harpoon.lua          # File navigation
 │       ├── lazy-plugins.lua     # Additional lazy plugins
 │       ├── lsp.lua              # LSP plugin spec and setup

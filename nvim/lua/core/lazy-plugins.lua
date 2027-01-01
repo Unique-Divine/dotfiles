@@ -5,19 +5,6 @@
 ---@type LazySpec[]
 ---See [Lazy Plugin Spec](https://github.com/folke/lazy.nvim#-plugin-spec)
 local plugins = {
-  -- A wrapper around Neovim's native LSP formatting.
-  --
-  -- It does:
-  -- 1. Asynchronous or synchronous formatting on save
-  -- 2. Sequential formatting with all attached LSP server
-  -- 3. Add commands for disabling formatting (globally or per filetype)
-  -- 4. Make it easier to send format options to the LSP
-  -- 5. Allow you to exclude specific LSP servers from formatting.
-  --
-  -- It does not:
-  -- - Provide any formatting by itself. You still need to use an LSP server
-  { 'lukas-reineke/lsp-format.nvim', opts = {} },
-
   require('core/harpoon'),
 
   -- {
@@ -40,18 +27,6 @@ local plugins = {
 
   -- https://github.com/nvim-neotest/nvim-nio
   { 'nvim-neotest/nvim-nio' },
-
-  -- Prettier formatting: use mhartington/formatter.nvim (core/specs/fmt.lua)
-  -- and/or
-  -- stevearc/conform.nvim with Mason’s `prettier` / `prettierd` — not
-  -- MunifTanjim/prettier.nvim (triggers deprecated vim.validate on Nvim 0.12+).
-
-  -- Corresponds to lua/core/fmt-conform.lua
-  -- https://github.com/stevearc/conform.nvim
-  {
-    'stevearc/conform.nvim',
-    opts = {},
-  },
 
   -- just and justfile support
   { 'NoahTheDuke/vim-just' },
