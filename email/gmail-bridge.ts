@@ -1,8 +1,6 @@
 /** Gmail JSONL bridge v1. stdout is reserved for protocol responses. */
 import { randomUUID } from "node:crypto"
 import { lookup } from "node:dns/promises"
-import { readFile } from "node:fs/promises"
-import { homedir } from "node:os"
 import { join } from "node:path"
 import { createInterface } from "node:readline"
 
@@ -10,18 +8,18 @@ import {
   applyTokenRefresh,
   backoffMs,
   chunk,
-  defaultCredentialsPath,
   isRetryableStatus,
   loopbackAuth,
-  parseClientCredentials,
+  readClient,
+  readToken,
   SCOPE_MODIFY,
   scopeCovers,
-  tokenPath,
   tokenRequest,
-  writePrivateJson,
+  writeToken,
   type ClientCredentials,
   type StoredToken,
 } from "./mail-state-sync.ts"
+import { gmailSecrets, type SecretStore } from "./secrets.ts"
 
 export type Json = Record<string, any>
 export interface BridgeRequest {
@@ -840,9 +838,7 @@ export async function unsubscribe(
 }
 
 export interface ConnectionOptions {
-  home?: string
-  credentialsPath?: string
-  tokenDir?: string
+  store?: SecretStore
   pacer?: QuotaPacer
   rt?: Runtime
   metrics?: Metrics
@@ -852,20 +848,15 @@ export async function connectAccount(
   interactive: boolean,
   options: ConnectionOptions = {},
 ): Promise<GmailClient> {
-  const home = options.home ?? homedir()
-  const path = options.tokenDir
-    ? join(options.tokenDir, `${account}.json`)
-    : tokenPath(account, home)
+  const store = options.store ?? gmailSecrets()
   let token: StoredToken | null = null
   try {
-    token = JSON.parse(await readFile(path, "utf8"))
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== "ENOENT") {
-      throw new BridgeError(
-        "auth_required",
-        "Cannot read stored Gmail authorization",
-      )
-    }
+    token = await readToken(account, store)
+  } catch {
+    throw new BridgeError(
+      "auth_required",
+      "Cannot read stored Gmail authorization",
+    )
   }
   const adequate =
     token?.email?.toLowerCase() === account &&
@@ -879,18 +870,11 @@ export async function connectAccount(
   }
   let creds: ClientCredentials
   try {
-    creds = parseClientCredentials(
-      JSON.parse(
-        await readFile(
-          options.credentialsPath ?? defaultCredentialsPath(home),
-          "utf8",
-        ),
-      ),
-    )
+    creds = await readClient(store)
   } catch {
     throw new BridgeError(
       "auth_required",
-      "Gmail OAuth client credentials are unavailable",
+      "No Google credentials saved; run `just gmail-import-client FILE` in dotfiles",
     )
   }
   let fresh = false
@@ -925,7 +909,7 @@ export async function connectAccount(
         "Gmail authorization scope or identity changed",
       )
     }
-    await writePrivateJson(path, token)
+    await writeToken(account, token, store)
     return token.accessToken
   }
   const client = new GmailClient(
@@ -946,7 +930,7 @@ export async function connectAccount(
       "Signed-in mailbox differs from requested account",
     )
   }
-  if (fresh) await writePrivateJson(path, token)
+  if (fresh && token) await writeToken(account, token, store)
   return client
 }
 export function safeError(error: unknown): {
@@ -1194,8 +1178,6 @@ export async function main(): Promise<void> {
     return value
   }
   const bridge = new GmailBridge(connectAccount, {
-    credentialsPath: process.env.UD_MAIL_CREDENTIALS,
-    tokenDir: process.env.UD_MAIL_TOKEN_DIR,
     pacer: new QuotaPacer(
       runtime,
       positive("UD_MAIL_ACCOUNT_QUOTA", 6000),
