@@ -115,8 +115,8 @@ into `~/.config/hypr`:
 - [autostart.lua](omarchy/hypr/autostart.lua) starts Herdr and sets environment
   variables.
 
-After an edit, run `hyprctl reload config-only` and check
-`hyprctl configerrors`. Command `just health` reports a missing link. Omarchy
+After an edit, run [`just lua-check`](../nvim/README.md#lua-types-and-formatting)
+and `hyprctl reload config-only`, then check `hyprctl configerrors`. Command `just health` reports a missing link. Omarchy
 updates can edit these files through the links, so review `git diff` afterward.
 
 Omarchy ignores [hyprland.conf](hypr/hyprland.conf), which is for the
