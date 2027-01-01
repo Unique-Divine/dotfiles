@@ -14,6 +14,9 @@
 {"src":"herdr-cfg/config.toml","dst":".config/herdr/config.toml"}
 {"src":"linux/ghostty/config.ghostty","dst":"$XDG_CONFIG_HOME/ghostty/config.ghostty","os":"linux/base"}
 {"src":"linux/omarchy/shell.json","dst":".config/omarchy/shell.json","os":"linux/omarchy"}
+{"src":"linux/omarchy/hypr/autostart.lua","dst":".config/hypr/autostart.lua","os":"linux/omarchy"}
+{"src":"linux/omarchy/hypr/bindings.lua","dst":".config/hypr/bindings.lua","os":"linux/omarchy"}
+{"src":"linux/omarchy/hypr/input.lua","dst":".config/hypr/input.lua","os":"linux/omarchy"}
 {"src":"linux/omarchy/hypr/looknfeel.lua","dst":".config/hypr/looknfeel.lua","os":"linux/omarchy"}
 {"src":"linux/omarchy/plugins/ud.clock","dst":".config/omarchy/plugins/ud.clock","os":"linux/omarchy"}
 {"src":"linux/omarchy/plugins/ud.mana","dst":".config/omarchy/plugins/ud.mana","os":"linux/omarchy"}

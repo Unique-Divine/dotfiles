@@ -1,4 +1,4 @@
--- Window spacing. Omarchy loads this file after its own defaults, and
+-- Window spacing and title bars. Omarchy loads this file after its own defaults, and
 -- `just sync` links it to ~/.config/hypr/looknfeel.lua.
 hl.config({
   general = {
@@ -7,4 +7,10 @@ hl.config({
     -- Each window adds this on its own side, so 2 leaves 4 px between two.
     gaps_in = 2,
   },
+})
+
+-- Hide the title bar while Ghostty is maximized.
+hl.window_rule({
+  match = { class = "^com[.]mitchellh[.]ghostty$", fullscreen_state_internal = 1 },
+  ["hyprbars:no_bar"] = true,
 })
