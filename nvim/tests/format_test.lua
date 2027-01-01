@@ -84,6 +84,13 @@ local function run()
     'end',
   })
 
+  write('styled/linked.lua', lua)
+  vim.uv.fs_symlink(root .. '/styled/linked.lua', root .. '/loose/linked.lua')
+  path = root .. '/loose/linked.lua'
+  save(path)
+  check('a link follows the repo it points into', path, { 'local x = "a"' })
+  assert(vim.uv.fs_lstat(path).type == 'link', 'saving replaced the link with a file')
+
   -- Opening the second project must not stop formatting in the first.
   local go = { 'package main', 'func main(){', '}' }
   local formatted = { 'package main', '', 'func main() {', '}' }

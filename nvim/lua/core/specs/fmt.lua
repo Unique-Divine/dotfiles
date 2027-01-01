@@ -7,10 +7,16 @@
 -- outside any repo gets the personal defaults below. Languages not listed here
 -- use their language server.
 
-local personal_defaults = {
-  prettier = { '--no-semi' },
-  stylua = { '--config-path', vim.fn.stdpath('config') .. '/.stylua.toml' },
-}
+--- Resolve links, so a dotfiles file opened through ~/.config follows dotfiles.
+---@param ctx conform.Context
+---@return conform.Context
+local function follow_links(ctx)
+  local filename = vim.uv.fs_realpath(ctx.filename) or ctx.filename
+  return vim.tbl_extend('force', ctx, {
+    filename = filename,
+    dirname = vim.fs.dirname(filename),
+  })
+end
 
 --- Find the directory with the Prettier settings that apply to a file.
 ---@param self conform.JobFormatterConfig
@@ -30,16 +36,22 @@ local function stylua_root(_, ctx)
 end
 
 ---@param find_root fun(self: conform.JobFormatterConfig, ctx: conform.Context): string?
----@param defaults string[] arguments for a file outside any repo
+---@param args string[] arguments before the file name
+---@param defaults string[] extra arguments for a file outside any repo
 ---@return conform.FormatterConfigOverride
-local function project_formatter(find_root, defaults)
+local function project_formatter(find_root, args, defaults)
   return {
-    cwd = find_root,
+    cwd = function(self, ctx)
+      return find_root(self, follow_links(ctx))
+    end,
     condition = function(self, ctx)
+      ctx = follow_links(ctx)
       return find_root(self, ctx) ~= nil or vim.fs.root(ctx.dirname, '.git') == nil
     end,
-    prepend_args = function(self, ctx)
-      return find_root(self, ctx) and {} or defaults
+    args = function(self, ctx)
+      ctx = follow_links(ctx)
+      local extra = find_root(self, ctx) and {} or defaults
+      return vim.iter({ extra, args, '--stdin-filepath', ctx.filename }):flatten():totable()
     end,
   }
 end
@@ -67,8 +79,12 @@ local plugin_spec = {
       lua = { 'stylua', lsp_format = 'never' },
     },
     formatters = {
-      prettier = project_formatter(prettier_root, personal_defaults.prettier),
-      stylua = project_formatter(stylua_root, personal_defaults.stylua),
+      prettier = project_formatter(prettier_root, {}, { '--no-semi' }),
+      stylua = project_formatter(
+        stylua_root,
+        { '--search-parent-directories', '--respect-ignores', '-' },
+        { '--config-path', vim.fn.stdpath('config') .. '/.stylua.toml' }
+      ),
     },
     default_format_opts = { lsp_format = 'fallback', timeout_ms = 3000 },
     format_on_save = function()
