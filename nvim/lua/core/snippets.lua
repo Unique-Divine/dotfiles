@@ -3,14 +3,10 @@
 
 local luasnip = require('luasnip')
 
--- You can pass `{ paths = "./my-snippets/" }` to load from "vscode-like"
--- packages that expose snippets in json files.
--- See https://github.com/rafamadriz/friendly-snippets for examples.
-require('luasnip.loaders.from_vscode').lazy_load({
-  paths = './core/code-snippets',
-  'lua/core/code-snippets',
-})
--- paths starts from the path of the neovim config.
+-- Load friendly-snippets. Passing `paths` here would turn off the search that
+-- finds installed snippet plugins.
+-- https://github.com/rafamadriz/friendly-snippets
+require('luasnip.loaders.from_vscode').lazy_load()
 
 --- @class SnippetContext First argument of `new_snippet`
 --- @field trig string The trigger text for the snippet.
