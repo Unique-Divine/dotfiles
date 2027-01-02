@@ -52,6 +52,12 @@ test-nvim-config:
 
 alias t := test
 
+# Check both Markdown providers with the installed plugins.
+test-fastmd:
+  command -v fastmd-lsp
+  FASTMD_LSP=0 XDG_CONFIG_HOME="$PWD" nvim --headless -i NONE -n -c 'luafile nvim/tests/fastmd_lsp_test.lua'
+  FASTMD_LSP=1 XDG_CONFIG_HOME="$PWD" nvim --headless -i NONE -n -c 'luafile nvim/tests/fastmd_lsp_test.lua'
+
 # Type-check the Hyprland and Neovim Lua with lua-language-server.
 lua-check:
   python3 -I lua_check.py

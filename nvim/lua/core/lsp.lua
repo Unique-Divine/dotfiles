@@ -104,6 +104,42 @@ local lsp_servers_mason = {
   },
 }
 
+-- Only index Markdown inside a Git checkout. The nearest .git marker
+-- also handles a linked worktree whose marker is a file.
+local function fastmd_root(bufnr)
+  if vim.bo[bufnr].filetype ~= 'markdown' then return end
+  if not vim.api.nvim_buf_get_name(bufnr):match('%.md$') then return end
+  return vim.fs.root(bufnr, '.git')
+end
+
+local function setup_fastmd()
+  if vim.env.FASTMD_LSP ~= '1' then return end
+  if vim.fn.executable('fastmd-lsp') ~= 1 then
+    vim.notify(
+      'FASTMD_LSP=1 but fastmd-lsp is missing from PATH. Keeping Marksman.',
+      vim.log.levels.WARN
+    )
+    return
+  end
+
+  -- Leave Marksman enabled through Mason. Calling on_dir() without a
+  -- path preserves nvim-lspconfig's root markers for the other buffers.
+  vim.lsp.config('marksman', {
+    root_dir = function(bufnr, on_dir)
+      if not fastmd_root(bufnr) then on_dir() end
+    end,
+  })
+  vim.lsp.config('fastmd_lsp', {
+    cmd = { 'fastmd-lsp', 'server' },
+    filetypes = { 'markdown' },
+    root_dir = function(bufnr, on_dir)
+      local root = fastmd_root(bufnr)
+      if root then on_dir(root) end
+    end,
+  })
+  vim.lsp.enable('fastmd_lsp')
+end
+
 local function plugin_config()
   local capabilities = vim.lsp.protocol.make_client_capabilities()
   capabilities = require('cmp_nvim_lsp').default_capabilities(capabilities)
@@ -135,6 +171,7 @@ local function plugin_config()
     settings = lsp_servers_mason.lua_ls,
   })
 
+  setup_fastmd()
   require('mason-lspconfig').setup {
     ensure_installed = vim.tbl_keys(lsp_servers_mason),
     automatic_enable = {
