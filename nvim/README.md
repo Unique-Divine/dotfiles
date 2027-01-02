@@ -213,6 +213,24 @@ completion candidates from 50 to 500. cmp skips its `path` source in Markdown
 buffers, so `/` completes repo-root links instead of filesystem paths. See
 [#131](https://github.com/Unique-Divine/dotfiles/issues/131).
 
+#### Try fastmd-lsp
+
+With the release executable on PATH, opt in for one Neovim process.
+
+```sh
+FASTMD_LSP=1 nvim README.md
+```
+
+For lowercase `.md` files inside a Git checkout, Neovim starts
+`fastmd-lsp server` at the nearest `.git` directory or worktree marker
+and skips Marksman for that buffer. The executable is installed separately
+from Mason. If it is missing, Neovim warns and keeps Marksman enabled.
+MDX and files outside Git keep the usual Marksman behavior.
+
+Use `:checkhealth vim.lsp` to check the attached clients. Start Neovim
+without the variable to return to Marksman. Run `just test-fastmd` to
+exercise both configurations using the installed plugins and servers.
+
 ### Images in Markdown
 
 Plugin `snacks.nvim` draws images inline. File `lua/core/specs/snacks-image.lua`
