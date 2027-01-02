@@ -63,7 +63,7 @@ local function plugin_config()
     },
   }
 
-  -- In Markdown, `/` starts a repo-root link that marksman completes. The
+  -- In Markdown, `/` starts a repo-root link that the LSP completes. The
   -- path source would list the machine's root (/bin, /dev) instead.
   -- https://github.com/Unique-Divine/dotfiles/issues/131
   cmp.setup.filetype({ 'markdown' }, {
